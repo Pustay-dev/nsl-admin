@@ -1,3 +1,4 @@
+import { useLayoutEffect } from '../../vendor/hooks.mjs';
 import { html, useEffect, usePoll, useRef, useState, Icon } from '../ui.js';
 import { rpc, signed, forget } from '../api.js';
 import { toast } from '../store.js';
@@ -32,7 +33,9 @@ export function Wall() {
   const [ci, setCi] = useState(() => { const i = COLS.indexOf(Number(read('nsl-wall-cols', 6))); return i < 0 ? 3 : i; });
   const [rows, setRows] = useState([]); const [end, setEnd] = useState(false); const [err, setErr] = useState(null);
   const [zoom, setZoom] = useState(null); const [idle, setIdle] = useState(false); const [fs, setFs] = useState(false);
+  const [newCount, setNewCount] = useState(0);
   const box = useRef(null); const sentinel = useRef(null); const busy = useRef(false); const st = useRef({});
+  const scrollAnchor = useRef(null);
   st.current = { rows, end, src, zoom };
 
   const gen = useRef(0); // Ignore pending results after changing the source or leaving the wall.
@@ -50,11 +53,20 @@ export function Wall() {
     finally { if (g === gen.current) busy.current = false; }
   };
 
-  // Refresh the newest items when the wall is at the top. Older pages and an open zoom stay in place.
-  const atTop = () => box.current && box.current.scrollTop <= 8 && !st.current.zoom;
+  // Keep the newest portraits live in All, including while browsing or zoomed in.
+  const canRefresh = source => box.current && (source === 'all' || (box.current.scrollTop <= 8 && !st.current.zoom));
+  useLayoutEffect(() => {
+    const anchor = scrollAnchor.current;
+    scrollAnchor.current = null;
+    const viewport = box.current;
+    if (!anchor || !viewport) return;
+    if (anchor.atTop) viewport.scrollTop = 0;
+    else if (anchor.tile?.isConnected) viewport.scrollTop += anchor.tile.getBoundingClientRect().top - anchor.top;
+  }, [rows]);
+
   usePoll(async () => {
     const s = st.current;
-    if (busy.current || !atTop()) return;
+    if (busy.current || !canRefresh(s.src)) return;
     if (!s.rows.length && !s.end) return more();
     busy.current = true;
     const g = gen.current;
@@ -66,7 +78,7 @@ export function Wall() {
     try {
       for (let i = 0; i < 3; i++) {
         const page = await portraits(s.src, LIVE_PAGE, before);
-        if (g !== gen.current || !atTop() || document.visibilityState !== 'visible') return;
+        if (g !== gen.current || !canRefresh(s.src) || document.visibilityState !== 'visible') return;
         page.forEach(item => latest.set(item.id, item));
         overlaps = page.some(item => known.has(item.id));
         reachedEnd = page.length < LIVE_PAGE;
@@ -78,6 +90,17 @@ export function Wall() {
       const next = [...latest.values(), ...tail];
       const nextEnd = reachedEnd || (overlaps && s.end);
       if (next.length !== s.rows.length || next.some((item, i) => item.id !== s.rows[i].id)) {
+        const viewport = box.current;
+        const atTop = viewport.scrollTop <= 8;
+        const top = viewport.getBoundingClientRect().top;
+        // The tile is keyed by portrait id, so its element survives a prepend.
+        const tile = atTop ? null : Array.from(viewport.querySelectorAll('.wall-t'))
+          .find(element => element.getBoundingClientRect().bottom > top);
+        scrollAnchor.current = { atTop, tile, top: tile?.getBoundingClientRect().top };
+        if (!atTop) {
+          const added = [...latest.keys()].filter(id => !known.has(id)).length;
+          if (added) setNewCount(count => count + added);
+        }
         st.current.rows = next;
         setRows(next);
       }
@@ -90,7 +113,8 @@ export function Wall() {
   // new source: start over
   useEffect(() => {
     keep(LIVE_SOURCE, src); gen.current++; busy.current = false; st.current.rows = []; st.current.end = false;
-    setRows([]); setEnd(false); setErr(null); if (box.current) box.current.scrollTop = 0;
+    scrollAnchor.current = null;
+    setRows([]); setEnd(false); setErr(null); setNewCount(0); if (box.current) box.current.scrollTop = 0;
     return () => { gen.current++; };
   }, [src]);
   useEffect(() => { keep('nsl-wall-cols', COLS[ci]); }, [ci]);
@@ -147,7 +171,7 @@ export function Wall() {
 
   const cols = COLS[ci];
   return html`<div class=${'wall' + (fs ? ' fs' : '') + (idle ? ' idle' : '')}>
-    <div class="wall-scroll" ref=${box}>
+    <div class="wall-scroll" ref=${box} onScroll=${() => { if (box.current?.scrollTop <= 8) setNewCount(0); }}>
     <div class="wall-g" style=${'--cols:' + cols}>${rows.map(it => html`<${Tile} key=${it.id} it=${it} big=${cols <= 3} onOpen=${open}/>`)}</div>
     ${end && !rows.length ? html`<div class="wall-empty">${src === 'paid' ? 'No paid portraits yet.' : 'No portraits yet.'}</div>` : ''}
     ${err ? html`<div class="wall-empty"><span>Could not load the wall.</span> <button class="btn sm" onClick=${() => setErr(null)}>Retry</button></div>` : ''}
@@ -155,6 +179,8 @@ export function Wall() {
     </div>
     <div class="wall-ctl">
       <div class="seg" role="group"><button type="button" aria-pressed=${src === 'paid'} onClick=${() => setSrc('paid')}>Paid orders</button><button type="button" aria-pressed=${src === 'all'} onClick=${() => setSrc('all')}>All portraits</button></div>
+      ${newCount > 0 && html`<button type="button" class="btn sm" onClick=${() => { box.current.scrollTop = 0; setNewCount(0); }}
+        aria-label=${'Zobrazit nové portréty: ' + newCount}>↑ ${newCount}</button>`}
       <button class="btn sm" onClick=${() => step(1)} disabled=${ci === COLS.length - 1} title="Smaller tiles (−)" aria-label="Smaller tiles">−</button>
       <button class="btn sm" onClick=${() => step(-1)} disabled=${ci === 0} title="Bigger tiles (+)" aria-label="Bigger tiles">+</button>
       <button class="btn sm" onClick=${toggleFs} title="Fullscreen (F)" aria-label="Fullscreen"><${Icon} n=${fs ? 'shrink' : 'full'} s="14"/></button>
