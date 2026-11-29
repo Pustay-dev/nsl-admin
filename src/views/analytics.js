@@ -6,6 +6,7 @@ import { Journey, Friction, Optimise } from './cx.js';
 import { CooldownReport } from './cooldown.js';
 import { StyleAnalytics } from './style-analytics.js';
 import { MetaAnalytics } from './meta.js';
+import { MailAnalytics } from './flow-mail-report.js';
 
 const TABS = [['overview', 'Overview'], ['journey', 'Customer journey'], ['styles', 'Styles'], ['friction', 'Friction'], ['optimise', 'Optimise'], ['cooldown', 'Cooldown']];
 
@@ -19,18 +20,18 @@ function CxTab({ tab, days, head, device, setDevice, tabs }) {
   return html`<div class="page">${head}${bar}${tab === 'journey' ? html`<${Journey} d=${data} days=${days}/>` : tab === 'friction' ? html`<${Friction} d=${data}/>` : html`<${Optimise} d=${data} days=${days}/>`}${loading ? html`<span class="tiny dim">refreshing…</span>` : ''}</div>`;
 }
 
-const AREAS = [{ v: 'website', l: 'Website' }, { v: 'meta', l: 'Ads' }, { v: 'mail', l: 'Mail' }];
+const AREAS = [{ v: 'website', l: 'Website' }, { v: 'meta', l: 'Ads' }, { v: 'emailing', l: 'E-mailing' }];
 const CS = lang() === 'cs';
 
 // One Analytics page: Website (own tracking), Ads (Meta joined to our orders), Mail (our own outbox).
 // Each area opens with the plain story; the detailed reports sit in one closed "More detail" section.
 export function Analytics({ area }) {
-  const a = area === 'meta' || area === 'mail' ? area : 'website';
+  const a = area === 'mail' || area === 'emailing' ? 'emailing' : area === 'meta' ? area : 'website';
   const { days } = usePeriod();
   const head = html`<div class="head"><h1>Analytics</h1>
     <${Seg} value=${a} onChange=${v => go(v === 'website' ? 'analytics' : 'analytics/' + v)} options=${AREAS}/></div>`;
   if (a === 'meta') return html`<div class="page">${head}<${MetaAnalytics} days=${days}/></div>`;
-  if (a === 'mail') return html`<div class="page">${head}<${MailStats} days=${days}/></div>`;
+  if (a === 'emailing') return html`<div class="page flow-mail-report">${head}<${MailAnalytics} days=${days}/></div>`;
   return html`<div class="page">${head}<${SimpleWebsite} days=${days}/>
     <details class="more"><summary>More detail</summary><${Website} days=${days} head=${null}/></details></div>`;
 }
@@ -57,23 +58,6 @@ function SimpleWebsite({ days }) {
       <section class="card"><h3>Favourite styles</h3>
         ${top.length ? html`<ul class="list">${top.map(s => html`<li><span class="grow trunc">${s.name}</span><span class="small muted">${fmt.n(s.generated)}</span><${Emerald} n=${s.orders}/></li>`)}</ul>` : html`<${Empty}>Nothing yet</${Empty}>`}</section>
     </div>`;
-}
-
-function MailStats({ days }) {
-  const { data, error } = useLoad(() => rpc('admin_mail_report', { p_days: days }), [days]);
-  if (error) return html`<div class="card red">${error.message}</div>`;
-  if (!data) return html`<div class="grid g4">${[1, 2, 3, 4].map(() => html`<${Skel} hgt="96"/>`)}</div>`;
-  const R = data.real || {}, kinds = (data.by_kind || []).filter(k => k.total);
-  return html`<p class="small dim" style="margin:0 0 16px">Customer mails now go out from Shopify. These are the mails our own outbox sent in this period.</p>
-    <div class="grid g4">
-      <${Kpi} label="Sent" v=${R.sent || 0} sub=${'of ' + fmt.n(R.total || 0) + ' real mails'}/>
-      <${Kpi} label="Waiting" v=${(R.queued || 0) + (R.leased || 0)}/>
-      <${Kpi} label="Failed" v=${R.failed || 0} tone=${R.failed ? 'red' : ''}/>
-      <${Kpi} label="Needs review" v=${R.needs_review || 0} tone=${R.needs_review ? 'amber' : ''}/>
-    </div>
-    ${kinds.length ? html`<div class="card" style="margin-top:16px;padding:0"><table class="tbl"><thead><tr><th>Mail</th><th>To</th><th class="num">Sent</th><th class="num">Failed</th><th class="num">Total</th></tr></thead><tbody>
-      ${kinds.map(k => html`<tr><td>${String(k.kind).replaceAll('_', ' ')}</td><td class="dim">${k.audience}</td><td class="num">${k.sent}</td><td class=${'num ' + (k.failed ? 'red' : 'dim')}>${k.failed}</td><td class="num">${k.total}</td></tr>`)}</tbody></table></div>`
-      : html`<div style="margin-top:16px"><${Empty}>No mails in this period</${Empty}></div>`}`;
 }
 
 function Website({ days, head }) {

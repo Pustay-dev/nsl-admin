@@ -7,6 +7,8 @@ import { toast, useStore } from '../store.js';
 import { go, useRoute } from '../router.js';
 import { lang } from '../i18n.js';
 import { IdeaBoard } from './idea-board.js';
+import { FlowHome } from './flow-home.js';
+import { FlowServices } from './flow-services.js';
 const CZ = lang() === 'cs';
 
 function NeedsYou() {
@@ -142,6 +144,8 @@ function SaintBusiness() {
 export function Overview() {
   const [, section] = useRoute();
   if (section === 'napady') return html`<${IdeaBoard}/>`;
+  if (section === 'sluzby') return html`<${FlowServices}/>`;
+  if (section !== 'widgety') return html`<${FlowHome}/>`;
 
   return html`<div class="page overview">
     <div class="idea-overview-link"><a class="btn sm" href="#/overview/napady"><${Icon} n="bolt" s="14"/>Nástěnka nápadů</a></div>
