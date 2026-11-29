@@ -1,6 +1,8 @@
 import htm from '../../vendor/htm.mjs';
-import { h, Icon, useEffect, useRef, useState } from '../ui.js';
-import { rpc } from '../api.js';
+import { h, Icon, useEffect, useLoad, useRef, useState } from '../ui.js';
+import { fmt, rpc } from '../api.js';
+import { useStore } from '../store.js';
+import { editError } from './flow-services.js';
 
 const html = htm.bind(h);
 const kinds = { idea: 'Nápad', task: 'Úkol' };
@@ -18,7 +20,53 @@ function Priority({ value, onChange, label, disabled, saved }) {
   </select>`;
 }
 
-function Cards({ items, busy, update }) {
+function TaskDetails({ item, members, editable, save }) {
+  const [open, setOpen] = useState(false);
+  const [assignee, setAssignee] = useState(item.flow_assignee || '');
+  const [budget, setBudget] = useState(item.flow_budget_czk ?? '');
+  const [spent, setSpent] = useState(item.flow_spent_czk ?? 0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const sending = useRef(false);
+  const remaining = item.flow_budget_czk == null ? null : Number(item.flow_budget_czk) - Number(item.flow_spent_czk || 0);
+  const currentMember = item.flow_assignee && !members.includes(item.flow_assignee);
+  async function submit(event) {
+    event.preventDefault();
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await save(item.id, { p_version: item.flow_version ?? 0, p_assignee: assignee || null,
+        p_budget: budget === '' ? null : Number(budget), p_spent: Number(spent) });
+      setOpen(false);
+    } catch (e) { setError(editError(e)); }
+    finally { sending.current = false; setBusy(false); }
+  }
+  return html`<div class="flow-task-details">
+    <dl><div><dt>Řeší</dt><dd>${item.flow_assignee || 'Nepřiřazeno'}</dd></div>
+      <div><dt>Rozpočet</dt><dd>${fmt.czk(item.flow_budget_czk)}</dd></div>
+      <div><dt>Čerpáno</dt><dd>${fmt.czk(item.flow_spent_czk ?? 0)}</dd></div>
+      <div><dt>Zbývá</dt><dd class=${remaining < 0 ? 'red' : ''}>${fmt.czk(remaining)}</dd></div></dl>
+    ${editable && html`<button class="btn sm" type="button" aria-expanded=${open} onClick=${() => setOpen(!open)}
+      aria-label=${'Upravit přiřazení a rozpočet: ' + item.title}>Upravit přiřazení a rozpočet</button>`}
+    ${open && html`<form class="flow-edit" onSubmit=${submit}>
+      <label>Řeší<select class="in" value=${assignee} onChange=${e => setAssignee(e.currentTarget.value)}>
+        <option value="">Nepřiřazeno</option>
+        ${currentMember && html`<option value=${item.flow_assignee}>${item.flow_assignee} (dřívější člen)</option>`}
+        ${members.map(email => html`<option key=${email} value=${email}>${email}</option>`)}
+      </select></label>
+      <label>Rozpočet v Kč<input class="in" type="number" min="0" max="10000000" step="0.01" value=${budget}
+        onInput=${e => setBudget(e.currentTarget.value)}/></label>
+      <label>Čerpáno v Kč<input class="in" type="number" min="0" max="10000000" step="0.01" value=${spent} required
+        onInput=${e => setSpent(e.currentTarget.value)}/></label>
+      <button class="btn primary" type="submit" disabled=${busy}>Uložit</button>
+      ${error && html`<p class="flow-notice" role="alert">${error}</p>`}
+    </form>`}
+  </div>`;
+}
+
+function Cards({ items, busy, update, members, editable, save }) {
   return html`<ul class="idea-cards">${items.map(item => html`
     <li key=${item.id} class="idea-card" data-priority=${item.priority} data-done=${String(item.done)}>
       <div class="idea-card-head">
@@ -36,10 +84,14 @@ function Cards({ items, busy, update }) {
         <${Priority} value=${item.priority} disabled=${busy} saved=${true} label=${'Priorita: ' + item.title}
           onChange=${priority => update(item.id, { p_priority: priority })}/>
       </label>
+      ${item.kind === 'task' && html`<${TaskDetails} key=${item.flow_version ?? 0} item=${item} members=${members}
+        editable=${editable && !busy} save=${save}/>`}
     </li>`)}</ul>`;
 }
 
 export function IdeaBoard() {
+  const role = useStore(s => s.role);
+  const memberList = useLoad(() => rpc('admin_flow_members'));
   const [items, setItems] = useState(null);
   const [draft, setDraft] = useState(newCard);
   const [filter, setFilter] = useState('all');
@@ -98,12 +150,18 @@ export function IdeaBoard() {
     put(await rpc('admin_idea_board_update', { p_id: id, ...changes }));
     setFeedback(changes.p_done === true ? 'Hotovo!' : changes.p_done === false ? 'Karta je znovu otevřená.' : 'Priorita uložena.');
   }, 'Změnu se nepodařilo uložit. Zkuste to znovu.');
+  const save = async (id, fields) => {
+    const card = await rpc('admin_flow_task_save', { p_id: id, ...fields });
+    put(card);
+    setFeedback('Přiřazení a rozpočet uloženy.');
+  };
+  const editable = ['editor', 'owner'].includes(role) && Array.isArray(memberList.data);
 
   const visible = (items || []).filter(item => filter === 'all' || item.kind === filter);
   const active = visible.filter(item => !item.done).sort((a, b) => b.priority - a.priority || b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
   const done = visible.filter(item => item.done).sort((a, b) => b.completed_at.localeCompare(a.completed_at) || b.id.localeCompare(a.id));
 
-  return html`<div class="page idea-board" lang="cs">
+  return html`<div class="page idea-board flow-team" lang="cs">
     <header class="idea-board-header">
       <div><a class="idea-back" href="#/overview">← Přehled</a><h1>Nástěnka nápadů</h1>
         <p class="dim">Co zkusit, co udělat a co už máme hotové.</p></div>
@@ -130,6 +188,7 @@ export function IdeaBoard() {
     </form>
 
     ${error && html`<p class="idea-message" role="alert">${error}</p>`}
+    ${memberList.error && html`<p class="flow-notice" role="status">Přiřazení a rozpočty teď nelze upravit. Ostatní údaje na kartách jsou dostupné.</p>`}
     <div class="idea-feedback" role="status">${feedback || (busy && items === null ? 'Načítám nástěnku…' : '')}</div>
 
     ${items !== null && html`<section aria-labelledby="idea-active">
@@ -139,11 +198,11 @@ export function IdeaBoard() {
             <button type="button" key=${key} aria-pressed=${filter === key} onClick=${() => setFilter(key)}>${label}</button>`)}
         </div>
       </div>
-      ${active.length ? html`<${Cards} items=${active} busy=${busy} update=${update}/>`
+      ${active.length ? html`<${Cards} items=${active} busy=${busy} update=${update} members=${memberList.data || []} editable=${editable} save=${save}/>`
         : html`<p class="idea-empty dim">${filter === 'all' ? 'Je tu místo pro první otevřenou kartu.' : 'V této skupině nejsou žádné otevřené karty.'}</p>`}
       <details class="idea-completed">
         <summary>Hotovo <span>${done.length}</span></summary>
-        ${done.length ? html`<${Cards} items=${done} busy=${busy} update=${update}/>`
+        ${done.length ? html`<${Cards} items=${done} busy=${busy} update=${update} members=${memberList.data || []} editable=${editable} save=${save}/>`
           : html`<p class="idea-empty dim">Odškrtnuté karty se objeví tady.</p>`}
       </details>
     </section>`}

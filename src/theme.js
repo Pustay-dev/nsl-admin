@@ -1,1 +1,5 @@
-(function () { try { var t = localStorage.getItem('nsl-theme'); document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark'); } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); } })();
+(function () {
+  let theme = 'light';
+  try { if (localStorage.getItem('nsl-theme') === 'dark') theme = 'dark'; } catch { /* storage unavailable */ }
+  document.documentElement.setAttribute('data-theme', theme);
+})();
