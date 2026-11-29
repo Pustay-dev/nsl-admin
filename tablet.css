@@ -79,5 +79,6 @@
   }
 
   .sheet .side-tools { margin-top: 12px; }
+  .wall:not(.fs) .wall-ctl { position: absolute; }
   .wall.fs { z-index: 47; }
 }
