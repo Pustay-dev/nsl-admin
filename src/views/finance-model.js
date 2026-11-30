@@ -10,10 +10,13 @@ const fresh = (timestamp, now, hours) => {
 };
 
 export function financePeriod(data, count) {
-  const rows = (data?.days || []).slice(-Math.max(1, count));
+  const periodDays = Math.max(1, count);
+  const rows = (data?.days || []).slice(-periodDays);
   if (!rows.length) return null;
   const sum = key => rows.reduce((total, row) => total + (row[key] ?? 0), 0);
-  const metaComplete = rows.every(row => finite(row.ads));
+  const metaRows = rows.filter(row => finite(row.ads));
+  const metaKnownSpend = metaRows.length ? metaRows.reduce((total, row) => total + row.ads, 0) : null;
+  const metaComplete = metaRows.length === periodDays;
   const paymentComplete = data.revenue_source === 'shopify_transactions' && !data.payments_error
     && fresh(data.payments_last_success, Date.now(), 6)
     && rows.every(row => row.missing_payment === 0 && row.unresolved_refunds === 0);
@@ -22,12 +25,21 @@ export function financePeriod(data, count) {
   const complete = metaComplete && paymentComplete && costComplete;
   return {
     from: rows[0].day, to: rows.at(-1).day, orders: sum('orders'),
-    revenue: sum('revenue'), ads: metaComplete ? sum('ads') : null,
+    revenue: sum('revenue'), ads: metaComplete ? metaKnownSpend : null,
+    metaKnownSpend, metaCoveredDays: metaRows.length, periodDays,
     generation: sum('generation'), printing: sum('printing'), refunds: sum('refunds'),
     subscriptions: sum('subscriptions'), other: sum('other'),
     profit: complete ? sum('profit') : null, cleanProfit: complete ? sum('clean_profit') : null,
     paymentComplete, costComplete, metaComplete,
   };
+}
+
+export function metaCoverage(period) {
+  return period ? `Data za ${period.metaCoveredDays} z ${period.periodDays} dní` : 'Čekám na údaje';
+}
+
+export function formatMetaSpend(value) {
+  return value == null ? '–' : value.toLocaleString('cs-CZ', {style:'currency',currency:'CZK',minimumFractionDigits:0});
 }
 
 export function cashForecast({ today, now, cash, cashDate, reserve, complete, obligations, payments, finance, meta }) {

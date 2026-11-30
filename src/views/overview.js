@@ -1,7 +1,7 @@
 // Overview = today. First what needs a person (orders to check, stuck jobs, generation off), then the few numbers that matter.
 // Fixed layout on purpose: no per-user widget board. Data: admin_overview (15 s), admin_orders, admin_analytics, admin_finance_summary, admin_ab_list.
 import { html, Kpi, Bars, Pill, Icon, Switch, Empty, SImg, confirm, useRpc, Wait, forgetRpc, usePeriod } from '../ui.js';
-import { financePeriod } from './finance-model.js';
+import { financePeriod, formatMetaSpend, metaCoverage } from './finance-model.js';
 import { rpc, fmt } from '../api.js';
 import { toast, useStore } from '../store.js';
 import { go, useRoute } from '../router.js';
@@ -54,11 +54,11 @@ function Engine() {
 function Numbers() {
   const P = usePeriod();
   const an = useRpc('admin_analytics', { p_days: P.days }, 60000);
-  const fin = useRpc('admin_finance_summary_v2', {}, 120000);
+  const fin = useRpc('admin_finance_summary_v2', {}, 30000);
   const ord = useRpc('admin_orders', { p_filter: 'live' }, 30000);
   const T = fin.data ? financePeriod(fin.data, P.days) : null;
   const paid = ord.data ? new Set(ord.data.filter(o => o.payment === 'paid' && P.inWindow(o.at)).map(o => o.shopify_order_id || o.id)).size : null;
-  const cpo = T && T.orders && T.ads ? T.ads / T.orders : null; // ad money per paid order
+  const cpo = T?.paymentComplete && T.orders && T.ads != null ? T.ads / T.orders : null;
   const aoc = T?.orders && T.profit != null ? (T.printing + T.generation + T.ads + T.subscriptions + T.other) / T.orders : null;
   const aocHelp = CZ
     ? 'Průměrný náklad na objednávku. Tisk, doprava, AI, reklama a ostatní náklady dělené počtem zaplacených objednávek ve vybraném období.'
@@ -66,7 +66,8 @@ function Numbers() {
   return html`<div class="grid g4 stats">
     <${Kpi} label="Paid orders" v=${paid} sub=${html`${fmt.czk(aoc)} <abbr title=${aocHelp} aria-label=${aocHelp}>aoc</abbr>`}/>
     <${Kpi} label="Revenue" v=${T?.paymentComplete ? T.revenue : null} f=${fmt.czk} sub=${T?.profit != null ? (CZ ? 'zisk ' : 'profit ') + fmt.czk(T.profit) : 'Chybí finanční údaje'}/>
-    <${Kpi} label="Ads per order" v=${cpo} f=${fmt.czk} sub=${T ? (CZ ? 'reklamy ' : 'ads ') + fmt.czk(T.ads) : ''}/>
+    <${Kpi} label="Ads per order" v=${cpo} f=${fmt.czk} sub=${T && html`Načtená útrata ${formatMetaSpend(T.metaKnownSpend)}
+      ${!T.metaComplete && html`<div>${metaCoverage(T)}</div>`}`}/>
     <${Kpi} label="AI spend" v=${an.data?.spend_estimate_usd ?? null} f=${fmt.usd} sub=${an.data ? '≈ ' + fmt.czk(an.data.spend_estimate_czk) : ''}/>
   </div>`;
 }

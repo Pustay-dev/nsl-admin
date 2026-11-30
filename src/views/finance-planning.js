@@ -1,7 +1,7 @@
 import { forgetRpc, html, useEffect, useLoad, usePeriod, useRef, useRpc, useState } from '../ui.js';
 import { rpc, fmt } from '../api.js';
 import { toast, useStore } from '../store.js';
-import { financePeriod, cashForecast, pragueDay } from './finance-model.js';
+import { financePeriod, cashForecast, pragueDay, metaCoverage } from './finance-model.js';
 
 const amount = (value) => value === '' || value == null ? null : Number(value);
 const money = (value) => value == null ? 'Chybí údaje' : value.toLocaleString('cs-CZ', {style:'currency',currency:'CZK',minimumFractionDigits:0});
@@ -15,7 +15,7 @@ export function FinanceSummary({ source, days }) {
     ['Příjmy po dostupných vratkách', t.paymentComplete ? t.revenue : null],
     ['Potvrzené vratky', t.refunds],
     ['AI (odhad z vyúčtování)', t.generation],
-    ['Reklama Meta', t.ads],
+    [t.metaComplete ? 'Reklama Meta' : 'Reklama Meta · načtená útrata', t.metaKnownSpend],
     ['Tisk a doprava (podle sazeb)', t.printing],
     ['Předplatná', t.subscriptions],
     ['Ostatní výdaje', t.other],
@@ -25,12 +25,13 @@ export function FinanceSummary({ source, days }) {
   return html`<div class="calc">
     ${rows.map(([label, value]) => html`<div class="calc-r" key=${label}><span>${label}</span><b>${money(value)}</b></div>`)}
   </div>
+    ${!t.metaComplete && html`<p class="small amber">${metaCoverage(t)}. K výpočtu zisku chybí útrata za zbývající dny.</p>`}
     ${!t.paymentComplete && html`<p class="small amber">Ve zvoleném období chybí ověřené údaje o platbách nebo vratkách.</p>`}
     ${!t.costComplete && html`<p class="small amber">Chybí sazba za tisk nebo kalibrace nákladů AI.</p>`}`;
 }
 
 export function SystemFinance({ role }) {
-  const summary = useLoad(() => rpc('admin_finance_summary_v2'));
+  const summary = useRpc('admin_finance_summary_v2', {}, 30000);
   const {days} = usePeriod();
   const [busy, setBusy] = useState(false);
   const settings = summary.data?.settings;
@@ -193,7 +194,7 @@ function Payouts({data}) {
 }
 
 export function CashPlanning({days}) {
-  const summary = useLoad(() => rpc('admin_finance_summary_v2'));
+  const summary = useRpc('admin_finance_summary_v2', {}, 30000);
   const payments = useLoad(() => rpc('admin_finance_shopify_payouts'));
   const meta = useLoad(() => rpc('admin_meta_report', {p_days: 8}));
   const sync = useRpc('admin_finance_meta_status', {}, 15000);

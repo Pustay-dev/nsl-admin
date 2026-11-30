@@ -14,3 +14,5 @@ The Paid orders card now shows `aoc` for the selected Finance period. It divides
 - Verified finance and reference controls against local desktop and mobile fixtures. The backend can read Shopify order transactions. The Shopify Payments payout scope remains missing, so the payout card reports the error and cash planning withholds a scaling recommendation.
 
 - Follow-up: repaired the Ads render error, display imported spend with date coverage, and reload the report after a successful Meta sync. Desktop and mobile Ads fixtures pass.
+
+- Follow-up: Finance and both overviews show known Meta spend even when the period lacks older days. The shared calculation keeps profit and cost per order incomplete until the full period is available.
