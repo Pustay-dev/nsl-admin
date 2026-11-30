@@ -196,3 +196,10 @@
   .shell .side .nav > div { display: none; }
   .shell .side .nav a { flex: 1 0 44px; min-height: 44px; }
 }
+.goal .goal-payout-short { display: none; }
+@media (max-width: 640px) {
+  .goal .goal-payout-long { display: none; }
+  .goal .goal-payout-short { display: inline; }
+  .goal .goal-fig { gap: 4px; }
+  .goal { gap: 10px; padding-inline: 8px; overflow-x: auto; }
+}

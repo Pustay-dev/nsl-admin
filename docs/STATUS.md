@@ -16,3 +16,5 @@ The Paid orders card now shows `aoc` for the selected Finance period. It divides
 - Follow-up: repaired the Ads render error, display imported spend with date coverage, and reload the report after a successful Meta sync. Desktop and mobile Ads fixtures pass.
 
 - Follow-up: Finance and both overviews show known Meta spend even when the period lacks older days. The shared calculation keeps profit and cost per order incomplete until the full period is available.
+
+- Follow-up: display profit for the latest fully covered dates when the selected period lacks Meta history. The top bar and overview show the nearest dated Shopify payout when its snapshot is available.

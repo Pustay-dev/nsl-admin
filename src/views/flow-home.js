@@ -2,7 +2,7 @@ import { html, Icon, useLoad, usePoll, useState } from '../ui.js';
 import { fmt, rpc } from '../api.js';
 import { FUNCTIONS, SHOP_URL } from '../config.js';
 import { toast } from '../store.js';
-import { financePeriod, formatMetaSpend, metaCoverage } from './finance-model.js';
+import { financePeriod, formatMetaSpend, metaCoverage, recentCompleteProfit, upcomingPayouts } from './finance-model.js';
 
 const shopAdmin = 'https://admin.shopify.com/store/e1b5tx-eu';
 const dbAdmin = 'https://supabase.com/dashboard/project/' + new URL(FUNCTIONS).hostname.split('.')[0];
@@ -24,12 +24,9 @@ function Metric({ label, value, detail, href, warn }) {
 }
 
 function Payout({ payouts }) {
-  const next = !payouts?.error && Date.now() - Date.parse(payouts?.last_success) < 6 * 3600000
-    ? (payouts.snapshot?.payouts || []).filter(row => row.transactionType === 'DEPOSIT' &&
-      ['SCHEDULED','IN_TRANSIT'].includes(row.status)).sort((a, b) => a.issuedAt.localeCompare(b.issuedAt))[0]
-    : null;
-  return html`<${Metric} label="Výplata Shopify" value=${next ? Number(next.net.amount).toLocaleString('cs-CZ') + ' ' + next.net.currencyCode : '—'}
-    detail=${next ? time(next.issuedAt) + ' · termín u Shopify' : payouts?.error ? 'Ověření se nezdařilo' : 'Čekám na potvrzenou výplatu'}
+  const next = upcomingPayouts(payouts);
+  return html`<${Metric} label=${next.label || 'Výplata Shopify'} value=${next.value || '—'}
+    detail=${next.day ? new Intl.DateTimeFormat('cs-CZ',{dateStyle:'medium',timeZone:'Europe/Prague'}).format(new Date(next.day)) + ' · termín u Shopify' : next.state === 'error' ? 'Shopify výplaty jsou nedostupné' : 'Čekám na termín výplaty'}
     href="#/analytics/finance"/>`;
 }
 
@@ -96,8 +93,9 @@ export function FlowHome() {
 
   const f = finance.data;
   const totals = financePeriod(f, range);
+  const recent = recentCompleteProfit(f, totals);
   const revenue = totals?.paymentComplete ? totals.revenue : null;
-  const profit = totals?.profit;
+  const profit = totals?.profit ?? recent?.profit;
   const state = health.data;
   const controls = [
     ['analytics/emailing', 'chart', 'E-mailing', 'Odeslané zprávy, čekání a chyby'],
@@ -120,7 +118,9 @@ export function FlowHome() {
       <${Metric} label="Tržby" value=${fmt.czk(revenue)} detail=${!totals ? 'Čekám na údaje' : fmt.n(totals.orders) + ' zaplacených objednávek'} href="#/analytics/finance"/>
       <${Metric} label=${totals?.metaComplete ? 'Útrata za reklamu' : 'Načtená útrata Meta'} value=${formatMetaSpend(totals?.metaKnownSpend)}
         detail=${totals?.metaComplete && f?.meta_synced_at ? 'Poslední import reklam ' + time(f.meta_synced_at) : metaCoverage(totals)} href="#/analytics/meta"/>
-      <${Metric} label="Zisk" value=${fmt.czk(profit)} detail=${profit == null ? 'Chybí finanční údaje' : 'Čistý zisk ' + fmt.czk(totals.cleanProfit)} warn=${profit < 0} href="#/analytics/finance"/>
+      <${Metric} label=${recent?.profit != null ? `Zisk · ${recent.periodDays} dní` : 'Zisk'} value=${fmt.czk(profit)}
+        detail=${recent?.profit != null ? recent.from + ' až ' + recent.to : profit == null ? 'Chybí finanční údaje' : 'Čistý zisk ' + fmt.czk(totals.cleanProfit)}
+        warn=${profit < 0} href="#/analytics/finance"/>
       <${Payout} payouts=${payouts.data}/>
     </div>
     ${f && html`<p class="flow-source">Finanční přehled ${finance.error ? 'naposledy ' : 'načten '} ${time(f.checked)}.</p>`}
