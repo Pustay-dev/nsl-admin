@@ -10,6 +10,7 @@ import { SupplierZipOrder, SupplierZipPanel, useSupplierZip } from './supplier-z
 import { AdvanceFulfilment, FulfilmentBadge, orderFulfilment } from './order-fulfilment.js';
 import { AutoDispatchPanel, AutoDispatchTag, ShopifySyncProblems, TrackingReviewPanel, useAutoDispatch } from './fulfilment-automation.js';
 import { RepairLoading, RepairRegion, repairPending, uploadQcPrint, useRepairOrders } from './portrait-repair.js';
+import { CustomerEmailExport } from './customer-email-export.js';
 
 const FILTERS = [{ v: 'all', l: 'all' }, { v: 'generated', l: 'generated' }, { v: 'carts', l: 'carts' }, { v: 'orders', l: 'orders' }, { v: 'contacts', l: 'email' }, { v: 'failed', l: 'failed' }, { v: 'restricted', l: 'restricted' }, { v: 'archived', l: 'reset' }];
 const SORTS = [{ v: 'hot', l: 'Hottest leads' }, { v: 'recent', l: 'Last active' }, { v: 'value', l: 'Cart / order value' }, { v: 'generations', l: 'Most portraits' }, { v: 'newest', l: 'Newest' }, { v: 'failures', l: 'Most failures' }];
@@ -36,7 +37,8 @@ export function Customers({ openId }) {
   return html`<div class="page">
     <div class="head"><h1>Customers</h1><span class="grow"></span>
       <input class="in" style="max-width:260px" placeholder="Search email, ref, id" value=${q} onInput=${e => setQ(e.target.value)}/>
-      <${Picker} groups=${[{ id: 'show', title: 'Show', value: filter, options: FILTERS }, { id: 'sort', title: 'Sort by', value: sort, options: SORTS }]} onChange=${pick}/></div>
+      <${Picker} groups=${[{ id: 'show', title: 'Show', value: filter, options: FILTERS }, { id: 'sort', title: 'Sort by', value: sort, options: SORTS }]} onChange=${pick}/>
+      <${CustomerEmailExport}/></div>
     ${error && html`<div class="card red">${error.message}</div>`}
     <div class="card tbl-wrap" style="padding:0">
       <table class="tbl slim"><thead><tr><th></th><th>Email</th><th class="num">Portraits</th><th class="num hide-m">Errors</th><th class="num">Orders</th><th class="num">Cart</th><th class="hide-m">Last seen</th></tr></thead>
