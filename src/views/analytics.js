@@ -40,7 +40,7 @@ export function Analytics({ area }) {
 
 function MetaWithSync({days}) {
   const sync = useRpc('admin_finance_meta_status', {}, 15000);
-  return html`<${MetaSyncStatus} sync=${sync}/><${MetaAnalytics} days=${days}/>`;
+  return html`<${MetaSyncStatus} sync=${sync}/><${MetaAnalytics} days=${days} lastSuccessfulSync=${sync.data?.last_success}/>`;
 }
 
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);

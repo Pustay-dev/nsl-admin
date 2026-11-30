@@ -12,3 +12,5 @@ The Paid orders card now shows `aoc` for the selected Finance period. It divides
 - **Analytika → Reklamy** shows the Meta refresh state and the owner-only refresh request. **Systém → Zákaznické reference** manages approved public entries with recorded consent. Existing storefront content is managed separately in Shopify.
 - Orders use the actual purchased Shopify express add-on. The existing dispatch and quality-control actions are independent of the badge.
 - Verified finance and reference controls against local desktop and mobile fixtures. The backend can read Shopify order transactions. The Shopify Payments payout scope remains missing, so the payout card reports the error and cash planning withholds a scaling recommendation.
+
+- Follow-up: repaired the Ads render error, display imported spend with date coverage, and reload the report after a successful Meta sync. Desktop and mobile Ads fixtures pass.

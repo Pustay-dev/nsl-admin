@@ -16,14 +16,14 @@ const ratio = (a, b) => (b ? a / b : null);
 const money = cur => v => (v == null ? '–' : Math.round(v).toLocaleString('cs-CZ') + ' ' + (!cur || cur === 'CZK' ? 'Kč' : cur));
 const money2 = cur => v => (v == null ? '–' : Number(v).toLocaleString('cs-CZ', { maximumFractionDigits: 2 }) + ' ' + (!cur || cur === 'CZK' ? 'Kč' : cur));
 
-function useMeta(days) {
+function useMeta(days, lastSuccessfulSync) {
   return useLoad(async () => {
     const [report, finance] = await Promise.all([
       rpc('admin_meta_report', { p_days: days }),
       rpc('admin_finance_summary_v2').catch(() => null),
     ]);
     return { ...report, finance };
-  }, [days]);
+  }, [days, lastSuccessfulSync]);
 }
 
 // Embedded (no title): the Meta block lives inside Analytics or A/B tests, which own the page head and the period.
@@ -45,9 +45,9 @@ function useDays(days) {
   return days ? [days, null] : [own, setOwn];
 }
 
-function Gate({ title, days: d0, render }) {
+function Gate({ title, days: d0, lastSuccessfulSync, render }) {
   const [days, setDays] = useDays(d0);
-  const { data, error, loading } = useMeta(days);
+  const { data, error, loading } = useMeta(days, lastSuccessfulSync);
   if (error) return html`<${Shell} title=${title} days=${days} setDays=${setDays}><div class="card red">${error.message}</div></${Shell}>`;
   if (!data) return html`<${Shell} title=${title} days=${days} setDays=${setDays}><div class="grid g4">${[1, 2, 3, 4].map(() => html`<${Skel} hgt="96"/>`)}</div></${Shell}>`;
   if (!data.connected) return html`<${Shell} title=${title} days=${days} setDays=${setDays} data=${data}><${NotConnected}/></${Shell}>`;
@@ -91,27 +91,34 @@ function Ranking({ ads, cur }) {
       <div><div class="small red" style="margin-bottom:4px">Highest CPA / no sale</div>${list(worst, 'Nothing to flag.')}</div></div></div>`;
 }
 
-export function MetaAnalytics({ days } = {}) {
-  return html`<${Gate} title=${days ? null : 'Meta analytics'} days=${days} render=${d => {
+export function MetaAnalytics({ days, lastSuccessfulSync } = {}) {
+  return html`<${Gate} title=${days ? null : 'Meta analytics'} days=${days} lastSuccessfulSync=${lastSuccessfulSync} render=${(d, selectedDays) => {
     const t = d.totals || {}, cur = d.currency;
-    const s = financePeriod(d.finance, days);
+    const s = financePeriod(d.finance, selectedDays);
+    const daily = (d.finance?.days || []).slice(-selectedDays).filter(row => row.ads != null)
+      .map(row => ({day:row.day, spend:row.ads, orders:row.orders}));
+    const covered = daily.length;
+    const missing = selectedDays - covered;
+    const importedSpend = covered ? daily.reduce((sum, row) => sum + row.spend, 0) : null;
     const orders = s?.paymentComplete ? s.orders : null;
     const spend = s?.ads ?? null;
     const blendedCpa = orders && spend != null ? spend / orders : null;
     const kpis = [
-      html`<${Kpi} label="Spent on ads" v=${spend} f=${money('CZK')} sub=${fmt.n(t.link_clicks) + (lang() === 'cs' ? ' kliknutí' : ' clicks')}/>`,
+      html`<div class="card kpi"><div class="l">${missing ? 'Načtená útrata Meta' : 'Spent on ads'}</div>
+        <div class="v">${money2('CZK')(importedSpend)}</div>
+        <div class="s">${missing ? `Data za ${covered} z ${selectedDays} dní` : fmt.n(t.link_clicks) + (lang() === 'cs' ? ' kliknutí' : ' clicks')}</div></div>`,
       html`<${Kpi} label="Orders" v=${orders}/>`,
-      html`<${Kpi} label="One order cost" v=${blendedCpa} f=${m}/>`,
+      html`<${Kpi} label="One order cost" v=${blendedCpa} f=${money2('CZK')}/>`,
       html`<${Kpi} label="Profit" v=${s?.profit} f=${money('CZK')} tone=${s?.profit != null && s.profit < 0 ? 'red' : 'acid'}/>`,
     ].filter(Boolean);
-    const daily = (d.finance?.days || []).slice(-days).filter(row => row.ads != null)
-      .map(row => ({day:row.day, spend:row.ads, orders:row.orders}));
     const cz = lang() === 'cs';
-    const story = spend == null || orders == null
-      ? (cz ? 'Za vybrané období chybí úplná útrata nebo platby.' : 'Spend or payments are incomplete for the selected period.')
+    const story = missing
+      ? `Meta má načtenou útratu za ${covered} z ${selectedDays} dní. Celkový zisk za toto období vyžaduje údaje za všechny dny.`
+      : orders == null
+        ? (cz ? 'Útrata Meta je načtená. Chybí úplné údaje o platbách.' : 'Meta spend is loaded. Payment data is incomplete.')
       : cz
-        ? `Za ${days} dní šlo do reklam ${money('CZK')(spend)} a bylo zaplaceno ${fmt.n(orders)} objednávek.`
-        : `Over ${days} days, ${money('CZK')(spend)} went into ads and ${fmt.n(orders)} orders were paid.`;
+        ? `Za vybrané období šlo do reklam ${money2('CZK')(spend)} a bylo zaplaceno ${fmt.n(orders)} objednávek.`
+        : `Over the selected period, ${money2('CZK')(spend)} went into ads and ${fmt.n(orders)} orders were paid.`;
     return html`<p class="story">${story}</p>
       <div class="grid g4">${kpis}</div>
       <section class="card" style="margin-top:16px"><h3>Every day<span class="grow"></span><span class="legend"><span><i></i>spend</span></span></h3><${Bars} data=${daily} series=${[{ key: 'spend', label: 'spend' }]}/></section>
