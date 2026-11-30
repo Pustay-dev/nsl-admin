@@ -5,6 +5,7 @@ import { html, useState, Kpi, Bars, HBar, Seg, Skel, Empty, Pill, useLoad } from
 import { rpc, fmt } from '../api.js';
 import { perArm } from './cx.js';
 import { lang } from '../i18n.js';
+import { financePeriod } from './finance-model.js';
 
 const MIN_CLICKS = 100;          // per arm / per ad before any winner talk
 const DEFAULT_MIN_SPEND = 300;   // in account currency, before an ad is ranked by CPA
@@ -16,11 +17,12 @@ const money = cur => v => (v == null ? '–' : Math.round(v).toLocaleString('cs-
 const money2 = cur => v => (v == null ? '–' : Number(v).toLocaleString('cs-CZ', { maximumFractionDigits: 2 }) + ' ' + (!cur || cur === 'CZK' ? 'Kč' : cur));
 
 function useMeta(days) {
-  // Report (spend + per-ad attribution) and shop-wide numbers (ALL real paid orders and finance profit, no utm needed).
   return useLoad(async () => {
-    // admin_meta_shop (migration 20261118180000_finance_ads_from_meta) may not be applied yet: then fall back to ad-attributed numbers only.
-    const [report, shop] = await Promise.all([rpc('admin_meta_report', { p_days: days }), rpc('admin_meta_shop', { p_days: days }).catch(() => null)]);
-    return { ...report, shop };
+    const [report, finance] = await Promise.all([
+      rpc('admin_meta_report', { p_days: days }),
+      rpc('admin_finance_summary_v2').catch(() => null),
+    ]);
+    return { ...report, finance };
   }, [days]);
 }
 
@@ -91,23 +93,25 @@ function Ranking({ ads, cur }) {
 
 export function MetaAnalytics({ days } = {}) {
   return html`<${Gate} title=${days ? null : 'Meta analytics'} days=${days} render=${d => {
-    const t = d.totals || {}, cur = d.currency, m = money(cur);
-    const notCzk = cur && cur !== 'CZK';
-    const roasSub = notCzk ? `spend in ${cur}, revenue in Kč: not comparable` : 'revenue ÷ spend (list price)';
-    // Shop-wide: all real paid orders from our own order table and the Finance profit (already net of Meta spend), not only utm-attributed ones.
-    const s = d.shop || {}, orders = d.shop ? s.orders || 0 : t.paid || 0;
-    const blendedCpa = orders ? (t.spend || 0) / orders : null, blendedRoas = !notCzk && t.spend ? (s.revenue || 0) / t.spend : null;
+    const t = d.totals || {}, cur = d.currency;
+    const s = financePeriod(d.finance, days);
+    const orders = s?.paymentComplete ? s.orders : null;
+    const spend = s?.ads ?? null;
+    const blendedCpa = orders && spend != null ? spend / orders : null;
     const kpis = [
-      html`<${Kpi} label="Spent on ads" v=${t.spend} f=${m} sub=${fmt.n(t.link_clicks) + (lang() === 'cs' ? ' kliknutí' : ' clicks')}/>`,
+      html`<${Kpi} label="Spent on ads" v=${spend} f=${money('CZK')} sub=${fmt.n(t.link_clicks) + (lang() === 'cs' ? ' kliknutí' : ' clicks')}/>`,
       html`<${Kpi} label="Orders" v=${orders}/>`,
       html`<${Kpi} label="One order cost" v=${blendedCpa} f=${m}/>`,
-      d.shop && html`<${Kpi} label="Profit" v=${s.profit} f=${money('CZK')} tone=${s.profit != null && s.profit < 0 ? 'red' : 'acid'}/>`,
+      html`<${Kpi} label="Profit" v=${s?.profit} f=${money('CZK')} tone=${s?.profit != null && s.profit < 0 ? 'red' : 'acid'}/>`,
     ].filter(Boolean);
-    const daily = (d.daily || []).map(x => ({ ...x, orders: (s.daily || []).find(y => y.day === x.day)?.orders ?? x.paid }));
+    const daily = (d.finance?.days || []).slice(-days).filter(row => row.ads != null)
+      .map(row => ({day:row.day, spend:row.ads, orders:row.orders}));
     const cz = lang() === 'cs';
-    const story = cz
-      ? `Za ${days} dní šlo do reklam ${m(t.spend)}, lidé klikli ${fmt.n(t.link_clicks || t.clicks || 0)}× a přišlo ${fmt.n(orders)} objednávek.` + (orders ? ` Jedna objednávka tak stála ${m(blendedCpa)}.` : ' Na cenu za objednávku je zatím brzo.')
-      : `In ${days} days ${m(t.spend)} went into ads, people clicked ${fmt.n(t.link_clicks || t.clicks || 0)} times and ${fmt.n(orders)} orders came in.` + (orders ? ` One order cost ${m(blendedCpa)}.` : ' Too early to say what one order costs.');
+    const story = spend == null || orders == null
+      ? (cz ? 'Za vybrané období chybí úplná útrata nebo platby.' : 'Spend or payments are incomplete for the selected period.')
+      : cz
+        ? `Za ${days} dní šlo do reklam ${money('CZK')(spend)} a bylo zaplaceno ${fmt.n(orders)} objednávek.`
+        : `Over ${days} days, ${money('CZK')(spend)} went into ads and ${fmt.n(orders)} orders were paid.`;
     return html`<p class="story">${story}</p>
       <div class="grid g4">${kpis}</div>
       <section class="card" style="margin-top:16px"><h3>Every day<span class="grow"></span><span class="legend"><span><i></i>spend</span></span></h3><${Bars} data=${daily} series=${[{ key: 'spend', label: 'spend' }]}/></section>
@@ -116,7 +120,7 @@ export function MetaAnalytics({ days } = {}) {
         <div class="card"><h3>Paid orders per day</h3><${Bars} data=${daily} series=${[{ key: 'orders', label: 'paid orders', cls: 'acid' }]}/></div>
         <div style="margin-top:12px"><${Funnel} t=${t} cur=${cur}/></div>
         <div style="margin-top:12px"><${Ranking} ads=${d.ads} cur=${cur}/></div>
-        <div class="tiny dim" style="margin-top:10px">Revenue = list price of the ordered size (discounts and shipping not netted), test and team orders excluded. Paid orders, CPA and Profit are shop-wide (all real paid orders; Profit = Finance profit incl. AI cost, ad spend from Meta). Per-ad and per-campaign "Paid" still counts only orders tied to an ad. ${d.attribution}.</div>
+        <div class="tiny dim" style="margin-top:10px">Zisk a tržby vycházejí ze stejných údajů jako <a href="#/analytics/finance">Finance</a>. Výsledky jednotlivých reklam závisí na spárování objednávky s reklamou.</div>
       </details>`;
   }}/>`;
 }

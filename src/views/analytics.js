@@ -107,7 +107,7 @@ function Website({ days, head }) {
       <div class="col">
         <div class="card"><h3>Subjects per portrait</h3>${Object.entries(data.subjects).sort().map(([k, n]) => html`<div class="row between small"><span>${k === '0' ? 'auto-detect' : k + ' subject(s)'}</span><b>${n}</b></div>`)}</div>
         <div class="card"><h3>Errors</h3>${data.errors.length ? data.errors.map(e => html`<div class="row between small"><span class="red trunc">${e.code}</span><b>${e.n}</b></div>`) : html`<span class="acid small">none</span>`}</div>
-        <div class="card"><h3>Finance log</h3>${data.finance.length ? data.finance.slice(-6).map(f => html`<div class="row between tiny"><span>${f.day}</span><span>${fmt.czk(f.revenue)} rev · ${fmt.czk(f.ads)} ads</span></div>`) : html`<span class="dim small">Finance is automatic now: see System → Finance.</span>`}</div>
+        <div class="card"><h3>Finance</h3><a href="#/analytics/finance">Tržby, výdaje a zisk za vybrané období</a></div>
       </div>
     </div>
   </div>`;
