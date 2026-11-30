@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { cashForecast, financePeriod, nextDay, pragueDay } from '../src/views/finance-model.js';
+
+const now = Date.parse('2026-11-30T08:00:00Z');
+const today = pragueDay(new Date(now));
+const goodDay = {
+  day: today, orders: 3, revenue: 5000, printing: 1500, refunds: 120,
+  generation: 300, ads: 400, subscriptions: 200, other: 100,
+  profit: 2600, clean_profit: 2500, missing_payment: 0, missing_print: 0, unresolved_refunds: 0,
+};
+const source = {
+  days: [{ ...goodDay, day: nextDay(today, -1), ads: null }, goodDay],
+  settings: { cost_per_generation_usd: 0.06 },
+  revenue_source: 'shopify_transactions', payments_last_success: new Date().toISOString(),
+};
+assert.equal(financePeriod(source, 1).profit, 2600);
+assert.equal(financePeriod(source, 1).cleanProfit, 2500);
+assert.equal(financePeriod(source, 2).profit, null);
+assert.equal(financePeriod({ ...source, payments_error: 'unavailable' }, 1).profit, null);
+assert.equal(pragueDay(new Date('2026-11-29T23:00:00Z')), today);
+
+const inputs = {
+  today, now, cash: 15000, cashDate: today, reserve: 2000, complete: true,
+  obligations: [{ day: today, amount: 3000 }, { day: nextDay(today, 3), amount: 2000 }],
+  finance: financePeriod(source, 1),
+  meta: { paid: 3, spend: 400, syncedAt: new Date(now).toISOString(), state: 'fresh' },
+  payments: { last_success: new Date(now).toISOString(), snapshot: { payouts: [] } },
+};
+const baseline = cashForecast(inputs);
+assert.equal(baseline.budget, 571);
+assert.equal(baseline.projection.length, 14);
+assert.ok(baseline.lowest >= inputs.reserve);
+assert.equal(baseline.constraint, nextDay(today, 13));
+assert.equal(cashForecast({ ...inputs, cash: 1000 }).budget, null);
+assert.equal(cashForecast({ ...inputs, reserve: null }).budget, null);
+assert.equal(cashForecast({ ...inputs, complete: false }).budget, null);
+assert.equal(cashForecast({ ...inputs, cashDate: nextDay(today, -1) }).budget, null);
+assert.equal(cashForecast({ ...inputs, payments: { error: 'denied' } }).budget, null);
+assert.equal(cashForecast({ ...inputs, meta: { ...inputs.meta, state: 'error' } }).budget, null);
+assert.equal(cashForecast({ ...inputs, finance: { ...inputs.finance, profit: -1 } }).budget, null);
+const payout = {
+  issuedAt: nextDay(today, 1) + 'T10:00:00Z', status: 'SCHEDULED',
+  transactionType: 'DEPOSIT', net: { amount: '1000.00', currencyCode: 'CZK' },
+};
+const transferred = cashForecast({ ...inputs, payments: { ...inputs.payments, snapshot: { payouts: [
+  payout, { ...payout, status: 'FAILED' }, { ...payout, net: { amount: '1000', currencyCode: 'EUR' } },
+] } } });
+assert.equal(transferred.projection[1].confirmedPayout, 0);
+assert.equal(transferred.projection[3].confirmedPayout, 1000);
+console.log('Period, Prague boundary, cash reserve, payout eligibility and refusal to scale passed.');

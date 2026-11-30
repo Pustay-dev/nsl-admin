@@ -1,7 +1,7 @@
 import { html, useLoad, useRef, useState } from '../ui.js';
 import { fmt, rpc } from '../api.js';
 import { toast, useStore } from '../store.js';
-import { FlowLink, payoutSettingsUrl, serviceCatalog } from './flow-home.js';
+import { FlowLink, serviceCatalog } from './flow-home.js';
 
 export function editError(error) {
   if (error.code === 'FLOW_PAYOUT_DATE_INVALID') return 'Zadejte termín v budoucnosti.';
@@ -58,56 +58,16 @@ function ServiceRow({ service, row, editable, onSaved }) {
   </li>`;
 }
 
-function localInputValue(value) {
-  if (!value) return '';
-  const date = new Date(value);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-}
-
-function PayoutForm({ payout, editable, onSaved }) {
-  const [date, setDate] = useState(localInputValue(payout.at));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const sending = useRef(false);
-  async function save(event) {
-    event.preventDefault();
-    if (sending.current) return;
-    sending.current = true;
-    setBusy(true);
-    setError('');
-    try {
-      const saved = await rpc('admin_flow_payout_save', {
-        p_version: payout.version, p_at: date ? new Date(date).toISOString() : null,
-      });
-      onSaved(saved);
-      toast('Termín výplaty uložen.');
-    } catch (e) { setError(editError(e)); }
-    finally { sending.current = false; setBusy(false); }
-  }
-  return html`<section class="flow-panel" aria-labelledby="flow-payout-title">
-    <div class="flow-section-head"><h2 id="flow-payout-title">Další výplata</h2><${FlowLink} href=${payoutSettingsUrl}>Otevřít platby</${FlowLink}></div>
-    <p class="flow-muted">Odpočet vychází z termínu zapsaného podle <u>pokladny</u>.</p>
-    <form class="flow-edit flow-payout-form" onSubmit=${save}>
-      <label>Termín · ${Intl.DateTimeFormat().resolvedOptions().timeZone}
-        <input class="in" type="datetime-local" value=${date} disabled=${!editable || busy} onInput=${e => setDate(e.currentTarget.value)}/></label>
-      ${editable && html`<button class="btn primary" type="submit" disabled=${busy || date === localInputValue(payout.at)}>Uložit termín</button>`}
-      ${error && html`<p class="flow-notice" role="alert">${error}</p>`}
-    </form>
-  </section>`;
-}
-
 export function FlowServices() {
   const role = useStore(s => s.role);
   const { data, error, reload } = useLoad(() => rpc('admin_flow_workspace'));
   const [saved, setSaved] = useState({});
-  const [payoutSaved, setPayoutSaved] = useState(null);
   const rows = Object.fromEntries((data?.services || []).map(row => [row.id, row]));
   for (const [id, row] of Object.entries(saved)) {
     if (row.version > (rows[id]?.version ?? -1)) rows[id] = row;
   }
   const defined = Object.values(rows).filter(row => row.monthly_czk != null);
   const total = defined.reduce((sum, row) => sum + Number(row.monthly_czk), 0);
-  const payout = payoutSaved && payoutSaved.version > (data?.payout?.version ?? -1) ? payoutSaved : data?.payout;
   const editable = role === 'owner' || role === 'editor';
   return html`<div class="page flow-page flow-services" lang="cs">
     <header class="flow-hero"><div><a class="flow-link" href="#/overview">← Provozní přehled</a><h1>Služby a náklady</h1></div>
@@ -116,12 +76,12 @@ export function FlowServices() {
     ${!data && !error && html`<p class="flow-muted" role="status">Načítám služby…</p>`}
     ${data && html`<section class="flow-panel" aria-labelledby="flow-services-title">
       <div class="flow-section-head"><h2 id="flow-services-title">Používané služby</h2>
-        <strong>${defined.length ? fmt.czk(total) + ' / měsíc' : 'Výdaje zatím chybí'}</strong></div>
+        <strong>${defined.length ? fmt.czk(total) + ' / měsíc (plán)' : 'Výdaje zatím chybí'}</strong></div>
       <p class="flow-muted">${defined.length} z ${serviceCatalog.length} služeb má zadaný výdaj. U účtu stačí název nebo fakturační e-mail.</p>
       <ul class="flow-service-list">${serviceCatalog.map(service => rows[service.id] &&
         html`<${ServiceRow} key=${service.id + ':' + rows[service.id].version} service=${service} row=${rows[service.id]}
           editable=${editable} onSaved=${row => setSaved(previous => ({ ...previous, [row.id]: row }))}/>`)}</ul>
     </section>`}
-    ${payout && html`<${PayoutForm} key=${payout.version} payout=${payout} editable=${role === 'owner'} onSaved=${setPayoutSaved}/>`}
+    <a class="flow-link" href="#/analytics/finance">Výplaty Shopify a uhrazená předplatná</a>
   </div>`;
 }

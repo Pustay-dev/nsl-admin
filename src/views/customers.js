@@ -143,7 +143,7 @@ function SessionDrawer({ id, onClose, onChanged, isInternal, onInternal }) {
       ${data.uploads.map(u => html`<tr><td class="tiny">${fmt.date(u.at)}</td><td class="tiny dim">upload</td><td>${u.photos} photo(s)</td><td></td><td><${Pill} s=${u.status}/></td><td></td></tr>`)}
     </tbody></table></div>`}
     ${tab === 'orders' && (data.orders.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Order</th><th>Spec</th><th>Payment</th><th>Production</th></tr></thead><tbody>${data.orders.map(o => html`<tr>
-      <td><b>#${o.shopify_order_id}</b>${o.test && html` <span class="tag">test</span>`}<div class="tiny dim">${fmt.date(o.at)}</div></td>
+      <td><b>#${o.shopify_order_id}</b>${o.express && html` <span title="Expresní zpracování" aria-label="Expresní zpracování">⚡</span>`}${o.test && html` <span class="tag">test</span>`}<div class="tiny dim">${fmt.date(o.at)}</div></td>
       <td class="tiny">${o.spec?.material} ${o.spec?.size_cm} × ${o.qty}</td><td><${Pill} s=${o.payment}/></td><td><${Pill} s=${o.production}/>${o.hold && html`<div class="tiny amber">${o.hold}</div>`}${o.tracking && html`<div class="tiny">${o.tracking}</div>`}</td></tr>`)}</tbody></table></div>` : html`<${Empty}>No orders.</${Empty}>`)}
     ${tab === 'cart' && (data.cart?.items?.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Item</th><th>Size</th><th class="num">Qty</th><th class="num">Price</th></tr></thead><tbody>${data.cart.items.map(c => html`<tr><td>${c.title}</td><td class="tiny">${c.size}</td><td class="num">${c.quantity}</td><td class="num">${fmt.czkMinor(c.price)}</td></tr>`)}
       <tr><td colspan="3" class="muted">Total</td><td class="num acid"><b>${fmt.czkMinor(cartTotal)}</b></td></tr></tbody></table></div><div class="row" style="margin-top:8px;gap:10px"><span class="tiny dim">updated ${fmt.ago(data.cart.at)} ago</span><span class="grow"></span>${role !== 'viewer' && html`<button class="btn sm danger" disabled=${busy} onClick=${async () => { if (await confirm({ title: 'Clear this cart?', body: 'Empties the cart here at once. The customer\'s real shop cart is emptied the next time they open the shop in that browser. The portraits stay in their gallery.', ok: 'Clear cart', danger: true })) done(rpc('admin_clear_cart', { p_session: id }), 'Cart cleared'); }}><${Icon} n="trash" s="13"/>Clear cart</button>`}</div>` : html`<${Empty}>Empty cart.</${Empty}>`)}
@@ -268,7 +268,7 @@ function groupOrders(list) {
   const by = new Map();
   for (const o of list) {
     const k = o.shopify_order_id || o.id;
-    if (!by.has(k)) by.set(k, { id: k, name: o.order_name, customer: o.customer_name, email: o.email, session: o.session, at: o.at, test: o.test, items: [] });
+    if (!by.has(k)) by.set(k, { id: k, name: o.order_name, customer: o.customer_name, email: o.email, session: o.session, at: o.at, test: o.test, express: o.express, items: [] });
     const g = by.get(k); g.items.push(o); if (o.at > g.at) g.at = o.at;
   }
   return [...by.values()].map(g => ({ ...g, waiting: g.items.filter(o => o.production === 'awaiting_qc') }));
@@ -311,7 +311,7 @@ function OrderRow({ g, onQc, onCustomer, zip, editor, onChanged, pending }) {
     <tr class="click" onClick=${() => setOpen(o => !o)}>
       <td style="width:28px"><${Icon} n="chevr" s="14" c="og-chev"/></td>
       <td><span class="og-thumbs">${g.items.slice(0, 3).map(o => html`<span class="thumb og-t">${repairPending(o) ? html`<span class="spinner" style="width:14px;height:14px" aria-hidden="true"></span>` : o.repair_path ? html`<${SImg} path=${o.repair_path} bucket="print-files"/>` : html`<${SImg} path=${o.thumb}/>`}</span>`)}${g.items.length > 3 && html`<span class="tiny dim" style="margin-left:3px" title="Additional portraits">+${g.items.length - 3}</span>`}</span></td>
-      <td style="white-space:nowrap"><b class="mono og-no">${shortNo(g)}</b>${g.test ? html` <span class="tag">test</span>` : ''}${g.items.length > 1 ? html`<span class="tiny dim" style="display:block">${g.items.length} ${lang() === 'cs' ? 'portréty' : 'portraits'}</span>` : ''}</td>
+      <td style="white-space:nowrap"><b class="mono og-no">${shortNo(g)}</b>${g.express && html` <span title="Expresní zpracování" aria-label="Expresní zpracování">⚡</span>`}${g.test ? html` <span class="tag">test</span>` : ''}${g.items.length > 1 ? html`<span class="tiny dim" style="display:block">${g.items.length} ${lang() === 'cs' ? 'portréty' : 'portraits'}</span>` : ''}</td>
       <td>${g.waiting.length ? html`<button class="btn sm primary" onClick=${e => { e.stopPropagation(); onQc(g); }}>Quality control${g.waiting.length > 1 ? html`<span> (${g.waiting.length})</span>` : ''}</button>`
         : g.items.some(repairPending) ? html`<${RepairLoading}/>` : status ? html`<${FulfilmentBadge} status=${status}/>`
           : html`<span class=${'stamp ' + (rejected ? 'no' : approved ? 'ok' : 'wait')}>${rejected ? 'Rejected' : approved ? 'Approved' : 'Not checked'}</span>`}
@@ -400,6 +400,7 @@ export function Orders() {
   const openCustomer = id => { setCustomer(id); loadInternal(); };
   const P = usePeriod();
   // the period hides older orders, but anything still waiting for quality control always stays on the list
+  const express = new Set((data || []).filter(o => o.express).map(o => o.shopify_order_id));
   const groups = data ? groupOrders(data).filter(g => g.waiting.length || g.items.some(repairPending) || P.inWindow(g.at)) : [], pages = Math.max(1, Math.ceil(groups.length / PAGE));
   const rows = all ? groups.slice(page * PAGE, (page + 1) * PAGE) : groups.slice(0, PEEK);
   const waiting = groups.filter(g => g.waiting.length).length;
@@ -423,7 +424,7 @@ export function Orders() {
       <${Picker} groups=${[{ id: 'show', title: 'Show', value: filter, options: ORDER_FILTERS }]} onChange=${(_, v) => { setFilter(v); setPage(0); }}/></div>
     ${error && html`<div class="card red">${error.message}</div>`}
     <${SupplierZipPanel} zip=${zip} owner=${role === 'owner'}/>
-    ${editor && html`<${AutoDispatchPanel} pending=${autoPending} onChanged=${() => reload(true)}/><${TrackingReviewPanel} editor=${editor} onChanged=${() => reload(true)}/><${ShopifySyncProblems} editor=${editor}/>`}
+    ${editor && html`<${AutoDispatchPanel} pending=${autoPending} express=${express} onChanged=${() => reload(true)}/><${TrackingReviewPanel} editor=${editor} onChanged=${() => reload(true)}/><${ShopifySyncProblems} editor=${editor} express=${express}/>`}
     <div class="card tbl-wrap" style="padding:0"><table class="tbl slim orders"><thead><tr><th></th><th></th><th>Order no.</th><th>${lang() === 'cs' ? 'Stav' : 'Status'}</th><th>When</th><th class="hide-m">Customer</th></tr></thead>
       ${!data ? html`<tbody><tr><td colspan="6"><${Skel} hgt="200"/></td></tr></tbody>` : rows.map(g => html`<${OrderRow} key=${g.id} g=${g} onQc=${setQc} onCustomer=${openCustomer} zip=${zip} editor=${editor} onChanged=${() => reload(true)} pending=${autoPending}/>`)}
       ${data && !groups.length && html`<tbody><tr><td colspan="6"><${Empty}>No orders yet</${Empty}></td></tr></tbody>`}</table>
@@ -433,4 +434,3 @@ export function Orders() {
     ${customer && html`<${SessionDrawer} key=${customer} id=${customer} isInternal=${internal.has(customer)} onInternal=${loadInternal} onClose=${() => setCustomer(null)} onChanged=${() => reload(true)}/>`}
   </div>`;
 }
-

@@ -2,7 +2,7 @@
 //  Profit and return come from admin_finance_summary (auto revenue, printing, AI, ads). Tap a figure to open where it comes from.
 import { html, useState, useEffect, useRef, Picker, periodGroup, usePeriod } from '../ui.js';
 import { setPeriod } from '../store.js';
-import { windowTotals } from './finance.js';
+import { financePeriod } from './finance-model.js';
 import { rpc, fmt } from '../api.js';
 import { go } from '../router.js';
 
@@ -24,15 +24,16 @@ function useSlow(fn, ms) {
 }
 
 export function TopBars() {
-  const fin = useSlow(() => rpc('admin_finance_summary'), 120000);
+  const fin = useSlow(() => rpc('admin_finance_summary_v2'), 120000);
   const P = usePeriod();
-  const T = fin ? windowTotals(fin, P.days) : null, spent = T ? (T.printing || 0) + (T.generation || 0) + (T.ads || 0) + (T.other || 0) : 0;
-  const roi = T && spent > 0 ? (T.revenue || 0) / spent : null;
+  const T = financePeriod(fin, P.days);
+  const spent = T?.cleanProfit == null ? null : T.revenue - T.cleanProfit;
+  const roi = spent > 0 ? T.revenue / spent : null;
 
   return html`<div class="goal" role="group" aria-label="Goal">
     <${Picker} groups=${[periodGroup(P.hours)]} onChange=${(_, v) => setPeriod(v)} label="Showing"/>
-    <button class="goal-fig" onClick=${() => go('system')} title="Profit in the chosen period: paid orders minus printing, delivery, AI and ads">
-      <span class="goal-l">Profit</span><span class=${'mono ' + (T ? (T.profit < 0 ? 'gv-bad' : 'gv-good') : '')}>${T ? kc(T.profit) : '…'}</span></button>
+    <button class="goal-fig" onClick=${() => go('analytics/finance')} title="Tržby po vratkách, po odečtení tisku, dopravy, AI, reklamy a předplatných">
+      <span class="goal-l">Profit</span><span class=${'mono ' + (T?.profit == null ? '' : T.profit < 0 ? 'gv-bad' : 'gv-good')}>${T?.profit == null ? '–' : kc(T.profit)}</span></button>
     <button class="goal-fig" onClick=${() => go('system')} title="All revenue divided by all money spent. 1 is break-even">
       <span class="goal-l">Return</span><span class=${'mono ' + (roi == null ? '' : roi < 1 ? 'gv-bad' : roi < 1.5 ? 'gv-mid' : 'gv-good')}>${roi == null ? '–' : '×' + num(roi, 2)}</span></button>
   </div>`;

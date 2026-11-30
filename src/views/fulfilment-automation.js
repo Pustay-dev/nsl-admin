@@ -34,7 +34,7 @@ export function AutoDispatchTag({ orderId, pending }) {
   return html`<span class="tiny amber" style="display:block;margin-top:3px" title="Do té doby lze odeslání zastavit">Automaticky odejde v ${time(row.send_at)}</span>`;
 }
 
-export function AutoDispatchPanel({ pending, onChanged }) {
+export function AutoDispatchPanel({ pending, onChanged, express }) {
   const [busy, setBusy] = useState(null);
   const rows = pending.data || [];
   if (!rows.length) return null;
@@ -55,7 +55,7 @@ export function AutoDispatchPanel({ pending, onChanged }) {
     <h2 style="margin:0 0 8px">Automaticky odejde KvikTisku</h2>
     <p class="small muted" style="margin:0 0 10px">Schváleno automaticky. Do odeslání máte čas objednávku zkontrolovat a případně zastavit.</p>
     <div class="col" style="gap:6px">${rows.map(row => html`<div class="row between" key=${row.shopify_order}>
-      <span><b class="mono">${row.order_name || row.shopify_order}</b>
+      <span><b class="mono">${row.order_name || row.shopify_order}</b>${express.has(row.shopify_order) && html` <span title="Expresní zpracování" aria-label="Expresní zpracování">⚡</span>`}
         <span class="small muted"> · odejde v ${time(row.send_at)} (${minutesLeft(row.send_at) ? 'za ' + minutesLeft(row.send_at) + ' min' : 'teď'})${row.items > 1 ? ' · ' + row.items + ' portréty' : ''}</span></span>
       <button class="btn sm danger" disabled=${busy === row.shopify_order} onClick=${() => stop(row)}>Zastavit</button>
     </div>`)}</div>
@@ -92,7 +92,7 @@ export function TrackingReviewPanel({ editor, onChanged }) {
   </div>`;
 }
 
-export function ShopifySyncProblems({ editor }) {
+export function ShopifySyncProblems({ editor, express }) {
   const list = useLoad(() => editor ? rpc('admin_shopify_sync_problems') : Promise.resolve([]), [editor]);
   usePoll(() => list.reload(true), 60000);
   const rows = list.data || [];
@@ -101,7 +101,7 @@ export function ShopifySyncProblems({ editor }) {
   return html`<div class="card" style="margin-bottom:12px;border-color:var(--amber)">
     <h2 style="margin:0 0 8px">Shopify se nepodařilo aktualizovat</h2>
     <div class="col" style="gap:4px">${rows.map(row => html`<div class="small" key=${row.shopify_order + row.action}>
-      <b class="mono">${row.order_name || row.shopify_order}</b> · ${label[row.action] || row.action}
+      <b class="mono">${row.order_name || row.shopify_order}</b>${express.has(row.shopify_order) && html` <span title="Expresní zpracování" aria-label="Expresní zpracování">⚡</span>`} · ${label[row.action] || row.action}
       · ${row.status === 'failed' ? 'zastaveno, zkontrolujte v Shopify' : 'zkusí se znovu (' + row.attempts + '×)'}
       ${row.last_error && html`<span class="tiny dim" style="display:block">${row.last_error}</span>`}
     </div>`)}</div>
