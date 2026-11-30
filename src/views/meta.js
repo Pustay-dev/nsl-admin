@@ -5,7 +5,7 @@ import { html, useState, Kpi, Bars, HBar, Seg, Skel, Empty, Pill, useLoad } from
 import { rpc, fmt } from '../api.js';
 import { perArm } from './cx.js';
 import { lang } from '../i18n.js';
-import { financePeriod } from './finance-model.js';
+import { financePeriod, metaCoverage } from './finance-model.js';
 
 const MIN_CLICKS = 100;          // per arm / per ad before any winner talk
 const DEFAULT_MIN_SPEND = 300;   // in account currency, before an ad is ranked by CPA
@@ -97,16 +97,15 @@ export function MetaAnalytics({ days, lastSuccessfulSync } = {}) {
     const s = financePeriod(d.finance, selectedDays);
     const daily = (d.finance?.days || []).slice(-selectedDays).filter(row => row.ads != null)
       .map(row => ({day:row.day, spend:row.ads, orders:row.orders}));
-    const covered = daily.length;
+    const covered = s?.metaCoveredDays ?? 0;
     const missing = selectedDays - covered;
-    const importedSpend = covered ? daily.reduce((sum, row) => sum + row.spend, 0) : null;
     const orders = s?.paymentComplete ? s.orders : null;
     const spend = s?.ads ?? null;
     const blendedCpa = orders && spend != null ? spend / orders : null;
     const kpis = [
       html`<div class="card kpi"><div class="l">${missing ? 'Načtená útrata Meta' : 'Spent on ads'}</div>
-        <div class="v">${money2('CZK')(importedSpend)}</div>
-        <div class="s">${missing ? `Data za ${covered} z ${selectedDays} dní` : fmt.n(t.link_clicks) + (lang() === 'cs' ? ' kliknutí' : ' clicks')}</div></div>`,
+        <div class="v">${money2('CZK')(s?.metaKnownSpend)}</div>
+        <div class="s">${missing ? metaCoverage(s) : fmt.n(t.link_clicks) + (lang() === 'cs' ? ' kliknutí' : ' clicks')}</div></div>`,
       html`<${Kpi} label="Orders" v=${orders}/>`,
       html`<${Kpi} label="One order cost" v=${blendedCpa} f=${money2('CZK')}/>`,
       html`<${Kpi} label="Profit" v=${s?.profit} f=${money('CZK')} tone=${s?.profit != null && s.profit < 0 ? 'red' : 'acid'}/>`,

@@ -16,6 +16,12 @@ const source = {
 assert.equal(financePeriod(source, 1).profit, 2600);
 assert.equal(financePeriod(source, 1).cleanProfit, 2500);
 assert.equal(financePeriod(source, 2).profit, null);
+assert.equal(financePeriod(source, 2).ads, null);
+assert.equal(financePeriod(source, 2).metaKnownSpend, 400);
+assert.equal(financePeriod(source, 2).metaCoveredDays, 1);
+assert.equal(financePeriod(source, 30).periodDays, 30);
+assert.equal(financePeriod({...source, days:[{...goodDay, ads:0}]}, 1).metaKnownSpend, 0);
+assert.equal(financePeriod({...source, days:[{...goodDay, ads:null}]}, 1).metaKnownSpend, null);
 assert.equal(financePeriod({ ...source, payments_error: 'unavailable' }, 1).profit, null);
 assert.equal(pragueDay(new Date('2026-11-29T23:00:00Z')), today);
 
