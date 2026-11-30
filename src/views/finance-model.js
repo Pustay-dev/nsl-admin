@@ -42,6 +42,35 @@ export function formatMetaSpend(value) {
   return value == null ? '–' : value.toLocaleString('cs-CZ', {style:'currency',currency:'CZK',minimumFractionDigits:0});
 }
 
+export function recentCompleteProfit(data, period) {
+  if (!period || period.profit != null || !period.paymentComplete || !period.costComplete) return null;
+  const rows = (data?.days || []).slice(-period.periodDays);
+  const lastGap = rows.findLastIndex(row => !finite(row.ads));
+  const count = rows.length - lastGap - 1;
+  return count ? financePeriod(data, count) : null;
+}
+
+export function upcomingPayouts(data, now = Date.now()) {
+  if (data?.error) return {state:'error'};
+  if (!fresh(data?.last_success, now, 6)) return {state:'unavailable'};
+  const today = pragueDay(new Date(now));
+  const rows = (data.snapshot?.payouts || []).filter(p => p.transactionType === 'DEPOSIT' &&
+    ['SCHEDULED','IN_TRANSIT'].includes(p.status) && Number.isFinite(Date.parse(p.issuedAt)) &&
+    Number(p.net?.amount) > 0 && /^[A-Z]{3}$/.test(p.net?.currencyCode));
+  const dated = rows.map(row => ({row, day:pragueDay(new Date(row.issuedAt))}))
+    .filter(({day}) => day >= today).sort((a,b) => a.day.localeCompare(b.day));
+  if (!dated.length) return {state:'empty'};
+  const {day} = dated[0];
+  const currency = new Map();
+  for (const {row} of dated.filter(p => p.day === day)) {
+    const code = row.net.currencyCode;
+    currency.set(code, (currency.get(code) || 0) + Number(row.net.amount));
+  }
+  const value = [...currency].map(([code, amount]) => amount.toLocaleString('cs-CZ', {style:'currency',currency:code,minimumFractionDigits:0})).join(' / ');
+  const label = day === today ? 'Dnešní výplata' : day === nextDay(today, 1) ? 'Zítřejší výplata' : 'Další výplata';
+  return {state:'scheduled', day, label, value};
+}
+
 export function cashForecast({ today, now, cash, cashDate, reserve, complete, obligations, payments, finance, meta }) {
   const horizon = 14;
   const czk = n => finite(n) && n >= 0;

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cashForecast, financePeriod, nextDay, pragueDay } from '../src/views/finance-model.js';
+import { cashForecast, financePeriod, nextDay, pragueDay, recentCompleteProfit, upcomingPayouts } from '../src/views/finance-model.js';
 
 const now = Date.parse('2026-11-30T08:00:00Z');
 const today = pragueDay(new Date(now));
@@ -16,6 +16,9 @@ const source = {
 assert.equal(financePeriod(source, 1).profit, 2600);
 assert.equal(financePeriod(source, 1).cleanProfit, 2500);
 assert.equal(financePeriod(source, 2).profit, null);
+assert.equal(recentCompleteProfit(source, financePeriod(source, 30)).profit, 2600);
+assert.equal(recentCompleteProfit(source, financePeriod(source, 30)).periodDays, 1);
+assert.equal(recentCompleteProfit({...source,payments_error:'failed'}, financePeriod({...source,payments_error:'failed'}, 30)), null);
 assert.equal(financePeriod(source, 2).ads, null);
 assert.equal(financePeriod(source, 2).metaKnownSpend, 400);
 assert.equal(financePeriod(source, 2).metaCoveredDays, 1);
@@ -48,6 +51,11 @@ const payout = {
   issuedAt: nextDay(today, 1) + 'T10:00:00Z', status: 'SCHEDULED',
   transactionType: 'DEPOSIT', net: { amount: '1000.00', currencyCode: 'CZK' },
 };
+const upcoming = upcomingPayouts({last_success:new Date(now).toISOString(),snapshot:{payouts:[payout, {...payout,status:'FAILED'}]}}, now);
+assert.equal(upcoming.label, 'Zítřejší výplata');
+assert.equal(upcoming.day, nextDay(today, 1));
+assert.match(upcoming.value, /1\s000\sKč/);
+assert.equal(upcomingPayouts({error:'denied'}, now).state, 'error');
 const transferred = cashForecast({ ...inputs, payments: { ...inputs.payments, snapshot: { payouts: [
   payout, { ...payout, status: 'FAILED' }, { ...payout, net: { amount: '1000', currencyCode: 'EUR' } },
 ] } } });

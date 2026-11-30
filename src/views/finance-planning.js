@@ -1,7 +1,7 @@
 import { forgetRpc, html, useEffect, useLoad, usePeriod, useRef, useRpc, useState } from '../ui.js';
 import { rpc, fmt } from '../api.js';
 import { toast, useStore } from '../store.js';
-import { financePeriod, cashForecast, pragueDay, metaCoverage } from './finance-model.js';
+import { financePeriod, cashForecast, pragueDay, metaCoverage, recentCompleteProfit } from './finance-model.js';
 
 const amount = (value) => value === '' || value == null ? null : Number(value);
 const money = (value) => value == null ? 'Chybí údaje' : value.toLocaleString('cs-CZ', {style:'currency',currency:'CZK',minimumFractionDigits:0});
@@ -11,6 +11,7 @@ const emptyPerson = () => ({id: crypto.randomUUID(), revision: 0, name: '', acti
 export function FinanceSummary({ source, days }) {
   const t = financePeriod(source, days);
   if (!t) return html`<p role="status">Načítám finance…</p>`;
+  const recent = recentCompleteProfit(source, t);
   const rows = [
     ['Příjmy po dostupných vratkách', t.paymentComplete ? t.revenue : null],
     ['Potvrzené vratky', t.refunds],
@@ -25,6 +26,7 @@ export function FinanceSummary({ source, days }) {
   return html`<div class="calc">
     ${rows.map(([label, value]) => html`<div class="calc-r" key=${label}><span>${label}</span><b>${money(value)}</b></div>`)}
   </div>
+    ${recent?.profit != null && html`<p class="small">Za úplné období <b>${recent.from} až ${recent.to}</b> činí zisk <b>${money(recent.profit)}</b> a čistý zisk <b>${money(recent.cleanProfit)}</b>.</p>`}
     ${!t.metaComplete && html`<p class="small amber">${metaCoverage(t)}. K výpočtu zisku chybí útrata za zbývající dny.</p>`}
     ${!t.paymentComplete && html`<p class="small amber">Ve zvoleném období chybí ověřené údaje o platbách nebo vratkách.</p>`}
     ${!t.costComplete && html`<p class="small amber">Chybí sazba za tisk nebo kalibrace nákladů AI.</p>`}`;
@@ -143,6 +145,10 @@ export function TeamExpenses({ days, period, onSave }) {
 
 const payoutErrors = {
   SHOPIFY_PAYOUT_ACCESS_DENIED: 'Shopify nepovolilo čtení zůstatku nebo výplat.',
+  SHOPIFY_PAYOUT_SCOPES_MISSING: 'Aplikaci chybí oprávnění ke čtení účtu i výplat Shopify Payments.',
+  SHOPIFY_PAYOUT_ACCOUNT_SCOPE_MISSING: 'Aplikaci chybí oprávnění ke čtení účtu Shopify Payments.',
+  SHOPIFY_PAYOUT_SCOPE_MISSING: 'Aplikaci chybí oprávnění ke čtení výplat Shopify Payments.',
+  SHOPIFY_PAYOUT_VIEW_PERMISSION: 'Oprávnění aplikace jsou udělená. Shopify stále zamítá přístup k výplatám.',
   SHOPIFY_NOT_CONFIGURED: 'Serverové připojení k Shopify chybí.',
   PAYMENTS_NOT_ACTIVE: 'Shopify Payments nevrátil aktivní účet.',
 };
