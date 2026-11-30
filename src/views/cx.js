@@ -119,8 +119,8 @@ export function Friction({ d }) {
       <div class="col" style="gap:12px">
         <div class="card"><h3>Creator steps <span class="dim tiny">visitors who did it</span></h3>
           ${d.steps.length ? d.steps.filter(s => STEP[s.name]).map(s => html`<div class="row between small"><span>${STEP[s.name]}</span><b>${s.visitors}</b></div>`) : html`<span class="dim small">No creator activity yet.</span>`}</div>
-        <div class="card"><h3>Heatmaps and recordings</h3><div class="small muted">Microsoft Clarity (free) shows scroll heatmaps, click heatmaps and session recordings. Paste its project ID in Theme settings → Analytika (CX); it loads only after cookie consent and only on home, creator, product and cart.</div>
-          <div style="margin-top:10px"><a class="btn sm" href="https://clarity.microsoft.com/" target="_blank" rel="noopener noreferrer">Open Clarity</a></div></div>
+        <div class="card"><h3>Heatmaps and recordings</h3><div class="small muted">Mapy kliknutí a posouvání najdete přímo v projektu obchodu. V přehledu vyberte stránku a zařízení.</div>
+          <div style="margin-top:10px"><a class="btn sm" href="https://clarity.microsoft.com/projects/view/zeieyznfek/heatmaps" target="_blank" rel="noopener noreferrer">Otevřít heatmapy</a></div></div>
       </div>
     </div>
   </div>`;
