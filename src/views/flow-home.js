@@ -2,6 +2,7 @@ import { html, Icon, useLoad, usePoll, useState } from '../ui.js';
 import { fmt, rpc } from '../api.js';
 import { FUNCTIONS, SHOP_URL } from '../config.js';
 import { toast } from '../store.js';
+import { financePeriod, formatMetaSpend, metaCoverage, recentCompleteProfit, upcomingPayouts } from './finance-model.js';
 
 const shopAdmin = 'https://admin.shopify.com/store/e1b5tx-eu';
 const dbAdmin = 'https://supabase.com/dashboard/project/' + new URL(FUNCTIONS).hostname.split('.')[0];
@@ -22,17 +23,11 @@ function Metric({ label, value, detail, href, warn }) {
   </${FlowLink}>`;
 }
 
-function Payout({ payout, ready }) {
-  const [now, setNow] = useState(Date.now);
-  usePoll(() => setNow(Date.now()), 30000);
-  const ms = payout?.at ? Date.parse(payout.at) - now : null;
-  const minutes = Math.ceil((ms || 0) / 60000);
-  const days = Math.floor(minutes / 1440);
-  const hours = Math.floor((minutes % 1440) / 60);
-  const remaining = days > 0 ? days + ' d ' + hours + ' h' : hours > 0 ? hours + ' h ' + minutes % 60 + ' min' : minutes + ' min';
-  return html`<${Metric} label="Další výplata" value=${ms > 0 ? remaining : ms !== null ? 'Termín uplynul' : '—'}
-    detail=${payout?.at ? time(payout.at) + ' · ručně zapsáno' : ready ? 'Termín zatím chybí' : 'Čekám na údaje'}
-    href="#/overview/sluzby"/>`;
+function Payout({ payouts }) {
+  const next = upcomingPayouts(payouts);
+  return html`<${Metric} label=${next.label || 'Výplata Shopify'} value=${next.value || '—'}
+    detail=${next.day ? new Intl.DateTimeFormat('cs-CZ',{dateStyle:'medium',timeZone:'Europe/Prague'}).format(new Date(next.day)) + ' · termín u Shopify' : next.state === 'error' ? 'Shopify výplaty jsou nedostupné' : 'Čekám na termín výplaty'}
+    href="#/analytics/finance"/>`;
 }
 
 function FlowMap({ data, stale }) {
@@ -89,42 +84,44 @@ function Incidents({ data }) {
 export function FlowHome() {
   const [range, setRange] = useState(7);
   const health = useLoad(() => rpc('admin_flow_health'));
-  const finance = useLoad(async () => ({ ...await rpc('admin_finance_summary'), checked: Date.now() }));
-  const workspace = useLoad(() => rpc('admin_flow_workspace'));
-  const refresh = () => { health.reload(true); finance.reload(true); workspace.reload(true); };
+  const finance = useLoad(async () => ({ ...await rpc('admin_finance_summary_v2'), checked: Date.now() }));
+  const payouts = useLoad(() => rpc('admin_finance_shopify_payouts'));
+  const refresh = () => { health.reload(true); finance.reload(true); payouts.reload(true); };
   usePoll(() => health.reload(true), 30000);
-  usePoll(() => finance.reload(true), 120000);
-  usePoll(() => workspace.reload(true), 120000);
+  usePoll(() => finance.reload(true), 30000);
+  usePoll(() => payouts.reload(true), 120000);
 
-  const today = finance.data?.today, f = finance.data;
-  const firstDay = today && new Date(Date.parse(today) - (range - 1) * 86400000).toISOString().slice(0, 10);
-  const rows = (f?.days || []).filter(row => row.day >= firstDay && row.day <= today).sort((a, b) => a.day.localeCompare(b.day));
-  const total = key => rows.length ? rows.reduce((sum, row) => sum + Number(row[key] ?? 0), 0) : null;
-  const spend = total('ads'), revenue = total('revenue'), profit = total('profit');
+  const f = finance.data;
+  const totals = financePeriod(f, range);
+  const recent = recentCompleteProfit(f, totals);
+  const revenue = totals?.paymentComplete ? totals.revenue : null;
+  const profit = totals?.profit ?? recent?.profit;
   const state = health.data;
   const controls = [
     ['analytics/emailing', 'chart', 'E-mailing', 'Odeslané zprávy, čekání a chyby'],
     ['overview/napady', 'users', 'Týmová nástěnka', 'Poznámky, přiřazení a čerpání'],
     ['overview/sluzby', 'cog', 'Služby a náklady', 'Účty, výdaje a termín výplaty'],
   ];
-  const showError = health.error || finance.error || workspace.error;
+  const showError = health.error || finance.error || payouts.error;
   return html`<div class="page flow-page" lang="cs">
     <header class="flow-hero">
       <div><div class="flow-wordmark">..flow</div><h1>Provozní přehled</h1></div>
       <button class="btn flow-refresh" type="button" onClick=${refresh}><${Icon} n="refresh" s="15"/>Obnovit data</button>
     </header>
     ${showError && html`<p class="flow-notice" role="status">${[
-      health.error && 'Provozní stav', finance.error && 'Finance', workspace.error && 'Služby',
+      health.error && 'Provozní stav', finance.error && 'Finance', payouts.error && 'Výplaty',
     ].filter(Boolean).join(', ')} · aktualizace se nepodařila. Pokud je poslední odečet dostupný, zůstává zobrazený.</p>`}
     <div class="flow-section-head flow-finance-head"><h2>Finance</h2><div class="flow-range" role="group" aria-label="Období financí">
       ${[[1, 'Dnes'], [7, '7 dní'], [30, '30 dní']].map(([n, text]) => html`<button type="button" aria-pressed=${range === n}
         onClick=${() => setRange(n)}>${text}</button>`)}</div></div>
     <div class="flow-metrics">
-      <${Metric} label="Tržby" value=${fmt.czk(revenue)} detail=${total('orders') == null ? 'Čekám na údaje' : fmt.n(total('orders')) + ' zaplacených objednávek'} href="#/system"/>
-      <${Metric} label="Útrata za reklamu" value=${fmt.czk(spend)}
-        detail=${state?.ads_synced_at ? 'Poslední import reklam ' + time(state.ads_synced_at) : 'Dle finanční evidence'} href="#/system"/>
-      <${Metric} label="Odhad příspěvku na zisk" value=${fmt.czk(profit)} detail="Dle evidovaných tržeb a nákladů" warn=${profit < 0} href="#/system"/>
-      <${Payout} payout=${workspace.data?.payout} ready=${!!workspace.data}/>
+      <${Metric} label="Tržby" value=${fmt.czk(revenue)} detail=${!totals ? 'Čekám na údaje' : fmt.n(totals.orders) + ' zaplacených objednávek'} href="#/analytics/finance"/>
+      <${Metric} label=${totals?.metaComplete ? 'Útrata za reklamu' : 'Načtená útrata Meta'} value=${formatMetaSpend(totals?.metaKnownSpend)}
+        detail=${totals?.metaComplete && f?.meta_synced_at ? 'Poslední import reklam ' + time(f.meta_synced_at) : metaCoverage(totals)} href="#/analytics/meta"/>
+      <${Metric} label=${recent?.profit != null ? `Zisk · ${recent.periodDays} dní` : 'Zisk'} value=${fmt.czk(profit)}
+        detail=${recent?.profit != null ? recent.from + ' až ' + recent.to : profit == null ? 'Chybí finanční údaje' : 'Čistý zisk ' + fmt.czk(totals.cleanProfit)}
+        warn=${profit < 0} href="#/analytics/finance"/>
+      <${Payout} payouts=${payouts.data}/>
     </div>
     ${f && html`<p class="flow-source">Finanční přehled ${finance.error ? 'naposledy ' : 'načten '} ${time(f.checked)}.</p>`}
     <${FlowMap} data=${state} stale=${!!health.error}/>

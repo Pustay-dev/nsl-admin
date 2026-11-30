@@ -1,4 +1,4 @@
-import { html, useState, Kpi, Bars, Heatmap, HBar, Seg, Skel, Empty, Picker, Emerald, usePeriod, useLoad } from '../ui.js';
+import { html, useState, Kpi, Bars, Heatmap, HBar, Seg, Skel, Empty, Picker, Emerald, usePeriod, useLoad, useRpc } from '../ui.js';
 import { lang } from '../i18n.js';
 import { rpc, fmt } from '../api.js';
 import { go } from '../router.js';
@@ -7,6 +7,7 @@ import { CooldownReport } from './cooldown.js';
 import { StyleAnalytics } from './style-analytics.js';
 import { MetaAnalytics } from './meta.js';
 import { MailAnalytics } from './flow-mail-report.js';
+import { CashPlanning, MetaSyncStatus } from './finance-planning.js';
 
 const TABS = [['overview', 'Overview'], ['journey', 'Customer journey'], ['styles', 'Styles'], ['friction', 'Friction'], ['optimise', 'Optimise'], ['cooldown', 'Cooldown']];
 
@@ -20,20 +21,26 @@ function CxTab({ tab, days, head, device, setDevice, tabs }) {
   return html`<div class="page">${head}${bar}${tab === 'journey' ? html`<${Journey} d=${data} days=${days}/>` : tab === 'friction' ? html`<${Friction} d=${data}/>` : html`<${Optimise} d=${data} days=${days}/>`}${loading ? html`<span class="tiny dim">refreshing…</span>` : ''}</div>`;
 }
 
-const AREAS = [{ v: 'website', l: 'Website' }, { v: 'meta', l: 'Ads' }, { v: 'emailing', l: 'E-mailing' }];
+const AREAS = [{ v: 'website', l: 'Website' }, { v: 'meta', l: 'Ads' }, { v: 'emailing', l: 'E-mailing' }, { v: 'finance', l: 'Finance' }];
 const CS = lang() === 'cs';
 
 // One Analytics page: Website (own tracking), Ads (Meta joined to our orders), Mail (our own outbox).
 // Each area opens with the plain story; the detailed reports sit in one closed "More detail" section.
 export function Analytics({ area }) {
-  const a = area === 'mail' || area === 'emailing' ? 'emailing' : area === 'meta' ? area : 'website';
+  const a = area === 'mail' || area === 'emailing' ? 'emailing' : ['meta','finance'].includes(area) ? area : 'website';
   const { days } = usePeriod();
   const head = html`<div class="head"><h1>Analytics</h1>
     <${Seg} value=${a} onChange=${v => go(v === 'website' ? 'analytics' : 'analytics/' + v)} options=${AREAS}/></div>`;
-  if (a === 'meta') return html`<div class="page">${head}<${MetaAnalytics} days=${days}/></div>`;
+  if (a === 'meta') return html`<div class="page">${head}<${MetaWithSync} days=${days}/></div>`;
+  if (a === 'finance') return html`<div class="page">${head}<${CashPlanning} days=${days}/></div>`;
   if (a === 'emailing') return html`<div class="page flow-mail-report">${head}<${MailAnalytics} days=${days}/></div>`;
   return html`<div class="page">${head}<${SimpleWebsite} days=${days}/>
     <details class="more"><summary>More detail</summary><${Website} days=${days} head=${null}/></details></div>`;
+}
+
+function MetaWithSync({days}) {
+  const sync = useRpc('admin_finance_meta_status', {}, 15000);
+  return html`<${MetaSyncStatus} sync=${sync}/><${MetaAnalytics} days=${days} lastSuccessfulSync=${sync.data?.last_success}/>`;
 }
 
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
@@ -100,7 +107,7 @@ function Website({ days, head }) {
       <div class="col">
         <div class="card"><h3>Subjects per portrait</h3>${Object.entries(data.subjects).sort().map(([k, n]) => html`<div class="row between small"><span>${k === '0' ? 'auto-detect' : k + ' subject(s)'}</span><b>${n}</b></div>`)}</div>
         <div class="card"><h3>Errors</h3>${data.errors.length ? data.errors.map(e => html`<div class="row between small"><span class="red trunc">${e.code}</span><b>${e.n}</b></div>`) : html`<span class="acid small">none</span>`}</div>
-        <div class="card"><h3>Finance log</h3>${data.finance.length ? data.finance.slice(-6).map(f => html`<div class="row between tiny"><span>${f.day}</span><span>${fmt.czk(f.revenue)} rev · ${fmt.czk(f.ads)} ads</span></div>`) : html`<span class="dim small">Finance is automatic now: see System → Finance.</span>`}</div>
+        <div class="card"><h3>Finance</h3><a href="#/analytics/finance">Tržby, výdaje a zisk za vybrané období</a></div>
       </div>
     </div>
   </div>`;

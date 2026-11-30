@@ -1,7 +1,7 @@
 // Overview = today. First what needs a person (orders to check, stuck jobs, generation off), then the few numbers that matter.
 // Fixed layout on purpose: no per-user widget board. Data: admin_overview (15 s), admin_orders, admin_analytics, admin_finance_summary, admin_ab_list.
 import { html, Kpi, Bars, Pill, Icon, Switch, Empty, SImg, confirm, useRpc, Wait, forgetRpc, usePeriod } from '../ui.js';
-import { windowTotals } from './finance.js';
+import { financePeriod, formatMetaSpend, metaCoverage } from './finance-model.js';
 import { rpc, fmt } from '../api.js';
 import { toast, useStore } from '../store.js';
 import { go, useRoute } from '../router.js';
@@ -54,19 +54,20 @@ function Engine() {
 function Numbers() {
   const P = usePeriod();
   const an = useRpc('admin_analytics', { p_days: P.days }, 60000);
-  const fin = useRpc('admin_finance_summary', {}, 120000);
+  const fin = useRpc('admin_finance_summary_v2', {}, 30000);
   const ord = useRpc('admin_orders', { p_filter: 'live' }, 30000);
-  const T = fin.data ? windowTotals(fin.data, P.days) : null;
+  const T = fin.data ? financePeriod(fin.data, P.days) : null;
   const paid = ord.data ? new Set(ord.data.filter(o => o.payment === 'paid' && P.inWindow(o.at)).map(o => o.shopify_order_id || o.id)).size : null;
-  const cpo = T && T.orders && T.ads ? T.ads / T.orders : null; // ad money per paid order
-  const aoc = T?.orders ? (T.printing + T.generation + T.ads + T.other) / T.orders : null;
+  const cpo = T?.paymentComplete && T.orders && T.ads != null ? T.ads / T.orders : null;
+  const aoc = T?.orders && T.profit != null ? (T.printing + T.generation + T.ads + T.subscriptions + T.other) / T.orders : null;
   const aocHelp = CZ
     ? 'Průměrný náklad na objednávku. Tisk, doprava, AI, reklama a ostatní náklady dělené počtem zaplacených objednávek ve vybraném období.'
     : 'Average order cost. Printing, delivery, AI, ads and other costs divided by paid orders in the selected period.';
   return html`<div class="grid g4 stats">
     <${Kpi} label="Paid orders" v=${paid} sub=${html`${fmt.czk(aoc)} <abbr title=${aocHelp} aria-label=${aocHelp}>aoc</abbr>`}/>
-    <${Kpi} label="Revenue" v=${T?.revenue ?? null} f=${fmt.czk} sub=${T ? (CZ ? 'zisk ' : 'profit ') + fmt.czk(T.profit) : ''}/>
-    <${Kpi} label="Ads per order" v=${cpo} f=${fmt.czk} sub=${T ? (CZ ? 'reklamy ' : 'ads ') + fmt.czk(T.ads || 0) : ''}/>
+    <${Kpi} label="Revenue" v=${T?.paymentComplete ? T.revenue : null} f=${fmt.czk} sub=${T?.profit != null ? (CZ ? 'zisk ' : 'profit ') + fmt.czk(T.profit) : 'Chybí finanční údaje'}/>
+    <${Kpi} label="Ads per order" v=${cpo} f=${fmt.czk} sub=${T && html`Načtená útrata ${formatMetaSpend(T.metaKnownSpend)}
+      ${!T.metaComplete && html`<div>${metaCoverage(T)}</div>`}`}/>
     <${Kpi} label="AI spend" v=${an.data?.spend_estimate_usd ?? null} f=${fmt.usd} sub=${an.data ? '≈ ' + fmt.czk(an.data.spend_estimate_czk) : ''}/>
   </div>`;
 }
@@ -85,7 +86,7 @@ function RecentOrders() {
   return html`<${Wait} r=${r} h=${120}>${all => { const d = all.filter(o => P.inWindow(o.at)); return html`<section class="card" aria-label="Recent orders"><h3>Recent orders<span class="grow"></span><span class="small muted">${P.label}</span><a class="small" href="#/orders" style="margin-left:12px">All orders</a></h3>
     ${d.length ? html`<div class="fresh">${d.slice(0, 12).map(o => html`<a class="fresh-o" href=${'#/customers/' + o.session}>
         <span class="fresh-img">${o.thumb && html`<${SImg} path=${o.thumb}/>`}</span>
-        <span class="fresh-t"><b class="mono">${shortNo(o)}</b><span class="tiny dim">${fmt.ago(o.at)}</span></span></a>`)}</div>`
+        <span class="fresh-t"><b class="mono">${shortNo(o)}</b>${o.express && html`<span title="Expresní zpracování" aria-label="Expresní zpracování">⚡</span>`}<span class="tiny dim">${fmt.ago(o.at)}</span></span></a>`)}</div>`
       : html`<${Empty}>Nothing in this period</${Empty}>`}</section>`; }}</${Wait}>`;
 }
 /* ---------- Saint Business: the one thing to do today ----------

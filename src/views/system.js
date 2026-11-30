@@ -1,5 +1,6 @@
 // System: three cards that matter (engine, money, people). Everything rarely needed is folded inside them or below.
-import { FinanceCard } from './finance.js';
+import { SystemFinance } from './finance-planning.js';
+import { CustomerReferences } from './customer-references.js';
 import { html, useState, Icon, Pill, Switch, Skel, Empty, confirm, useLoad } from '../ui.js';
 import { rpc, fmt } from '../api.js';
 import { toast, useStore } from '../store.js';
@@ -44,7 +45,7 @@ export function System() {
           </div></details>
       </section>
 
-      <${FinanceCard} role=${role}/>
+      <${SystemFinance} role=${role}/>
 
       <section class="card"><h3>People<span class="grow"></span>${requests.length > 0 && html`<span class="tag amber">${requests.length} waiting</span>`}</h3>
         ${requests.map(r => html`<div class="req"><span class="trunc"><b>${r.email}</b><span class="tiny dim" style="display:block">${r.note ? '„' + r.note + '“ · ' : ''}${fmt.ago(r.requested_at)}</span></span>
@@ -57,6 +58,7 @@ export function System() {
           <div class="row"><select class="in" value=${mem.role} onChange=${e => setMem({ ...mem, role: e.target.value })}><option value="viewer">viewer · read only</option><option value="editor">editor · styles</option><option value="owner">owner · everything</option></select>
           <button class="btn primary" disabled=${!/.+@.+\..+/.test(mem.email)} onClick=${() => { act('admin_member_set', { p_email: mem.email, p_role: mem.role }, 'Saved'); setMem({ email: '', role: 'editor' }); }}>Add</button></div></div></details>`}
       </section>
+      <${CustomerReferences}/>
     </div>
 
     <details class="more"><summary>Style factory and change log</summary>
