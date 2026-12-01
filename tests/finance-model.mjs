@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cashForecast, financePeriod, nextDay, pragueDay, recentCompleteProfit, upcomingPayouts } from '../src/views/finance-model.js';
+import { cashForecast, financePeriod, formatShopifyRevenue, nextDay, pragueDay, recentCompleteProfit, shopifyPaymentSync, upcomingPayouts } from '../src/views/finance-model.js';
 
 const now = Date.parse('2026-11-30T08:00:00Z');
 const today = pragueDay(new Date(now));
@@ -27,6 +27,25 @@ assert.equal(financePeriod({...source, days:[{...goodDay, ads:0}]}, 1).metaKnown
 assert.equal(financePeriod({...source, days:[{...goodDay, ads:null}]}, 1).metaKnownSpend, null);
 assert.equal(financePeriod({ ...source, payments_error: 'unavailable' }, 1).profit, null);
 assert.equal(pragueDay(new Date('2026-11-29T23:00:00Z')), today);
+const paymentSnapshot = { payments_last_success: '2026-11-30T07:50:00Z' };
+assert.equal(shopifyPaymentSync(paymentSnapshot, now).delayed, false);
+assert.match(shopifyPaymentSync(paymentSnapshot, now).label, /8:50/);
+assert.match(shopifyPaymentSync(paymentSnapshot, now + 31 * 60_000).label, /má zpoždění/);
+assert.match(shopifyPaymentSync({ ...paymentSnapshot, payments_error: 'unavailable' }, now).label, /pokus selhal/);
+assert.match(shopifyPaymentSync({}, now).label, /první synchronizaci/);
+assert.match(formatShopifyRevenue(50942.68), /50\s942,68\sKč/);
+const provisionalSource = { ...source, days: [
+  source.days[0],
+  { ...goodDay, provisional_paid_orders: 2, provisional_paid_revenue: 125.5 },
+] };
+const recentSales = financePeriod(provisionalSource, 1);
+assert.equal(recentSales.salesOrders, 5);
+assert.equal(recentSales.salesRevenue, 5125.5);
+assert.equal(recentSales.provisionalPaidOrders, 2);
+assert.equal(recentSales.orders, 3);
+assert.equal(recentSales.revenue, 5000);
+assert.equal(recentSales.profit, 2600);
+assert.equal(financePeriod({ ...provisionalSource, payments_error: 'unavailable' }, 1).salesRevenue, null);
 
 const inputs = {
   today, now, cash: 15000, cashDate: today, reserve: 2000, complete: true,

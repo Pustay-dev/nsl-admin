@@ -2,7 +2,7 @@ import { html, Icon, useLoad, usePoll, useState } from '../ui.js';
 import { fmt, rpc } from '../api.js';
 import { FUNCTIONS, SHOP_URL } from '../config.js';
 import { toast } from '../store.js';
-import { financePeriod, formatMetaSpend, metaCoverage, recentCompleteProfit, upcomingPayouts } from './finance-model.js';
+import { financePeriod, formatMetaSpend, formatShopifyRevenue, metaCoverage, recentCompleteProfit, shopifyPaymentSync, upcomingPayouts } from './finance-model.js';
 
 const shopAdmin = 'https://admin.shopify.com/store/e1b5tx-eu';
 const dbAdmin = 'https://supabase.com/dashboard/project/' + new URL(FUNCTIONS).hostname.split('.')[0];
@@ -84,7 +84,7 @@ function Incidents({ data }) {
 export function FlowHome() {
   const [range, setRange] = useState(7);
   const health = useLoad(() => rpc('admin_flow_health'));
-  const finance = useLoad(async () => ({ ...await rpc('admin_finance_summary_v2'), checked: Date.now() }));
+  const finance = useLoad(() => rpc('admin_finance_summary_v2'));
   const payouts = useLoad(() => rpc('admin_finance_shopify_payouts'));
   const refresh = () => { health.reload(true); finance.reload(true); payouts.reload(true); };
   usePoll(() => health.reload(true), 30000);
@@ -94,7 +94,8 @@ export function FlowHome() {
   const f = finance.data;
   const totals = financePeriod(f, range);
   const recent = recentCompleteProfit(f, totals);
-  const revenue = totals?.paymentComplete ? totals.revenue : null;
+  const revenue = totals?.salesRevenue;
+  const paymentSync = shopifyPaymentSync(f);
   const profit = totals?.profit ?? recent?.profit;
   const state = health.data;
   const controls = [
@@ -115,15 +116,19 @@ export function FlowHome() {
       ${[[1, 'Dnes'], [7, '7 dní'], [30, '30 dní']].map(([n, text]) => html`<button type="button" aria-pressed=${range === n}
         onClick=${() => setRange(n)}>${text}</button>`)}</div></div>
     <div class="flow-metrics">
-      <${Metric} label="Tržby" value=${fmt.czk(revenue)} detail=${!totals ? 'Čekám na údaje' : fmt.n(totals.orders) + ' zaplacených objednávek'} href="#/analytics/finance"/>
+      <${Metric} label="Tržby po vratkách" value=${formatShopifyRevenue(revenue)}
+        detail=${revenue == null ? 'Čekám na ověřené platby' : fmt.n(totals.salesOrders) + ' zaplacených objednávek'
+          + (totals.provisionalPaidOrders ? ' · ' + fmt.n(totals.provisionalPaidOrders) + ' před ověřením' : '')}
+        href="#/analytics/finance"/>
       <${Metric} label=${totals?.metaComplete ? 'Útrata za reklamu' : 'Načtená útrata Meta'} value=${formatMetaSpend(totals?.metaKnownSpend)}
         detail=${totals?.metaComplete && f?.meta_synced_at ? 'Poslední import reklam ' + time(f.meta_synced_at) : metaCoverage(totals)} href="#/analytics/meta"/>
       <${Metric} label=${recent?.profit != null ? `Zisk · ${recent.periodDays} dní` : 'Zisk'} value=${fmt.czk(profit)}
-        detail=${recent?.profit != null ? recent.from + ' až ' + recent.to : profit == null ? 'Chybí finanční údaje' : 'Čistý zisk ' + fmt.czk(totals.cleanProfit)}
+        detail=${recent?.profit != null ? recent.from + ' až ' + recent.to : profit == null ? 'Chybí finanční údaje'
+          : totals.provisionalPaidOrders ? 'Z ověřených plateb' : 'Čistý zisk ' + fmt.czk(totals.cleanProfit)}
         warn=${profit < 0} href="#/analytics/finance"/>
       <${Payout} payouts=${payouts.data}/>
     </div>
-    ${f && html`<p class="flow-source">Finanční přehled ${finance.error ? 'naposledy ' : 'načten '} ${time(f.checked)}.</p>`}
+    ${f && html`<p class=${'flow-source' + (paymentSync.delayed ? ' amber' : '')} role="status">${paymentSync.label}</p>`}
     <${FlowMap} data=${state} stale=${!!health.error}/>
     <div class="flow-bottom"><${Incidents} data=${state}/>
       <section class="flow-panel" aria-labelledby="flow-tools-title"><div class="flow-section-head"><h2 id="flow-tools-title">Pracovní prostor</h2></div>
