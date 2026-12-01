@@ -8,6 +8,9 @@ const html = htm.bind(h);
 const kinds = { idea: 'Nápad', task: 'Úkol' };
 const priorities = ['Nízká', 'Běžná', 'Vysoká'];
 const newCard = { title: '', note: '', kind: 'idea', priority: 1 };
+const changePriceFormat = new Intl.NumberFormat('cs-CZ', {
+  style: 'currency', currency: 'CZK', minimumFractionDigits: 0, maximumFractionDigits: 2,
+});
 
 function Priority({ value, onChange, label, disabled, saved }) {
   return html`<select aria-label=${label} value=${value} disabled=${disabled}
@@ -20,14 +23,16 @@ function Priority({ value, onChange, label, disabled, saved }) {
   </select>`;
 }
 
-function TaskDetails({ item, members, editable, save }) {
+function CardDetails({ item, members, editable, boardBusy, save }) {
   const [open, setOpen] = useState(false);
   const [assignee, setAssignee] = useState(item.flow_assignee || '');
+  const [changePrice, setChangePrice] = useState(item.change_price_czk ?? '');
   const [budget, setBudget] = useState(item.flow_budget_czk ?? '');
   const [spent, setSpent] = useState(item.flow_spent_czk ?? 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const sending = useRef(false);
+  const isTask = item.kind === 'task';
   const remaining = item.flow_budget_czk == null ? null : Number(item.flow_budget_czk) - Number(item.flow_spent_czk || 0);
   const currentMember = item.flow_assignee && !members.includes(item.flow_assignee);
   async function submit(event) {
@@ -38,6 +43,7 @@ function TaskDetails({ item, members, editable, save }) {
     setError('');
     try {
       await save(item.id, { p_version: item.flow_version ?? 0, p_assignee: assignee || null,
+        p_change_price: changePrice === '' ? null : Number(changePrice),
         p_budget: budget === '' ? null : Number(budget), p_spent: Number(spent) });
       setOpen(false);
     } catch (e) { setError(editError(e)); }
@@ -45,22 +51,26 @@ function TaskDetails({ item, members, editable, save }) {
   }
   return html`<div class="flow-task-details">
     <dl><div><dt>Řeší</dt><dd>${item.flow_assignee || 'Nepřiřazeno'}</dd></div>
-      <div><dt>Rozpočet</dt><dd>${fmt.czk(item.flow_budget_czk)}</dd></div>
-      <div><dt>Čerpáno</dt><dd>${fmt.czk(item.flow_spent_czk ?? 0)}</dd></div>
-      <div><dt>Zbývá</dt><dd class=${remaining < 0 ? 'red' : ''}>${fmt.czk(remaining)}</dd></div></dl>
-    ${editable && html`<button class="btn sm" type="button" aria-expanded=${open} onClick=${() => setOpen(!open)}
-      aria-label=${'Upravit přiřazení a rozpočet: ' + item.title}>Upravit přiřazení a rozpočet</button>`}
-    ${open && html`<form class="flow-edit" onSubmit=${submit}>
+      <div><dt>Cena změny</dt><dd>${item.change_price_czk == null ? '—' : changePriceFormat.format(item.change_price_czk)}</dd></div>
+      ${isTask && html`<div><dt>Rozpočet</dt><dd>${fmt.czk(item.flow_budget_czk)}</dd></div>
+        <div><dt>Čerpáno</dt><dd>${fmt.czk(item.flow_spent_czk ?? 0)}</dd></div>
+        <div><dt>Zbývá</dt><dd class=${remaining < 0 ? 'red' : ''}>${fmt.czk(remaining)}</dd></div>`}
+    </dl>
+    ${editable && html`<button class="btn sm" type="button" aria-expanded=${open} disabled=${boardBusy} onClick=${() => setOpen(!open)}
+      aria-label=${'Upravit kartu: ' + item.title}>Upravit kartu</button>`}
+    ${editable && open && html`<form class="flow-edit" onSubmit=${submit}>
       <label>Řeší<select class="in" value=${assignee} onChange=${e => setAssignee(e.currentTarget.value)}>
         <option value="">Nepřiřazeno</option>
         ${currentMember && html`<option value=${item.flow_assignee}>${item.flow_assignee} (dřívější člen)</option>`}
         ${members.map(email => html`<option key=${email} value=${email}>${email}</option>`)}
       </select></label>
-      <label>Rozpočet v Kč<input class="in" type="number" min="0" max="10000000" step="0.01" value=${budget}
-        onInput=${e => setBudget(e.currentTarget.value)}/></label>
-      <label>Čerpáno v Kč<input class="in" type="number" min="0" max="10000000" step="0.01" value=${spent} required
-        onInput=${e => setSpent(e.currentTarget.value)}/></label>
-      <button class="btn primary" type="submit" disabled=${busy}>Uložit</button>
+      <label>Cena změny v Kč (volitelně)<input class="in" type="number" min="0" max="10000000" step="0.01"
+        value=${changePrice} onInput=${e => setChangePrice(e.currentTarget.value)}/></label>
+      ${isTask && html`<label>Rozpočet v Kč<input class="in" type="number" min="0" max="10000000" step="0.01" value=${budget}
+          onInput=${e => setBudget(e.currentTarget.value)}/></label>
+        <label>Čerpáno v Kč<input class="in" type="number" min="0" max="10000000" step="0.01" value=${spent} required
+          onInput=${e => setSpent(e.currentTarget.value)}/></label>`}
+      <button class="btn primary" type="submit" disabled=${busy || boardBusy}>Uložit</button>
       ${error && html`<p class="flow-notice" role="alert">${error}</p>`}
     </form>`}
   </div>`;
@@ -84,8 +94,8 @@ function Cards({ items, busy, update, members, editable, save }) {
         <${Priority} value=${item.priority} disabled=${busy} saved=${true} label=${'Priorita: ' + item.title}
           onChange=${priority => update(item.id, { p_priority: priority })}/>
       </label>
-      ${item.kind === 'task' && html`<${TaskDetails} key=${item.flow_version ?? 0} item=${item} members=${members}
-        editable=${editable && !busy} save=${save}/>`}
+      <${CardDetails} key=${item.flow_version ?? 0} item=${item} members=${members}
+        editable=${editable} boardBusy=${busy} save=${save}/>
     </li>`)}</ul>`;
 }
 
@@ -151,9 +161,17 @@ export function IdeaBoard() {
     setFeedback(changes.p_done === true ? 'Hotovo!' : changes.p_done === false ? 'Karta je znovu otevřená.' : 'Priorita uložena.');
   }, 'Změnu se nepodařilo uložit. Zkuste to znovu.');
   const save = async (id, fields) => {
-    const card = await rpc('admin_flow_task_save', { p_id: id, ...fields });
-    put(card);
-    setFeedback('Přiřazení a rozpočet uloženy.');
+    if (running.current) throw new Error('Zkuste uložení znovu po dokončení předchozí změny.');
+    running.current = true;
+    setBusy(true);
+    setFeedback('');
+    try {
+      put(await rpc('admin_idea_board_details_save', { p_id: id, ...fields }));
+      setFeedback('Podrobnosti karty uloženy.');
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
   };
   const editable = ['editor', 'owner'].includes(role) && Array.isArray(memberList.data);
 
@@ -188,7 +206,7 @@ export function IdeaBoard() {
     </form>
 
     ${error && html`<p class="idea-message" role="alert">${error}</p>`}
-    ${memberList.error && html`<p class="flow-notice" role="status">Přiřazení a rozpočty teď nelze upravit. Ostatní údaje na kartách jsou dostupné.</p>`}
+    ${memberList.error && html`<p class="flow-notice" role="status">Přiřazení a částky teď nelze upravit.</p>`}
     <div class="idea-feedback" role="status">${feedback || (busy && items === null ? 'Načítám nástěnku…' : '')}</div>
 
     ${items !== null && html`<section aria-labelledby="idea-active">

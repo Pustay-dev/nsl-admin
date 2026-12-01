@@ -1,7 +1,7 @@
 import { forgetRpc, html, useEffect, useLoad, usePeriod, useRef, useRpc, useState } from '../ui.js';
 import { rpc, fmt } from '../api.js';
 import { toast, useStore } from '../store.js';
-import { financePeriod, cashForecast, pragueDay, metaCoverage, recentCompleteProfit } from './finance-model.js';
+import { financePeriod, cashForecast, pragueDay, metaCoverage, recentCompleteProfit, shopifyPaymentSync } from './finance-model.js';
 
 const amount = (value) => value === '' || value == null ? null : Number(value);
 const money = (value) => value == null ? 'Chybí údaje' : value.toLocaleString('cs-CZ', {style:'currency',currency:'CZK',minimumFractionDigits:0});
@@ -12,8 +12,9 @@ export function FinanceSummary({ source, days }) {
   const t = financePeriod(source, days);
   if (!t) return html`<p role="status">Načítám finance…</p>`;
   const recent = recentCompleteProfit(source, t);
+  const paymentSync = shopifyPaymentSync(source);
   const rows = [
-    ['Příjmy po dostupných vratkách', t.paymentComplete ? t.revenue : null],
+    ['Platby Shopify po vratkách', t.paymentComplete ? t.revenue : null],
     ['Potvrzené vratky', t.refunds],
     ['AI (odhad z vyúčtování)', t.generation],
     [t.metaComplete ? 'Reklama Meta' : 'Reklama Meta · načtená útrata', t.metaKnownSpend],
@@ -26,6 +27,7 @@ export function FinanceSummary({ source, days }) {
   return html`<div class="calc">
     ${rows.map(([label, value]) => html`<div class="calc-r" key=${label}><span>${label}</span><b>${money(value)}</b></div>`)}
   </div>
+    <p class=${'small ' + (paymentSync.delayed ? 'amber' : 'dim')} role="status">${paymentSync.label}</p>
     ${recent?.profit != null && html`<p class="small">Za úplné období <b>${recent.from} až ${recent.to}</b> činí zisk <b>${money(recent.profit)}</b> a čistý zisk <b>${money(recent.cleanProfit)}</b>.</p>`}
     ${!t.metaComplete && html`<p class="small amber">${metaCoverage(t)}. K výpočtu zisku chybí útrata za zbývající dny.</p>`}
     ${!t.paymentComplete && html`<p class="small amber">Ve zvoleném období chybí ověřené údaje o platbách nebo vratkách.</p>`}

@@ -1,5 +1,11 @@
 const dayMs = 86400000;
 const dateFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Prague' });
+const paymentDateFormat = new Intl.DateTimeFormat('cs-CZ', {
+  timeZone: 'Europe/Prague', dateStyle: 'short', timeStyle: 'short',
+});
+const paymentAmountFormat = new Intl.NumberFormat('cs-CZ', {
+  style: 'currency', currency: 'CZK', minimumFractionDigits: 0, maximumFractionDigits: 2,
+});
 
 export const pragueDay = (date = new Date()) => dateFormat.format(date);
 export const nextDay = (day, offset) => new Date(Date.parse(day) + offset * dayMs).toISOString().slice(0, 10);
@@ -8,6 +14,19 @@ const fresh = (timestamp, now, hours) => {
   const elapsed = now - Date.parse(timestamp);
   return elapsed >= 0 && elapsed <= hours * 3600000;
 };
+
+export function shopifyPaymentSync(data, now = Date.now()) {
+  const timestamp = Date.parse(data?.payments_last_success);
+  if (!Number.isFinite(timestamp)) return { label: 'Čekám na první synchronizaci plateb Shopify.', delayed: true };
+  const delayed = !fresh(data.payments_last_success, now, 0.5) || !!data.payments_error;
+  const label = 'Platby Shopify k ' + paymentDateFormat.format(timestamp);
+  if (data.payments_error) return { label: label + ' · Poslední pokus selhal.', delayed };
+  return { label: delayed ? label + ' · Synchronizace má zpoždění.' : label, delayed };
+}
+
+export function formatShopifyRevenue(value) {
+  return value == null ? '—' : paymentAmountFormat.format(value);
+}
 
 export function financePeriod(data, count) {
   const periodDays = Math.max(1, count);
