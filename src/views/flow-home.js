@@ -94,7 +94,7 @@ export function FlowHome() {
   const f = finance.data;
   const totals = financePeriod(f, range);
   const recent = recentCompleteProfit(f, totals);
-  const revenue = totals?.paymentComplete ? totals.revenue : null;
+  const revenue = totals?.salesRevenue;
   const paymentSync = shopifyPaymentSync(f);
   const profit = totals?.profit ?? recent?.profit;
   const state = health.data;
@@ -117,11 +117,14 @@ export function FlowHome() {
         onClick=${() => setRange(n)}>${text}</button>`)}</div></div>
     <div class="flow-metrics">
       <${Metric} label="Tržby po vratkách" value=${formatShopifyRevenue(revenue)}
-        detail=${revenue == null ? 'Čekám na ověřené platby' : fmt.n(totals.orders) + ' zaplacených objednávek'} href="#/analytics/finance"/>
+        detail=${revenue == null ? 'Čekám na ověřené platby' : fmt.n(totals.salesOrders) + ' zaplacených objednávek'
+          + (totals.provisionalPaidOrders ? ' · ' + fmt.n(totals.provisionalPaidOrders) + ' před ověřením' : '')}
+        href="#/analytics/finance"/>
       <${Metric} label=${totals?.metaComplete ? 'Útrata za reklamu' : 'Načtená útrata Meta'} value=${formatMetaSpend(totals?.metaKnownSpend)}
         detail=${totals?.metaComplete && f?.meta_synced_at ? 'Poslední import reklam ' + time(f.meta_synced_at) : metaCoverage(totals)} href="#/analytics/meta"/>
       <${Metric} label=${recent?.profit != null ? `Zisk · ${recent.periodDays} dní` : 'Zisk'} value=${fmt.czk(profit)}
-        detail=${recent?.profit != null ? recent.from + ' až ' + recent.to : profit == null ? 'Chybí finanční údaje' : 'Čistý zisk ' + fmt.czk(totals.cleanProfit)}
+        detail=${recent?.profit != null ? recent.from + ' až ' + recent.to : profit == null ? 'Chybí finanční údaje'
+          : totals.provisionalPaidOrders ? 'Z ověřených plateb' : 'Čistý zisk ' + fmt.czk(totals.cleanProfit)}
         warn=${profit < 0} href="#/analytics/finance"/>
       <${Payout} payouts=${payouts.data}/>
     </div>

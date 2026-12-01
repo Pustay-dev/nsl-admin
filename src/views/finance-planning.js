@@ -14,7 +14,7 @@ export function FinanceSummary({ source, days }) {
   const recent = recentCompleteProfit(source, t);
   const paymentSync = shopifyPaymentSync(source);
   const rows = [
-    ['Platby Shopify po vratkách', t.paymentComplete ? t.revenue : null],
+    ['Platby Shopify po vratkách', t.salesRevenue],
     ['Potvrzené vratky', t.refunds],
     ['AI (odhad z vyúčtování)', t.generation],
     [t.metaComplete ? 'Reklama Meta' : 'Reklama Meta · načtená útrata', t.metaKnownSpend],
@@ -28,6 +28,7 @@ export function FinanceSummary({ source, days }) {
     ${rows.map(([label, value]) => html`<div class="calc-r" key=${label}><span>${label}</span><b>${money(value)}</b></div>`)}
   </div>
     <p class=${'small ' + (paymentSync.delayed ? 'amber' : 'dim')} role="status">${paymentSync.label}</p>
+    ${t.salesRevenue != null && t.provisionalPaidOrders > 0 && html`<p class="small dim">V tržbách jsou i nové zaplacené objednávky (${t.provisionalPaidOrders}), které čekají na ověření proti transakcím Shopify. Do zisku vstoupí po ověření.</p>`}
     ${recent?.profit != null && html`<p class="small">Za úplné období <b>${recent.from} až ${recent.to}</b> činí zisk <b>${money(recent.profit)}</b> a čistý zisk <b>${money(recent.cleanProfit)}</b>.</p>`}
     ${!t.metaComplete && html`<p class="small amber">${metaCoverage(t)}. K výpočtu zisku chybí útrata za zbývající dny.</p>`}
     ${!t.paymentComplete && html`<p class="small amber">Ve zvoleném období chybí ověřené údaje o platbách nebo vratkách.</p>`}

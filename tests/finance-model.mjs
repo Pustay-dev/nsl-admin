@@ -34,6 +34,18 @@ assert.match(shopifyPaymentSync(paymentSnapshot, now + 31 * 60_000).label, /má 
 assert.match(shopifyPaymentSync({ ...paymentSnapshot, payments_error: 'unavailable' }, now).label, /pokus selhal/);
 assert.match(shopifyPaymentSync({}, now).label, /první synchronizaci/);
 assert.match(formatShopifyRevenue(50942.68), /50\s942,68\sKč/);
+const provisionalSource = { ...source, days: [
+  source.days[0],
+  { ...goodDay, provisional_paid_orders: 2, provisional_paid_revenue: 125.5 },
+] };
+const recentSales = financePeriod(provisionalSource, 1);
+assert.equal(recentSales.salesOrders, 5);
+assert.equal(recentSales.salesRevenue, 5125.5);
+assert.equal(recentSales.provisionalPaidOrders, 2);
+assert.equal(recentSales.orders, 3);
+assert.equal(recentSales.revenue, 5000);
+assert.equal(recentSales.profit, 2600);
+assert.equal(financePeriod({ ...provisionalSource, payments_error: 'unavailable' }, 1).salesRevenue, null);
 
 const inputs = {
   today, now, cash: 15000, cashDate: today, reserve: 2000, complete: true,

@@ -42,9 +42,15 @@ export function financePeriod(data, count) {
   const costComplete = rows.every(row => row.missing_print === 0) && finite(data.settings?.cost_per_generation_usd)
     && data.settings.cost_per_generation_usd > 0;
   const complete = metaComplete && paymentComplete && costComplete;
+  const orders = sum('orders');
+  const revenue = sum('revenue');
+  const provisionalPaidOrders = sum('provisional_paid_orders');
   return {
-    from: rows[0].day, to: rows.at(-1).day, orders: sum('orders'),
-    revenue: sum('revenue'), ads: metaComplete ? metaKnownSpend : null,
+    from: rows[0].day, to: rows.at(-1).day, orders, revenue,
+    salesOrders: orders + provisionalPaidOrders,
+    salesRevenue: paymentComplete ? revenue + sum('provisional_paid_revenue') : null,
+    provisionalPaidOrders,
+    ads: metaComplete ? metaKnownSpend : null,
     metaKnownSpend, metaCoveredDays: metaRows.length, periodDays,
     generation: sum('generation'), printing: sum('printing'), refunds: sum('refunds'),
     subscriptions: sum('subscriptions'), other: sum('other'),
