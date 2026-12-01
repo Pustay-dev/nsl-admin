@@ -12,12 +12,14 @@ import { System } from './views/system.js';
 import { Experiments } from './views/experiments.js';
 import { TopBars } from './views/topbars.js';
 import { Wall } from './views/wall.js';
+import { Inbox } from './views/inbox.js';
 import { lang, setLang } from './i18n.js';
 
 // v2 menu: one start page, the daily work, the numbers, system. Old links (#/mail, #/meta…) land on the nearest page.
 const NAV = [
   { id: 'overview', label: 'Overview', icon: 'home', key: 'o' },
   { id: 'orders', label: 'Orders', icon: 'orders', key: 'r', group: 'Work' },
+  { id: 'inbox', label: 'Inbox', icon: 'mail', key: 'i', group: 'Work' },
   { id: 'styles', label: 'Styles', icon: 'styles', key: 's', group: 'Work' },
   { id: 'customers', label: 'Customers', icon: 'users', key: 'c', group: 'Work' },
   { id: 'wall', label: 'Wall', icon: 'wall', key: 'w', group: 'Work' },
@@ -53,6 +55,7 @@ function Page({ view, arg }) {
     case 'orders': return html`<${Orders}/>`;
     case 'customers': return html`<${Customers} openId=${arg}/>`;
     case 'wall': return html`<${Wall}/>`;
+    case 'inbox': return html`<${Inbox}/>`;
     case 'analytics': return html`<${Analytics} area=${arg}/>`;
     case 'experiments': return html`<${Experiments} openId=${arg}/>`;
     case 'system': return html`<${System}/>`;
