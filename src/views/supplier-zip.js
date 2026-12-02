@@ -1,4 +1,4 @@
-import { html, useState, confirm, useLoad } from '../ui.js';
+import { html, useEffect, useState, confirm, useLoad } from '../ui.js';
 import { rpc } from '../api.js';
 import { toast } from '../store.js';
 import { lang } from '../i18n.js';
@@ -24,10 +24,16 @@ export function useSupplierZip(role) {
 
 export function SupplierZipOrder({ order, zip }) {
   const [busy, setBusy] = useState(false);
+  const [savingHold, setSavingHold] = useState(false);
+  const [savedHold, setSavedHold] = useState(null);
+  const orderHeld = order.items.some(item => item.dispatch_held === true);
+  const canHold = order.items.some(item => item.dispatch_hold_editable === true);
+  useEffect(() => setSavedHold(null), [order.id, orderHeld]);
+  const held = savedHold ?? orderHeld;
   if (!zip.installed) return null;
   const matching = order.items.map(item => zip.rows.find(row => row.order_item_id === item.id));
   const status = ['needs_review', 'failed', 'leased', 'queued', 'sent'].find(s => matching.some(row => row?.status === s));
-  const ready = zip.settings.data?.supplier_zip_enabled && zip.settings.data?.sending_enabled &&
+  const ready = !held && !savingHold && zip.settings.data?.supplier_zip_enabled && zip.settings.data?.sending_enabled &&
     zip.outbox.data && !zip.outbox.error && !status && order.items.every(o =>
       o.qc === 'approved' && o.production === 'ready_to_print' && o.payment === 'paid' && o.has_file && !o.hold && !o.test);
   const queue = async e => {
@@ -48,8 +54,29 @@ export function SupplierZipOrder({ order, zip }) {
     } catch (error) { toast(error.message, 'warn', 7000); }
     finally { setBusy(false); }
   };
+  const changeHold = async event => {
+    const next = event.currentTarget.checked;
+    event.currentTarget.checked = held;
+    setSavingHold(true);
+    try {
+      const confirmed = await rpc('admin_order_set_dispatch_hold', { p_order: order.id, p_held: next });
+      setSavedHold(confirmed);
+      toast(confirmed ? t('Odeslání pozastaveno.', 'Handoff paused.') : t('Objednávka uvolněna.', 'Order released.'));
+      zip.outbox.reload(true);
+    } catch (error) {
+      const message = error.code === 'DISPATCH_HOLD_NOT_EDITABLE'
+        ? t('Objednávka se už odesílá nebo čeká na ověření předání.', 'Handoff has already started or needs verification.')
+        : error.message;
+      toast(message, 'warn', 7000);
+    } finally { setSavingHold(false); }
+  };
   return html`
-    ${status && html`<span class=${'tiny ' + (review.includes(status) ? 'amber' : 'dim')} style="display:block;margin-top:3px">${t(...labels[status])}</span>`}
+    ${canHold && html`<label class="row tiny" style="gap:6px;margin-top:3px" onClick=${event => event.stopPropagation()}>
+      <input type="checkbox" checked=${held} disabled=${savingHold || busy || status === 'leased'} onChange=${changeHold}
+        aria-label=${t('Podržet objednávku', 'Hold order')}/>
+      <span>${t('Podržet', 'Hold')}</span>
+    </label>`}
+    ${status && (!held || status !== 'queued') && html`<span class=${'tiny ' + (review.includes(status) ? 'amber' : 'dim')} style="display:block;margin-top:3px">${t(...labels[status])}</span>`}
     ${ready && html`<button class="btn sm ghost" style="margin-top:3px" disabled=${busy} onClick=${queue}>${t('Zařadit do ZIPu', 'Queue for ZIP')}</button>`}
   `;
 }
