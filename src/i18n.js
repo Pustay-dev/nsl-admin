@@ -8,7 +8,7 @@ export function setLang(l) { try { localStorage.setItem('nsl-lang', l === 'cs' ?
 
 const CS = {
   // v2 shell, overview, goal line, analytics areas
-  'Work': 'Práce', 'Numbers': 'Čísla', 'Settings': 'Nastavení', 'More': 'Více', 'admin': 'admin', 'Loading': 'Načítání',
+  'Work': 'Práce', 'Numbers': 'Čísla', 'Transactions': 'Transakce', 'Settings': 'Nastavení', 'More': 'Více', 'admin': 'admin', 'Loading': 'Načítání',
   'Needs you': 'Čeká na vás', 'Nothing needs you right now': 'Teď na vás nic nečeká', 'Orders waiting for quality control': 'Objednávky čekají na kontrolu kvality',
   'Paid items blocked in production': 'Zaplacené položky zablokované ve výrobě', 'Generation jobs to review': 'Generování ke kontrole', 'New styles to review': 'Nové styly ke kontrole',
   'Failed portraits, last 7 days': 'Nepovedené portréty za 7 dní', 'Paid generation is off. Customers cannot create portraits': 'Placené generování je vypnuté. Zákazníci nemohou tvořit portréty',

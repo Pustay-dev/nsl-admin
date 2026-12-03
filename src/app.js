@@ -13,6 +13,7 @@ import { Experiments } from './views/experiments.js';
 import { TopBars } from './views/topbars.js';
 import { Wall } from './views/wall.js';
 import { Inbox } from './views/inbox.js';
+import { Ledger } from './views/ledger.js';
 import { lang, setLang } from './i18n.js';
 
 // v2 menu: one start page, the daily work, the numbers, system. Old links (#/mail, #/meta…) land on the nearest page.
@@ -25,6 +26,7 @@ const NAV = [
   { id: 'wall', label: 'Wall', icon: 'wall', key: 'w', group: 'Work' },
   { id: 'analytics', label: 'Analytics', icon: 'chart', key: 'a', group: 'Numbers' },
   { id: 'experiments', label: 'A/B tests', icon: 'flask', key: 'x', group: 'Numbers' },
+  { id: 'transakce', label: 'Transactions', icon: 'wallet', key: 't', group: 'Numbers' },
   { id: 'system', label: 'System', icon: 'cog', key: 'y', group: 'Settings' },
 ];
 const PHONE = ['overview', 'orders', 'styles', 'analytics'];
@@ -58,6 +60,7 @@ function Page({ view, arg }) {
     case 'inbox': return html`<${Inbox}/>`;
     case 'analytics': return html`<${Analytics} area=${arg}/>`;
     case 'experiments': return html`<${Experiments} openId=${arg}/>`;
+    case 'transakce': return html`<${Ledger}/>`;
     case 'system': return html`<${System}/>`;
     default: return html`<${Overview}/>`;
   }
