@@ -88,6 +88,7 @@ function Detail({ id, onClose, onDone }) {
         ${d.reasoning && html`<div class="tiny dim" style="margin-bottom:8px">Bot: ${d.reasoning}</div>`}
         <label class="f">Předmět<input class="in" value=${subject} disabled=${!pending || !canEdit} onInput=${e => setSubject(e.target.value)}/></label>
         <label class="f" style="margin-top:8px">Text<textarea class="in" rows="12" disabled=${!pending || !canEdit} value=${body} onInput=${e => setBody(e.target.value)}></textarea></label>
+        ${pending && canEdit && html`<div class="tiny dim" style="margin-top:4px">Odkaz: <code>[text odkazu](https://adresa)</code>. Samotná adresa https:// se v mailu také změní na odkaz.</div>`}
         ${pending && (body !== d.original_body || subject !== d.original_subject) && html`<div class="tiny" style="color:var(--amber);margin-top:4px">Upraveno: počítá se jako oprava bota.</div>`}
         ${d.error_code && html`<div class="tiny" style="color:var(--red);margin-top:4px">${d.error_code}</div>`}
       </div>`}
