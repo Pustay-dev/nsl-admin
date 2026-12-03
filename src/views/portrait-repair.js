@@ -1,4 +1,4 @@
-import { html, useEffect, useLoad, usePoll, useState } from '../ui.js';
+import { html, useEffect, useLoad, usePoll, useRef, useState } from '../ui.js';
 import { rpc, sb } from '../api.js';
 
 const SCALE = 100000;
@@ -17,11 +17,18 @@ export async function repairOrders(filter) {
 export function useRepairOrders(filter) {
   const orders = useLoad(() => repairOrders(filter), [filter]);
   const [pending, setPending] = useState(null);
+  const refreshing = useRef(false);
   useEffect(() => {
     if (pending && orders.data?.some(o => o.id === pending && o.repair)) setPending(null);
   }, [orders.data, pending]);
-  usePoll(() => {
-    if (pending || orders.data?.some(repairPending)) orders.reload(true);
+  usePoll(async () => {
+    if (orders.loading || refreshing.current) return;
+    refreshing.current = true;
+    try {
+      await orders.reload(true);
+    } finally {
+      refreshing.current = false;
+    }
   }, 4500);
   return {
     ...orders,
