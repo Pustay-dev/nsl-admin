@@ -62,7 +62,7 @@ kbd{font:500 11px var(--mono);color:var(--dim);border:1px solid var(--line2);bor
 .side-foot .search{justify-content:flex-start;height:36px;padding:0 12px}
 .side-tools{gap:4px}.side-tools .btn{flex:1;height:32px;font-size:12px}
 .who{font-size:12px;color:var(--dim);padding:8px 12px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.phone-bar,.sheet{display:none}
+.phone-bar,.sheet,.only-m{display:none}
 .main{overflow-x:hidden;overflow-y:auto;min-width:0;position:relative}
 .page{padding:28px 32px 72px;max-width:1440px}
 .head{display:flex;align-items:center;gap:12px;margin-bottom:24px;flex-wrap:wrap}
@@ -349,6 +349,7 @@ svg.chart rect.hm{transform-box:fill-box;transform-origin:center}
   .sgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .scard .body{padding:10px}.scard .name{font-size:14px}
   .tbl .hide-m{display:none}
+  .only-m{display:block;margin-top:2px}
   .drawer{width:100vw;border-left:0;animation-name:sheetIn}
   .drawer>header{padding:12px 16px}.drawer>.body{padding:14px 16px 90px}.drawer>footer{padding:10px 16px;flex-wrap:wrap}
   .modal{top:auto;bottom:0;left:0;transform:none;width:100vw;max-height:88vh;max-height:88dvh;border-radius:20px 20px 0 0;animation-name:sheetUp}

@@ -46,7 +46,7 @@ export function Customers({ openId }) {
       <table class="tbl slim"><thead><tr><th></th><th>Email</th><th class="num">Portraits</th><th class="num hide-m">Errors</th><th class="num">Orders</th><th class="num">Cart</th><th class="hide-m">Last seen</th></tr></thead>
       <tbody>${!data ? html`<tr><td colspan="7"><${Skel} hgt="240"/></td></tr>` : rows.map(r => html`<tr class="click" key=${r.id} onClick=${() => go('customers/' + r.id)}>
         <td style="width:48px"><${PreviewThumb} path=${r.thumb}/></td>
-        <td class="trunc" style="max-width:260px">${r.email || html`<span class="dim">${r.label || r.ref || r.id.slice(0, 8)}</span>`}${r.restricted ? html` <span class="flag res">restricted</span>` : ''}${internal.has(r.id) ? html` <span class="tag">internal</span>` : ''}</td>
+        <td class="trunc" style="max-width:260px">${r.email || html`<span class="dim">${r.label || r.ref || r.id.slice(0, 8)}</span>`}${r.restricted ? html` <span class="flag res">restricted</span>` : ''}${internal.has(r.id) ? html` <span class="tag">internal</span>` : ''}<span class="only-m tiny dim">${lang() === 'cs' ? 'Naposledy aktivní' : 'Last active'}: ${r.last_at ? fmt.ago(r.last_at) : '–'}</span></td>
         <td class="num">${r.generations || html`<span class="dim">–</span>`}</td>
         <td class=${'num hide-m ' + (r.failed ? 'red' : 'dim')}>${r.failed || '–'}</td>
         <td class="num"><${Emerald} n=${r.orders}/>${!r.orders && r.test_orders ? html`<span class="tag">${r.test_orders} test</span>` : ''}</td>
