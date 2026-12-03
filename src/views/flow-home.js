@@ -83,6 +83,7 @@ function Incidents({ data }) {
 
 export function FlowHome() {
   const [range, setRange] = useState(7);
+  const yesterday = range === 'y';
   const health = useLoad(() => rpc('admin_flow_health'));
   const finance = useLoad(async () => ({ ...await rpc('admin_finance_summary_v2'), checked: Date.now() }));
   const payouts = useLoad(() => rpc('admin_finance_shopify_payouts'));
@@ -92,9 +93,9 @@ export function FlowHome() {
   usePoll(() => payouts.reload(true), 120000);
 
   const f = finance.data;
-  const totals = financePeriod(f, range);
-  const recent = recentCompleteProfit(f, totals);
-  const revenue = totals?.paymentComplete ? totals.revenue : null;
+  const totals = yesterday ? financePeriod(f, 1, 1) : financePeriod(f, range);
+  const recent = yesterday ? null : recentCompleteProfit(f, totals);
+  const revenue = totals ? totals.revenue : null;
   const profit = totals?.profit ?? recent?.profit;
   const state = health.data;
   const controls = [
@@ -112,10 +113,10 @@ export function FlowHome() {
       health.error && 'Provozní stav', finance.error && 'Finance', payouts.error && 'Výplaty',
     ].filter(Boolean).join(', ')} · aktualizace se nepodařila. Pokud je poslední odečet dostupný, zůstává zobrazený.</p>`}
     <div class="flow-section-head flow-finance-head"><h2>Finance</h2><div class="flow-range" role="group" aria-label="Období financí">
-      ${[[1, 'Dnes'], [7, '7 dní'], [30, '30 dní']].map(([n, text]) => html`<button type="button" aria-pressed=${range === n}
+      ${[[1, 'Dnes'], ['y', 'Včera'], [7, '7 dní'], [30, '30 dní']].map(([n, text]) => html`<button type="button" aria-pressed=${range === n}
         onClick=${() => setRange(n)}>${text}</button>`)}</div></div>
     <div class="flow-metrics">
-      <${Metric} label="Tržby" value=${fmt.czk(revenue)} detail=${!totals ? 'Čekám na údaje' : fmt.n(totals.orders) + ' zaplacených objednávek'} href="#/analytics/finance"/>
+      <${Metric} label="Tržby" value=${fmt.czk(revenue)} detail=${!totals ? 'Čekám na údaje' : fmt.n(totals.orders) + ' zaplacených objednávek' + (totals.paymentComplete ? '' : ' · některé platby či vratky ještě Shopify nedokončil')} href="#/analytics/finance"/>
       <${Metric} label=${totals?.metaComplete ? 'Útrata za reklamu' : 'Načtená útrata Meta'} value=${formatMetaSpend(totals?.metaKnownSpend)}
         detail=${totals?.metaComplete && f?.meta_synced_at ? 'Poslední import reklam ' + time(f.meta_synced_at) : metaCoverage(totals)} href="#/analytics/meta"/>
       <${Metric} label=${recent?.profit != null ? `Zisk · ${recent.periodDays} dní` : 'Zisk'} value=${fmt.czk(profit)}

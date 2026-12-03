@@ -9,9 +9,10 @@ const fresh = (timestamp, now, hours) => {
   return elapsed >= 0 && elapsed <= hours * 3600000;
 };
 
-export function financePeriod(data, count) {
+export function financePeriod(data, count, offset = 0) {
   const periodDays = Math.max(1, count);
-  const rows = (data?.days || []).slice(-periodDays);
+  const all = data?.days || [];
+  const rows = all.slice(Math.max(0, all.length - offset - periodDays), all.length - offset);
   if (!rows.length) return null;
   const sum = key => rows.reduce((total, row) => total + (row[key] ?? 0), 0);
   const metaRows = rows.filter(row => finite(row.ads));
