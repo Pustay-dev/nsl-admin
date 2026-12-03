@@ -12,6 +12,7 @@ import { AdvanceFulfilment, FulfilmentBadge, orderFulfilment } from './order-ful
 import { AutoDispatchPanel, AutoDispatchTag, ShopifySyncProblems, TrackingReviewPanel, useAutoDispatch } from './fulfilment-automation.js';
 import { RepairLoading, RepairRegion, repairPending, uploadQcPrint, useRepairOrders } from './portrait-repair.js';
 import { CustomerEmailExport } from './customer-email-export.js';
+import { SupplierSendTag, SupplierUndoRow, useSupplierSendPending } from './supplier-undo.js';
 
 const FILTERS = [{ v: 'all', l: 'all' }, { v: 'generated', l: 'generated' }, { v: 'carts', l: 'carts' }, { v: 'orders', l: 'orders' }, { v: 'contacts', l: 'email' }, { v: 'failed', l: 'failed' }, { v: 'restricted', l: 'restricted' }, { v: 'archived', l: 'reset' }];
 const SORTS = [{ v: 'hot', l: 'Hottest leads' }, { v: 'recent', l: 'Last active' }, { v: 'value', l: 'Cart / order value' }, { v: 'generations', l: 'Most portraits' }, { v: 'newest', l: 'Newest' }, { v: 'failures', l: 'Most failures' }];
@@ -307,7 +308,7 @@ function OrderQc({ g, onClose, onDone }) {
   </${Modal}>`;
 }
 
-function OrderRow({ g, onQc, onCustomer, zip, editor, onChanged, pending }) {
+function OrderRow({ g, onQc, onCustomer, zip, editor, onChanged, pending, sendPending }) {
   const [open, setOpen] = useState(false);
   const approved = g.items.every(o => o.qc === 'approved'), rejected = g.items.some(o => o.qc === 'rejected');
   const status = orderFulfilment(g.items);
@@ -319,7 +320,7 @@ function OrderRow({ g, onQc, onCustomer, zip, editor, onChanged, pending }) {
       <td>${g.waiting.length ? html`<button class="btn sm primary" onClick=${e => { e.stopPropagation(); onQc(g); }}>Quality control${g.waiting.length > 1 ? html`<span> (${g.waiting.length})</span>` : ''}</button>`
         : g.items.some(repairPending) ? html`<${RepairLoading}/>` : status ? html`<${FulfilmentBadge} status=${status}/>`
           : html`<span class=${'stamp ' + (rejected ? 'no' : approved ? 'ok' : 'wait')}>${rejected ? 'Rejected' : approved ? 'Approved' : 'Not checked'}</span>`}
-        <${SupplierZipOrder} order=${g} zip=${zip}/><${AutoDispatchTag} orderId=${g.id} pending=${pending}/></td>
+        <${SupplierZipOrder} order=${g} zip=${zip}/><${AutoDispatchTag} orderId=${g.id} pending=${pending}/><${SupplierSendTag} orderId=${g.id} pending=${sendPending} editor=${editor} onChanged=${onChanged}/></td>
       <td class="small muted" style="white-space:nowrap">${fmt.date(g.at)}</td>
       <td class="hide-m small trunc" style="max-width:260px">${g.session ? html`<button type="button" class="btn ghost sm" onClick=${e => { e.stopPropagation(); onCustomer(g.session); }}>${g.customer || g.email || 'Customer'}</button>` : g.customer || g.email || '–'}${g.customer && g.email && html`<span class="tiny dim" style="display:block">${g.email}</span>`}</td>
     </tr>
@@ -330,6 +331,7 @@ function OrderRow({ g, onQc, onCustomer, zip, editor, onChanged, pending }) {
       <td>${!repairPending(o) && html`<${PrintEye} o=${o}/>`}</td>
       <td class="hide-m">${o.session ? html`<button type="button" class="btn ghost sm" onClick=${() => onCustomer(o.session)}>Customer</button>` : ''}</td></tr>`)}
     ${open && editor && status && status !== 'done' && html`<tr class="og-item"><td></td><td colspan="5"><${AdvanceFulfilment} orderId=${g.id} status=${status} onChanged=${onChanged}/></td></tr>`}
+    ${open && html`<${SupplierUndoRow} g=${g} editor=${editor} onChanged=${onChanged}/>`}
   </tbody>`;
 }
 
@@ -361,6 +363,7 @@ export function Orders() {
   };
   const editor = role === 'owner' || role === 'editor';
   const autoPending = useAutoDispatch(editor);
+  const sendPending = useSupplierSendPending(editor);
   const sendAll = async () => {
     setBulkBusy(true);
     try {
@@ -414,6 +417,7 @@ export function Orders() {
     else setWatchHandoffUntil(Date.now() + 90_000);
     if (!keepGroupOpen) setQc(null);
     reload(true);
+    sendPending.reload(true);
   };
   const currentQc = qc && (groups.find(g => g.id === qc.id) || qc);
   const single = qc?.selected || (currentQc?.items.length === 1 ? currentQc.items[0] : null);
@@ -432,7 +436,7 @@ export function Orders() {
     <${SupplierZipPanel} zip=${zip} owner=${role === 'owner'}/>
     ${editor && html`<${AutoDispatchPanel} pending=${autoPending} express=${express} onChanged=${() => reload(true)}/><${TrackingReviewPanel} editor=${editor} onChanged=${() => reload(true)}/><${ShopifySyncProblems} editor=${editor} express=${express}/>`}
     <div class="card tbl-wrap" style="padding:0"><table class="tbl slim orders"><thead><tr><th></th><th></th><th>Order no.</th><th>${lang() === 'cs' ? 'Stav' : 'Status'}</th><th>When</th><th class="hide-m">Customer</th></tr></thead>
-      ${!data ? html`<tbody><tr><td colspan="6"><${Skel} hgt="200"/></td></tr></tbody>` : rows.map(g => html`<${OrderRow} key=${g.id} g=${g} onQc=${setQc} onCustomer=${openCustomer} zip=${zip} editor=${editor} onChanged=${() => reload(true)} pending=${autoPending}/>`)}
+      ${!data ? html`<tbody><tr><td colspan="6"><${Skel} hgt="200"/></td></tr></tbody>` : rows.map(g => html`<${OrderRow} key=${g.id} g=${g} onQc=${setQc} onCustomer=${openCustomer} zip=${zip} editor=${editor} onChanged=${() => { reload(true); sendPending.reload(true); }} pending=${autoPending} sendPending=${sendPending}/>`)}
       ${data && !groups.length && html`<tbody><tr><td colspan="6"><${Empty}>${search.trim() ? 'Žádná objednávka neodpovídá hledání' : 'No orders yet'}</${Empty}></td></tr></tbody>`}</table>
       ${data && !all && groups.length > PEEK && html`<div class="more-rows"><button class="btn ghost sm" onClick=${() => setAll(true)}>Show all</button></div>`}</div>
     ${all && pages > 1 && html`<${Pager} page=${page} pages=${pages} onPage=${setPage}/>`}
