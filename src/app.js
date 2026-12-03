@@ -27,7 +27,7 @@ const NAV = [
   { id: 'experiments', label: 'A/B tests', icon: 'flask', key: 'x', group: 'Numbers' },
   { id: 'system', label: 'System', icon: 'cog', key: 'y', group: 'Settings' },
 ];
-const PHONE = ['overview', 'orders', 'styles', 'analytics'];
+const PHONE = ['overview', 'orders', 'inbox', 'wall', 'analytics'];
 const LEGACY = { meta: ['analytics', 'meta'], 'meta-analytics': ['analytics', 'meta'], 'meta-ab': ['experiments', 'meta'], 'mail-analytics': ['analytics', 'mail'], 'mail-ab': ['experiments'], mail: ['overview'] };
 
 async function lock(reason) {

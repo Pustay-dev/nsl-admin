@@ -332,8 +332,8 @@ svg.chart rect.hm{transform-box:fill-box;transform-origin:center}
   .shell{position:relative;isolation:isolate;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
   .side{display:none}
   .main{grid-row:1;overflow-x:hidden}
-  .phone-bar{grid-row:2;display:grid;grid-template-columns:repeat(5,1fr);padding:4px 4px calc(4px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg);position:relative;z-index:46}
-  .phone-bar a,.phone-bar button{all:unset;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:11px;color:var(--dim);cursor:pointer;text-decoration:none}
+  .phone-bar{grid-row:2;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:4px 4px calc(4px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg);position:relative;z-index:46}
+  .phone-bar a,.phone-bar button{all:unset;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:11px;min-width:0;color:var(--dim);cursor:pointer;text-decoration:none}
   .phone-bar svg{width:20px;height:20px}
   .phone-bar a[aria-current=page],.phone-bar button[aria-expanded=true]{color:var(--text)}.phone-bar a[aria-current=page] svg{color:var(--accent)}
   .sheet{display:block;position:absolute;grid-area:1/1/2/2;inset:auto 0 0;max-height:100%;overflow-y:auto;overscroll-behavior-y:contain;z-index:45;background:var(--panel);border-top:1px solid var(--line2);border-radius:var(--r2) var(--r2) 0 0;padding:16px 12px;animation:sheetUp .22s var(--ease) backwards}
