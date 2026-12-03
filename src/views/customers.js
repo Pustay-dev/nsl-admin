@@ -2,6 +2,7 @@ import { html, useEffect, useRef, useState, Icon, Pill, Drawer, Modal,  Seg, Emp
 import { PreviewThumb } from '../preview.js';
 import { lang } from '../i18n.js';
 import { rpc, fn, fmt, signed } from '../api.js';
+import { filterGroups } from '../order-search.js';
 import { toast, useStore } from '../store.js';
 import { go } from '../router.js';
 import { SessionCooldown } from './cooldown.js';
@@ -210,6 +211,7 @@ function QcModal({ o, onClose, onDone }) {
       ${pf.loading ? html`<span class="small" role="status">Načítám tiskový soubor…</span>` : hasPrint ? html`<${QcPrintButton} src=${pf.url} onClick=${() => setZoom(true)}/>` : html`<span class="small amber">${o.has_file ? 'Tiskový soubor se nepodařilo načíst.' : 'Tiskový soubor zatím není k dispozici.'}</span>`}</div>`}
     <div class="row" style="gap:14px;align-items:flex-start">
       <div class="col" style="gap:4px"><div><b>${o.style || '–'}</b></div><div class="small">${o.material} ${o.size} × ${o.qty}</div><div class="tiny dim">revision ${o.revision}</div>
+        ${o.edit_note && html`<div class="card" style="padding:8px 10px;margin-top:6px;max-width:420px"><div class="tiny dim up">Úprava textem od zákazníka</div><div class="small" style="white-space:pre-wrap">${o.edit_note}</div><div class="tiny dim" style="margin-top:4px">Aplikováno před zvětšením do tisku. Zkontroluj, že tiskový soubor požadavek splňuje.</div></div>`}
         <div class="col" style="gap:3px;margin-top:6px">${checks.map(([ok, l]) => html`<div class=${'small ' + (ok ? 'acid' : 'red')}>${ok ? '✓' : '✕'} ${l}</div>`)}</div></div></div>
     <div class="tiny dim" style="margin-top:12px">${o.review_only ? 'Potvrzením se uzavře opětovná kontrola. Předchozí odeslání zůstane v historii.' : o.test ? 'Po schválení všech portrétů přijde testovací ZIP do interní schránky.' : 'Po schválení všech portrétů se zařadí ZIP objednávky k odeslání.'}</div>
     <div class="row wrap" style="gap:8px;margin-top:10px;align-items:flex-end">
@@ -311,7 +313,7 @@ function OrderRow({ g, onQc, onCustomer, zip, editor, onChanged, pending }) {
     <tr class="click" onClick=${() => setOpen(o => !o)}>
       <td style="width:28px"><${Icon} n="chevr" s="14" c="og-chev"/></td>
       <td><span class="og-thumbs">${g.items.slice(0, 3).map(o => html`<span class="thumb og-t">${repairPending(o) ? html`<span class="spinner" style="width:14px;height:14px" aria-hidden="true"></span>` : o.repair_path ? html`<${SImg} path=${o.repair_path} bucket="print-files"/>` : html`<${SImg} path=${o.thumb}/>`}</span>`)}${g.items.length > 3 && html`<span class="tiny dim" style="margin-left:3px" title="Additional portraits">+${g.items.length - 3}</span>`}</span></td>
-      <td style="white-space:nowrap"><b class="mono og-no">${shortNo(g)}</b>${g.test ? html` <span class="tag">test</span>` : ''}${g.items.length > 1 ? html`<span class="tiny dim" style="display:block">${g.items.length} ${lang() === 'cs' ? 'portréty' : 'portraits'}</span>` : ''}</td>
+      <td style="white-space:nowrap"><b class="mono og-no">${shortNo(g)}</b>${g.test ? html` <span class="tag">test</span>` : ''}${g.items.length > 1 ? html`<span class="tiny dim" style="display:block">${g.items.length} ${lang() === 'cs' ? 'portréty' : 'portraits'}</span>` : ''}${g.items.some(o => o.edit_note) ? html`<span class="tag" title="Zákazník chce úpravu textem" style="display:inline-block;margin-top:2px">✎ úprava</span>` : ''}</td>
       <td>${g.waiting.length ? html`<button class="btn sm primary" onClick=${e => { e.stopPropagation(); onQc(g); }}>Quality control${g.waiting.length > 1 ? html`<span> (${g.waiting.length})</span>` : ''}</button>`
         : g.items.some(repairPending) ? html`<${RepairLoading}/>` : status ? html`<${FulfilmentBadge} status=${status}/>`
           : html`<span class=${'stamp ' + (rejected ? 'no' : approved ? 'ok' : 'wait')}>${rejected ? 'Rejected' : approved ? 'Approved' : 'Not checked'}</span>`}
@@ -321,7 +323,7 @@ function OrderRow({ g, onQc, onCustomer, zip, editor, onChanged, pending }) {
     </tr>
     ${open && g.items.map(o => html`<tr class="og-item">
       <td></td><td>${repairPending(o) ? '' : o.repair_path ? html`<span class="thumb og-t"><${SImg} path=${o.repair_path} bucket="print-files"/></span>` : html`<${PreviewThumb} path=${o.thumb}/>`}</td>
-      <td class="small">${o.style || '–'}<span class="tiny dim" style="display:block">${o.material} ${o.size} × ${o.qty}</span></td>
+      <td class="small">${o.style || '–'}<span class="tiny dim" style="display:block">${o.material} ${o.size} × ${o.qty}</span>${o.edit_note && html`<span class="tiny" style="display:block;margin-top:4px;white-space:normal;max-width:300px" title="Úprava textem od zákazníka"><b>✎</b> ${o.edit_note}</span>`}</td>
       <td><${QcCell} o=${o} onOpen=${x => onQc({ ...g, selected: x })}/></td>
       <td>${!repairPending(o) && html`<${PrintEye} o=${o}/>`}</td>
       <td class="hide-m">${o.session ? html`<button type="button" class="btn ghost sm" onClick=${() => onCustomer(o.session)}>Customer</button>` : ''}</td></tr>`)}
@@ -394,13 +396,14 @@ export function Orders() {
       if (zip.installed) zip.outbox.reload(true);
     }
   }, 3000);
-  const [qc, setQc] = useState(null); const [all, setAll] = useState(false); const [page, setPage] = useState(0);
+  const [qc, setQc] = useState(null); const [all, setAll] = useState(false); const [page, setPage] = useState(0); const [search, setSearch] = useState('');
   const [customer, setCustomer] = useState(null), [internal, setInternal] = useState(new Set());
   const loadInternal = () => rpc('admin_internal_sessions').then(rows => setInternal(new Set(rows || []))).catch(() => {});
   const openCustomer = id => { setCustomer(id); loadInternal(); };
   const P = usePeriod();
   // the period hides older orders, but anything still waiting for quality control always stays on the list
-  const groups = data ? groupOrders(data).filter(g => g.waiting.length || g.items.some(repairPending) || P.inWindow(g.at)) : [], pages = Math.max(1, Math.ceil(groups.length / PAGE));
+  // searching looks through every order, not just the selected period
+  const groups = data ? (search.trim() ? filterGroups(groupOrders(data), search) : groupOrders(data).filter(g => g.waiting.length || g.items.some(repairPending) || P.inWindow(g.at))) : [], pages = Math.max(1, Math.ceil(groups.length / PAGE));
   const rows = all ? groups.slice(page * PAGE, (page + 1) * PAGE) : groups.slice(0, PEEK);
   const waiting = groups.filter(g => g.waiting.length).length;
   const done = (id, keepGroupOpen = false) => {
@@ -420,13 +423,14 @@ export function Orders() {
         <span>Automatické odesílání</span>
       </label>
       ${waiting ? html`<span class="small muted">${waiting} ke kontrole</span>` : ''}<span class="grow"></span>
+      <input class="in" type="search" style="max-width:260px" placeholder="Hledat č. objednávky, e-mail, úpravu…" aria-label="Hledat objednávky" value=${search} onInput=${e => { setSearch(e.target.value); setPage(0); setAll(false); }}/>
       <${Picker} groups=${[{ id: 'show', title: 'Show', value: filter, options: ORDER_FILTERS }]} onChange=${(_, v) => { setFilter(v); setPage(0); }}/></div>
     ${error && html`<div class="card red">${error.message}</div>`}
     <${SupplierZipPanel} zip=${zip} owner=${role === 'owner'}/>
     ${editor && html`<${AutoDispatchPanel} pending=${autoPending} onChanged=${() => reload(true)}/><${TrackingReviewPanel} editor=${editor} onChanged=${() => reload(true)}/><${ShopifySyncProblems} editor=${editor}/>`}
     <div class="card tbl-wrap" style="padding:0"><table class="tbl slim orders"><thead><tr><th></th><th></th><th>Order no.</th><th>${lang() === 'cs' ? 'Stav' : 'Status'}</th><th>When</th><th class="hide-m">Customer</th></tr></thead>
       ${!data ? html`<tbody><tr><td colspan="6"><${Skel} hgt="200"/></td></tr></tbody>` : rows.map(g => html`<${OrderRow} key=${g.id} g=${g} onQc=${setQc} onCustomer=${openCustomer} zip=${zip} editor=${editor} onChanged=${() => reload(true)} pending=${autoPending}/>`)}
-      ${data && !groups.length && html`<tbody><tr><td colspan="6"><${Empty}>No orders yet</${Empty}></td></tr></tbody>`}</table>
+      ${data && !groups.length && html`<tbody><tr><td colspan="6"><${Empty}>${search.trim() ? 'Žádná objednávka neodpovídá hledání' : 'No orders yet'}</${Empty}></td></tr></tbody>`}</table>
       ${data && !all && groups.length > PEEK && html`<div class="more-rows"><button class="btn ghost sm" onClick=${() => setAll(true)}>Show all</button></div>`}</div>
     ${all && pages > 1 && html`<${Pager} page=${page} pages=${pages} onPage=${setPage}/>`}
     ${currentQc && (single ? html`<${QcModal} o=${single} onClose=${() => setQc(null)} onDone=${done}/>` : html`<${OrderQc} g=${currentQc} onClose=${() => setQc(null)} onDone=${done}/>`)}
