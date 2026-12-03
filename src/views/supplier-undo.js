@@ -1,5 +1,5 @@
 // Undo a KvikTisk handoff: "Zrušit odeslání" during the 3-minute window before the ZIP leaves,
-// "Vrátit z tisku" after it left (back to QC + hold + "please do not print" draft in Inbox), "Uvolnit" to release that hold.
+// "Vrátit z tisku" after it left (back to "Ke kontrole" + "please do not print" draft in Inbox), "Uvolnit" for a manual hold.
 // DB: migration 20261203170000_supplier_send_undo.sql (nechsenakreslit repo).
 import { html, useEffect, useState, confirm, useLoad, usePoll } from '../ui.js';
 import { rpc } from '../api.js';
@@ -70,13 +70,13 @@ export function SupplierUndoRow({ g, editor, onChanged }) {
   const recall = async () => {
     const ok = await confirm({
       title: 'Vrátit ' + (g.name || '') + ' z tisku?',
-      body: 'Portréty se vrátí do kontroly kvality a pozastaví se. V Inboxu se připraví mail KvikTisku „prosím netiskněte“ — odejde až po schválení. Znovu odeslat půjde po uvolnění pozastavení.',
-      input: 'Důvod (uvidíte ho u objednávky)', ok: 'Vrátit z tisku', danger: true,
+      body: 'Objednávka bude zase „Ke kontrole“ (lze nahrát nový obrázek). KvikTisku znovu odejde až po nové kontrole. V Inboxu se připraví mail KvikTisku „prosím netiskněte“ — odejde až po schválení.',
+      input: 'Důvod (do Inboxu a logu)', ok: 'Vrátit z tisku', danger: true,
     });
     if (!ok) return;
     await act(async () => {
       const r = await rpc('admin_supplier_recall', { p_order: g.id, p_reason: ok.value?.trim() || null });
-      toast(r.already ? 'Už vráceno. Mail KvikTisku čeká v Inboxu.' : 'Vráceno z tisku. Schvalte mail KvikTisku v Inboxu.', 'ok', 8000);
+      toast(r.already ? 'Už vráceno. Mail KvikTisku čeká v Inboxu.' : 'Vráceno, objednávka je zase Ke kontrole. Schvalte mail KvikTisku v Inboxu.', 'ok', 8000);
     });
   };
   const release = async () => {
