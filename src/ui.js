@@ -49,6 +49,7 @@ const P = {
   full: 'M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5',
   shrink: 'M3 8h5V3M21 8h-5V3M3 16h5v5M21 16h-5v5',
   mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
+  wallet: 'M3 7a2 2 0 0 1 2-2h13v4M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2M16 14.5h.01',
   wall: 'M3 3h5v5H3zM9.5 3h5v5h-5zM16 3h5v5h-5zM3 9.5h5v5H3zM9.5 9.5h5v5h-5zM16 9.5h5v5h-5zM3 16h5v5H3zM9.5 16h5v5h-5zM16 16h5v5h-5z',
   chevl: 'M15 18l-6-6 6-6',
   chevr: 'M9 18l6-6-6-6',
