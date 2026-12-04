@@ -3,6 +3,7 @@ import { PreviewThumb } from '../preview.js';
 import { lang } from '../i18n.js';
 import { rpc, fn, fmt, signed } from '../api.js';
 import { filterGroups } from '../order-search.js';
+import { ORDER_STATUSES, matchesOrderStatus } from '../order-status.js';
 import { toast, useStore } from '../store.js';
 import { go } from '../router.js';
 import { SessionCooldown } from './cooldown.js';
@@ -264,7 +265,7 @@ function QcCell({ o, onOpen }) {
 
 // Orders, one row per Shopify order (several portraits merge into one). Our short number: #1014 -> 014.
 // A row expands to its portraits; "Check all" approves every portrait waiting in that order in one go.
-const ORDER_FILTERS = [{ v: 'all', l: 'all' }, { v: 'live', l: 'real' }, { v: 'test', l: 'test' }, { v: 'blocked', l: 'blocked' }];
+const ORDER_FILTERS = [{ v: 'all', l: 'all' }, { v: 'live', l: 'real' }, { v: 'test', l: 'test' }];
 const shortNo = g => { const m = /(\d+)/.exec(g.name || ''); return m ? String(Number(m[1]) % 1000).padStart(3, '0') : '…' + String(g.id || '').slice(-4); };
 function groupOrders(list) {
   const by = new Map();
@@ -335,6 +336,7 @@ export function Orders() {
   const role = useStore(s => s.role);
   const zip = useSupplierZip(role);
   const [filter, setFilter] = useState('all');
+  const [status, setStatus] = useState('all');
   const { data, error, reload, onQueued } = useRepairOrders(filter);
   const [watchHandoffUntil, setWatchHandoffUntil] = useState(0);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -403,7 +405,7 @@ export function Orders() {
   const P = usePeriod();
   // the period hides older orders, but anything still waiting for quality control always stays on the list
   // searching looks through every order, not just the selected period
-  const groups = data ? (search.trim() ? filterGroups(groupOrders(data), search) : groupOrders(data).filter(g => g.waiting.length || g.items.some(repairPending) || P.inWindow(g.at))) : [], pages = Math.max(1, Math.ceil(groups.length / PAGE));
+  const groups = (data ? (search.trim() ? filterGroups(groupOrders(data), search) : groupOrders(data).filter(g => g.waiting.length || g.items.some(repairPending) || P.inWindow(g.at))) : []).filter(g => matchesOrderStatus(g, status)), pages = Math.max(1, Math.ceil(groups.length / PAGE));
   const rows = all ? groups.slice(page * PAGE, (page + 1) * PAGE) : groups.slice(0, PEEK);
   const waiting = groups.filter(g => g.waiting.length).length;
   const done = (id, keepGroupOpen = false) => {
@@ -424,6 +426,7 @@ export function Orders() {
       </label>
       ${waiting ? html`<span class="small muted">${waiting} ke kontrole</span>` : ''}<span class="grow"></span>
       <input class="in" type="search" style="max-width:260px" placeholder="Hledat č. objednávky, e-mail, úpravu…" aria-label="Hledat objednávky" value=${search} onInput=${e => { setSearch(e.target.value); setPage(0); setAll(false); }}/>
+      <label class="row" style="gap:8px"><span>Status</span><select class="in" value=${status} onChange=${e => { setStatus(e.target.value); setPage(0); setAll(false); }} aria-label="Status of the order"><option value="all">All statuses</option>${ORDER_STATUSES.map(([value, label]) => html`<option value=${value}>${label}</option>`)}</select></label>
       <${Picker} groups=${[{ id: 'show', title: 'Show', value: filter, options: ORDER_FILTERS }]} onChange=${(_, v) => { setFilter(v); setPage(0); }}/></div>
     ${error && html`<div class="card red">${error.message}</div>`}
     <${SupplierZipPanel} zip=${zip} owner=${role === 'owner'}/>

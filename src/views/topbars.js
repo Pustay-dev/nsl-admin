@@ -18,7 +18,8 @@ function useSlow(fn, ms) {
     run();
     const t = setInterval(run, ms), vis = () => { if (!document.hidden) run(); };
     document.addEventListener('visibilitychange', vis);
-    return () => { alive.current = false; clearInterval(t); document.removeEventListener('visibilitychange', vis); };
+    window.addEventListener('nsl:finance-changed', run);
+    return () => { alive.current = false; clearInterval(t); document.removeEventListener('visibilitychange', vis); window.removeEventListener('nsl:finance-changed', run); };
   }, []);
   return d;
 }
