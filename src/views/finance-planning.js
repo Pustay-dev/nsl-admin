@@ -16,7 +16,7 @@ export function FinanceSummary({ source, days }) {
     ['Příjmy po dostupných vratkách', t.paymentComplete ? t.revenue : null],
     ['Potvrzené vratky', t.refunds],
     ['AI (odhad z vyúčtování)', t.generation],
-    [t.metaComplete ? 'Reklama Meta' : 'Reklama Meta · načtená útrata', t.metaKnownSpend],
+    [t.metaComplete ? 'Reklama (Meta / ruční zápisy)' : 'Reklama · potvrzená útrata', t.metaKnownSpend],
     ['Tisk a doprava (podle sazeb)', t.printing],
     ['Předplatná', t.subscriptions],
     ['Ostatní výdaje', t.other],

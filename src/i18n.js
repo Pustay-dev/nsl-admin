@@ -7,6 +7,8 @@ export const lang = () => L;
 export function setLang(l) { try { localStorage.setItem('nsl-lang', l === 'cs' ? 'cs' : 'en'); } catch { /* blocked */ } location.reload(); }
 
 const CS = {
+  'All statuses': 'Všechny stavy', 'Blocked': 'Blokováno', 'Queued': 'Ve frontě', 'Preparing': 'Připravuje se',
+  'Awaiting QC': 'Čeká na kontrolu', 'Ready to print': 'Připraveno k tisku', 'Submitted to printer': 'Předáno do tisku', 'Fulfilled': 'Vyřízeno', 'Cancelled': 'Zrušeno',
   // v2 shell, overview, goal line, analytics areas
   'Work': 'Práce', 'Numbers': 'Čísla', 'Settings': 'Nastavení', 'More': 'Více', 'admin': 'admin', 'Loading': 'Načítání',
   'Needs you': 'Čeká na vás', 'Nothing needs you right now': 'Teď na vás nic nečeká', 'Orders waiting for quality control': 'Objednávky čekají na kontrolu kvality',

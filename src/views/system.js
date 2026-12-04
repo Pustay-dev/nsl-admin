@@ -1,5 +1,7 @@
 // System: three cards that matter (engine, money, people). Everything rarely needed is folded inside them or below.
 import { SystemFinance } from './finance-planning.js';
+import { AdSpendCard } from './adspend.js';
+import { forgetRpc } from '../ui.js';
 import { CustomerReferences } from './customer-references.js';
 import { html, useState, Icon, Pill, Switch, Skel, Empty, confirm, useLoad } from '../ui.js';
 import { rpc, fmt } from '../api.js';
@@ -7,6 +9,7 @@ import { toast, useStore } from '../store.js';
 import { go } from '../router.js';
 
 export function System() {
+  const [financeVersion, setFinanceVersion] = useState(0);
   const role = useStore(s => s.role); const me = useStore(s => s.user?.email);
   const { data, error, reload } = useLoad(() => rpc('admin_system'));
   const reqs = useLoad(() => role === 'owner' ? rpc('admin_access_requests') : Promise.resolve([]));
@@ -45,7 +48,7 @@ export function System() {
           </div></details>
       </section>
 
-      <${SystemFinance} role=${role}/>
+      <div class="col"><${AdSpendCard} role=${role} onSaved=${() => { forgetRpc('admin_finance_summary_v2'); setFinanceVersion(v => v + 1); }}/><${SystemFinance} key=${financeVersion} role=${role}/></div>
 
       <section class="card"><h3>People<span class="grow"></span>${requests.length > 0 && html`<span class="tag amber">${requests.length} waiting</span>`}</h3>
         ${requests.map(r => html`<div class="req"><span class="trunc"><b>${r.email}</b><span class="tiny dim" style="display:block">${r.note ? '„' + r.note + '“ · ' : ''}${fmt.ago(r.requested_at)}</span></span>
