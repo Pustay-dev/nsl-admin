@@ -74,10 +74,8 @@ export async function execute(msgIdx, k) {
   const m = chat.log[msgIdx], p = m?.proposals?.[k]; if (!p || p.state === 'busy' || p.state === 'done') return;
   p.state = 'busy'; p.error = ''; refresh();
   try {
-    if (p.typ === 'qc_approve') await data.qcDecide(p.polozka, p.revize, 'approve', '');
-    else if (p.typ === 'qc_reject') await data.qcDecide(p.polozka, p.revize, 'reject', p.duvod || '');
-    else if (p.typ === 'support_approve') await data.supportApprove(p.koncept, p.predmet, p.text, []);
-    else throw new Error('Neznámý krok.');
+    if (data.runStep) await data.runStep(p);
+    else throw new Error('Kroky jde provádět jen v přihlášeném Ateliéru.');
     p.state = 'done';
   } catch (e) { p.state = 'new'; p.error = e?.message || 'Krok se nepovedl.'; }
   refresh();

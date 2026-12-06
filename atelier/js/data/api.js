@@ -33,6 +33,16 @@ const MESSAGES = {
   SUPPORT_DRAFT_NOT_PENDING: 'Koncept už někdo vyřídil.',
   SUPPORT_DRAFT_EMPTY: 'Předmět ani text odpovědi nesmí být prázdný.',
   SUPPORT_CODE_WITHOUT_ACTION: 'Text obsahuje {{kod_slevy}}, ale není zaškrtnutá akce se slevovým kódem.',
+  SEND_BACK_NOTE_REQUIRED: 'Vrácení do výroby potřebuje komentář, co upravit.',
+  SUPPLIER_SEND_IN_PROGRESS: 'Objednávka se právě předává tiskárně, teď ji měnit nejde.',
+  PORTRAIT_REPAIR_IN_PROGRESS: 'Na portrétu právě běží oprava.',
+  NO_RELEASABLE_HOLD: 'Objednávka nemá ruční pozastavení, které by šlo uvolnit (holdy ze Shopify se uvolňují tam).',
+  AUTO_DISPATCH_NOT_PENDING: 'Žádné automatické odeslání nečeká.',
+  TRACKING_LINE_NOT_PENDING: 'GLS řádek už někdo vyřešil.',
+  ORDER_NUMBER_NOT_FOUND: 'Objednávka s tímto číslem neexistuje.',
+  MAIL_NOT_RESOLVABLE: 'Tenhle mail už vyřešit nejde (stav se mezitím změnil).',
+  MAIL_NOT_FOUND: 'Mail neexistuje.',
+  NOT_DEPLOYED_RPC: 'Tahle akce ještě není v databázi zapnutá (čeká na schválení).',
 };
 export class ApiError extends Error { constructor(code) { super(MESSAGES[code] || code); this.code = code; } }
 const codeOf = err => { const m = String(err?.message || err || 'REQUEST_FAILED'); return (m.match(/[A-Z][A-Z0-9_]{5,}/) || [m])[0]; };
@@ -170,6 +180,24 @@ export async function message(id) {
 export const CAN_WRITE = true;
 export const qcDecide = (item, revision, action, note = '') => rpc('admin_order_qc', { p_item: item, p_revision: revision, p_action: action, p_note: note }).finally(() => { itemsP = null; });
 export const supportApprove = (draftId, subject, body, actionIds = []) => rpc('admin_support_approve', { p_draft_id: draftId, p_subject: subject, p_body: body, p_actions: actionIds });
+// Steps Tužka can propose. Each maps to one guarded RPC; the database re-checks state, locks and revision.
+const STEP = {
+  qc_approve: p => ['admin_order_qc', { p_item: p.polozka, p_revision: p.revize, p_action: 'approve', p_note: '' }],
+  qc_reject: p => ['admin_order_qc', { p_item: p.polozka, p_revision: p.revize, p_action: 'reject', p_note: p.duvod || '' }],
+  support_approve: p => ['admin_support_approve', { p_draft_id: p.koncept, p_subject: p.predmet, p_body: p.text, p_actions: [] }],
+  poslat_zpet: p => ['admin_order_send_back', { p_item: p.polozka, p_revision: p.revize, p_note: p.duvod || '' }],
+  uvolnit_hold: p => ['admin_supplier_release_hold', { p_order: p.objednavka_id }],
+  zastavit_auto: p => ['admin_auto_dispatch_stop', { p_order: p.objednavka_id }],
+  gls_priradit: p => ['admin_supplier_tracking_resolve', { p_line: p.gls_radek, p_order_name: p.cislo_cil || null }],
+  mail_vyresit: p => ['admin_mail_outbox_resolve', { p_id: p.mail, p_action: p.akce, p_confirmation: p.potvrzeni || null }],
+};
+export async function runStep(p) {
+  const f = STEP[p?.typ]; if (!f) throw new Error('Neznámý krok.');
+  const [name, args] = f(p);
+  try { return await rpc(name, args); }
+  catch (e) { if (/PGRST202|Could not find the function/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }
+  finally { itemsP = null; }
+}
 
 // Short-lived signed URLs for private files (print files, previews).
 const signedCache = new Map();

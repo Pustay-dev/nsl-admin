@@ -9,7 +9,10 @@ import { confirm } from '../ui.js';
 import { WRITES } from '../config.js';
 import { mode } from '../data/index.js';
 
-const KROK = { qc_approve: 'Schválit portrét do tisku', qc_reject: 'Vrátit portrét k úpravě', support_approve: 'Schválit a odeslat odpověď zákazníkovi' };
+const KROK = { qc_approve: 'Schválit portrét do tisku', qc_reject: 'Vrátit portrét k úpravě', support_approve: 'Schválit a odeslat odpověď zákazníkovi',
+  poslat_zpet: 'Poslat portrét zpět do výroby s komentářem', uvolnit_hold: 'Uvolnit pozastavení objednávky', zastavit_auto: 'Zastavit automatické odeslání do tisku',
+  gls_priradit: 'Přiřadit GLS číslo k objednávce', mail_vyresit: 'Vyřešit mail do tiskárny' };
+const DANGER = new Set(['qc_reject', 'poslat_zpet', 'zastavit_auto']);
 const IDEAS = ['Co dnes hoří nejvíc?', 'Které objednávky čekají na číslo GLS nejdéle?', 'Projdi se mnou odpovědi čekající na schválení.', 'Stihneme kontrolu do uzávěrky 20. 12.?'];
 
 function answer(m, i) {
@@ -18,7 +21,7 @@ function answer(m, i) {
   return `<li class="msg tz"><div class="bubble">${html(main) || '…'}${m.pending ? '<span class="typing" aria-label="Tužka píše"></span>' : ''}</div>
     ${step ? `<div class="step" data-el="navrh-kroku"><p>${html(step)}</p><button type="button" class="btn btn-sm" data-act="tz-copy" data-arg="${i}">${icon('link', 16)}Zkopírovat pro vlákno</button></div>` : ''}
     ${(m.proposals || []).map((p, k) => `<div class="step" data-el="navrh-kroku"><p><b>${esc(KROK[p.typ] || p.typ)}${p.cislo ? ' · ' + esc(p.cislo) : ''}</b><br>${esc(p.popis || '')}</p>
-      ${p.typ === 'support_approve' ? `<details><summary class="muted small">Text odpovědi</summary><p class="small">${esc(p.text).replace(/\n/g, '<br>')}</p></details>` : ''}${p.duvod ? `<p class="small">Důvod: ${esc(p.duvod)}</p>` : ''}
+      ${p.typ === 'support_approve' ? `<details><summary class="muted small">Text odpovědi</summary><p class="small">${esc(p.text).replace(/\n/g, '<br>')}</p></details>` : ''}${p.duvod ? `<p class="small">${p.typ === 'poslat_zpet' ? 'Komentář' : 'Důvod'}: ${esc(p.duvod)}</p>` : ''}
       ${p.state === 'done' ? `<span class="badge ok">Provedeno</span>` : WRITES ? `<button type="button" class="btn btn-sm btn-primary" data-act="tz-run" data-arg="${i}:${k}" ${p.state === 'busy' ? 'disabled' : ''}>${icon('check', 16)}Provést</button>` : ''}
       ${p.error ? `<p class="small txt-bad">${esc(p.error)}</p>` : ''}</div>`).join('')}
     <div class="msg-meta">Tužka${m.pending ? ' píše…' : ''}</div></li>`;
@@ -55,7 +58,7 @@ export default {
     'tz-idea': el => send(el.dataset.arg),
     'tz-reset': () => reset(),
     'tz-run': async el => { const [i, k] = el.dataset.arg.split(':').map(Number), p = chat.log[i]?.proposals?.[k]; if (!p) return;
-      if (!(await confirm({ title: (KROK[p.typ] || 'Provést krok') + '?', ok: 'Provést', tone: p.typ === 'qc_reject' ? 'danger' : 'primary', el: 'potvrdit-krok', body: `<p>${esc(p.popis || '')}</p><p class="muted small">Zápis jde do ostrých dat a nejde vrátit.</p>` }))) return;
+      if (!(await confirm({ title: (KROK[p.typ] || 'Provést krok') + '?', ok: 'Provést', tone: DANGER.has(p.typ) ? 'danger' : 'primary', el: 'potvrdit-krok', body: `<p>${esc(p.popis || '')}</p>${p.typ === 'poslat_zpet' ? `<p>Komentář: ${esc(p.duvod || '')}</p><p class="muted small">Spustí jednu placenou AI úpravu originálu. Nový soubor se pak vrátí ke kontrole.</p>` : ''}<p class="muted small">Zápis jde do ostrých dat a nejde vrátit.</p>` }))) return;
       execute(i, k); },
     'tz-copy': async el => { const m = chat.log[Number(el.dataset.arg)]; if (!m) return; const at = m.text.search(/Návrh kroku:/i), text = `Tužka navrhuje (dotaz: ${m.q || ''}):\n${m.text.slice(Math.max(0, at))}`;
       try { await navigator.clipboard.writeText(text); toast('Návrh zkopírován, vložte ho do vlákna projektu', { ico: 'link' }); } catch { toast('Kopírování tu není povolené, označte text ručně', { tone: 'warn', ico: 'alert' }); } },
