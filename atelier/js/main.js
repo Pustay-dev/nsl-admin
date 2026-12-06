@@ -56,7 +56,7 @@ function shell(r, body) {
   const me = store.member(store.ME);
   return `<div class="shell">
     <nav class="rail" aria-label="Hlavní navigace" data-el="navigace">
-      <a class="brand" href="#/dnes" aria-label="nakreslíme studio, Dnes">${logo()}<span class="brand-text"><span class="brand-name">nakreslíme</span><span class="brand-tag">studio · interní</span></span></a>
+      <a class="brand" href="#/dnes" aria-label="nechsenakreslit.cz Ateliér, Dnes">${logo()}<span class="brand-text"><span class="brand-name">nechsenakreslit.cz</span><span class="brand-tag">Ateliér · interní</span></span></a>
       ${NAV.map(g => `<div class="nav-group"><div class="nav-label">${g.group}</div>${g.items.map(n => navItem(n, r.id)).join('')}</div>`).join('')}
       <div class="rail-foot">
         <button type="button" class="search-btn" data-act="palette" data-el="hledat" title="Hledat a příkazy (Ctrl K)">${icon('search', 18)}<span>Hledat</span><kbd>Ctrl K</kbd></button>
@@ -65,7 +65,7 @@ function shell(r, body) {
           : `<div class="me" data-el="uzivatel"><span class="av ${me.tone}">${me.name[0]}</span><span><b>${esc(me.name)}</b><small>${esc(me.role)}</small></span></div>`}
       </div>
     </nav>
-    <header class="topbar">${logo()}<span class="brand-name grow">nakreslíme</span>
+    <header class="topbar">${logo()}<span class="brand-name grow">nechsenakreslit.cz</span>
       <button type="button" class="btn btn-icon btn-quiet" data-act="palette" aria-label="Hledat a příkazy">${icon('search')}</button>
       <button type="button" class="btn btn-icon btn-quiet" data-act="help" aria-label="Klávesové zkratky">${icon('keyboard')}</button></header>
     <main class="main" id="main" data-el="obsah">${LIVE && !CONNECTED.includes(r.id) ? `<div class="demo-banner" data-el="ukazkova-data">${icon('eye', 18)}<span>Tahle obrazovka zatím ukazuje <b>ukázková data</b>. Na živá data je napojeno: ${ALL.filter(n => CONNECTED.includes(n.id)).map(n => esc(n.label)).join(', ')}.</span></div>` : ''}${body}</main>
@@ -152,7 +152,7 @@ function render() {
   if (auth.step !== 'ok') { // api mode, not signed in yet
     const a = document.activeElement, fk = a?.dataset?.k, val = a && 'value' in a ? a.value : null;
     const keep = Object.fromEntries([...app.querySelectorAll('.gate input[type=email]')].map(i => [i.dataset.k, i.value]));
-    app.className = ''; app.innerHTML = gateHtml(); layer.innerHTML = ''; document.body.style.overflow = ''; document.title = 'Přihlášení · nakreslíme studio';
+    app.className = ''; app.innerHTML = gateHtml(); layer.innerHTML = ''; document.body.style.overflow = ''; document.title = 'Přihlášení · nechsenakreslit.cz Ateliér';
     for (const [k, v] of Object.entries(keep)) { const i = app.querySelector(`[data-k="${k}"]`); if (i) i.value = v; }
     const el = (fk && app.querySelector(`[data-k="${CSS.escape(fk)}"]`)) || app.querySelector('.gate input');
     if (el) { if (fk && val != null && el.type !== 'password' && !el.value) el.value = val; el.focus({ preventScroll: true }); }
@@ -173,7 +173,7 @@ function render() {
   document.body.style.overflow = layerHtml ? 'hidden' : '';
   for (const el of document.querySelectorAll('[data-css]')) for (const decl of el.dataset.css.split(';')) { const i = decl.indexOf(':'); if (i > 0) el.style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim()); } // CSP-safe inline styles
   czTypo(app); czTypo(layer);
-  document.title = (scr.title?.(ctx) || 'Studio') + ' · nakreslíme studio';
+  document.title = (scr.title?.(ctx) || 'Studio') + ' · nechsenakreslit.cz Ateliér';
 
   document.querySelectorAll('[data-scroll]').forEach(el => { if (scrolls[el.dataset.scroll] != null) el.scrollTop = scrolls[el.dataset.scroll]; });
   const layerKey = m ? 'm:' + m.type : layerHtml ? 'd:' + r.id + '/' + r.params.join('/') : '';

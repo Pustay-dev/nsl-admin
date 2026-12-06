@@ -115,3 +115,5 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .page-head h1 { font-size: var(--fs-30); }
   .page-head .lede { font-size: var(--fs-15); }
 }
+.rail .brand-name { font-size: 16px; letter-spacing: -.03em; white-space: nowrap; }
+.brand-text { min-width: 0; }
