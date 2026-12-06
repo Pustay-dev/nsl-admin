@@ -183,4 +183,25 @@ export async function signed(path, bucket = 'previews') {
 }
 export async function printUrl(item) { const p = await rpc('admin_order_print_path', { p_item: item }); return p ? signed(p, 'print-files') : null; }
 
+// Tužka: the conversation runs server-side (Edge function atelier-tuzka, Claude with the team's API credits).
+// The server only reads; it returns proposals that the person executes here with the same guarded RPCs.
+const TUZKA_ERR = {
+  TUZKA_KEY_MISSING: 'Tužka ještě nemá API klíč. Vložte ANTHROPIC_API_KEY do Supabase (Edge Functions, Secrets).',
+  TUZKA_KEY_INVALID: 'API klíč Tužky je neplatný. Zkontrolujte ANTHROPIC_API_KEY v Supabase.',
+  TUZKA_CREDITS_EMPTY: 'Došly měsíční API kredity. Tužka se vrátí s dalším měsícem, nebo kredity dokupte v Console.',
+  TUZKA_RATE_LIMITED: 'Moc dotazů najednou, zkuste to za chvíli.',
+  TUZKA_MODEL_FAILED: 'Model teď neodpověděl, zkuste to znovu.',
+  NOT_DEPLOYED: 'Rozhovor ještě není nasazený na serveru.',
+};
+export async function askServer(messages) {
+  const c = await sb(), { data: { session } } = await c.auth.getSession();
+  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  let r;
+  try { r = await fetch(SUPABASE_URL + '/functions/v1/atelier-tuzka', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ messages }) }); }
+  catch { throw new Error(TUZKA_ERR.NOT_DEPLOYED); }
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 404) throw new Error(TUZKA_ERR.NOT_DEPLOYED);
+  if (!r.ok) throw new Error(TUZKA_ERR[d.error] || MESSAGES[d.error] || 'Tužka neodpověděla (' + (d.error || r.status) + ').');
+  return d; // { text, looked[], proposals[], usage }
+}
 export const ask = null;
