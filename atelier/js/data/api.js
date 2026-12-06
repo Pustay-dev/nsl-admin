@@ -1,0 +1,186 @@
+// Live data: Supabase Auth (email + password + TOTP) and the guarded admin_* RPCs the current admin uses.
+// Writes go only through the same guarded RPCs the current admin calls (admin_order_qc, admin_support_approve);
+// each RPC checks role, revision and duplicates server-side.
+import { SUPABASE_URL, SUPABASE_KEY } from '../config.js';
+
+let client;
+const loadLib = () => new Promise((res, rej) => {
+  if (window.supabase) return res();
+  const s = document.createElement('script'); s.src = 'vendor/supabase.js'; s.onload = res; s.onerror = () => rej(new Error('LIB_LOAD_FAILED'));
+  document.head.append(s);
+});
+async function sb() {
+  if (!client) {
+    await loadLib();
+    client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: { storageKey: 'nsl-admin-auth', // same key as the current admin: on admin.pustay.cz one sign-in covers both
+         persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+      global: { headers: { 'x-client-info': 'nk-studio/1' } },
+    });
+  }
+  return client;
+}
+
+const MESSAGES = {
+  ADMIN_MFA_REQUIRED: 'Je potřeba druhý faktor.',
+  ADMIN_ACCESS_REQUIRED: 'Tento účet nemá přístup do adminu.',
+  ADMIN_SIGN_IN_REQUIRED: 'Přihlášení vypršelo. Přihlaste se znovu.',
+  ADMIN_ROLE_INSUFFICIENT: 'Na tohle vaše role nestačí (potřeba role editor).',
+  STALE_PRINT_REVISION: 'Tiskový soubor se mezitím změnil. Obnovte frontu a zkontrolujte novou verzi.',
+  ORDER_PRODUCTION_ON_HOLD: 'Objednávka je pozastavená, do tisku teď nemůže.',
+  INVALID_PRODUCTION_STAGE: 'Položka už není ve stavu ke kontrole (někdo ji mezitím vyřídil).',
+  ORDER_ITEM_NOT_FOUND: 'Položka neexistuje.',
+  SUPPORT_DRAFT_NOT_PENDING: 'Koncept už někdo vyřídil.',
+  SUPPORT_DRAFT_EMPTY: 'Předmět ani text odpovědi nesmí být prázdný.',
+  SUPPORT_CODE_WITHOUT_ACTION: 'Text obsahuje {{kod_slevy}}, ale není zaškrtnutá akce se slevovým kódem.',
+};
+export class ApiError extends Error { constructor(code) { super(MESSAGES[code] || code); this.code = code; } }
+const codeOf = err => { const m = String(err?.message || err || 'REQUEST_FAILED'); return (m.match(/[A-Z][A-Z0-9_]{5,}/) || [m])[0]; };
+
+async function rpc(name, args = {}) {
+  const { data, error } = await (await sb()).rpc(name, args);
+  if (error) {
+    const code = codeOf(error);
+    if (code === 'ADMIN_SIGN_IN_REQUIRED' || code === 'ADMIN_MFA_REQUIRED') dispatchEvent(new CustomEvent('nk:reauth'));
+    throw new ApiError(code);
+  }
+  return data;
+}
+
+export async function session() {
+  const c = await sb();
+  const { data: { session } } = await c.auth.getSession();
+  if (!session) return { step: 'login' };
+  const { data: aal, error } = await c.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (error) return { step: 'login' };
+  if (aal.currentLevel !== 'aal2') return { step: aal.nextLevel === 'aal2' ? 'challenge' : 'enroll' };
+  const who = await rpc('admin_whoami');
+  return who?.member ? { step: 'ok', who: { email: who.email, role: who.role } } : { step: 'denied', who };
+}
+export async function signIn(email, password) {
+  const { error } = await (await sb()).auth.signInWithPassword({ email: email.trim(), password });
+  if (error) throw new ApiError(error.status === 429 ? 'Příliš mnoho pokusů. Počkejte minutu.' : 'Nesprávný e-mail nebo heslo.');
+}
+export async function verifyTotp(code) {
+  const c = await sb();
+  const { data: f } = await c.auth.mfa.listFactors();
+  const factor = (f?.totp || []).find(x => x.status === 'verified');
+  if (!factor) throw new ApiError('Ověřovací aplikace není nastavená.');
+  const { error } = await c.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
+  if (error) throw new ApiError('Kód nesedí. Zkuste aktuální kód z aplikace.');
+}
+export async function signOut() { await (await sb()).auth.signOut(); }
+
+export const styles = () => rpc('admin_styles');
+export const styleRecent = days => rpc('admin_style_recent', { p_days: days });
+
+// ---------- production + support, built from the current admin's RPCs ----------
+const DAY = 864e5, now = () => Date.now(), ms = t => (t ? new Date(t).getTime() : 0);
+const pragueDay = t => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' });
+let itemsP = null, itemsAt = 0;
+// every live (non-test) portrait with its production state; one call feeds Dnes, Objednávky and Várka
+export function items(force = false) {
+  if (force || !itemsP || now() - itemsAt > 20_000) { itemsAt = now(); itemsP = rpc('admin_orders_with_fulfilment', { p_filter: 'live' }).catch(e => { itemsP = null; throw e; }); }
+  return itemsP;
+}
+const paid = i => i.payment === 'paid' && i.test === false;
+const nameOf = i => i.order_name || '#' + i.shopify_order_id;
+
+function group(list) {
+  const by = new Map();
+  for (const i of list) { const k = String(i.shopify_order_id); if (!by.has(k)) by.set(k, []); by.get(k).push(i); }
+  return by;
+}
+export async function orders() {
+  const out = [];
+  for (const [id, its] of group(await items())) {
+    const stavy = [...new Set(its.map(i => i.production))], open = stavy.some(s => s !== 'fulfilled' && s !== 'cancelled');
+    const at = Math.min(...its.map(i => ms(i.at)));
+    if (!open && now() - Math.max(...its.map(i => ms(i.dispatched_at) || ms(i.at))) > 4 * DAY) continue;
+    out.push({ id, cislo: nameOf(its[0]), vytvoreno: new Date(at).toISOString(), polozek: its.length, stavy, platby: [...new Set(its.map(i => i.payment))],
+      hold: its.some(i => i.hold), duvod: its.find(i => i.hold)?.hold || its.find(i => i.qc_notes)?.qc_notes || null, s_gls: its.filter(i => i.tracking).length,
+      predano: null, zmeneno: null, uprava: its.some(i => (i.edit_note || '').trim()), zeme: null, jmeno: its[0].customer_name || null });
+  }
+  return out;
+}
+export async function order(id) {
+  const key = String(id).replace(/[^0-9]/g, ''), all = await items();
+  let its = all.filter(i => String(i.shopify_order_id) === key);
+  if (!its.length) its = all.filter(i => (i.order_name || '').replace(/[^0-9]/g, '') === key);
+  if (!its.length) return { objednavka: null, polozky: [], historie: [], shopify_sync: [], zpravy: [] };
+  const sid = String(its[0].shopify_order_id), name = nameOf(its[0]);
+  const [sync, sup] = await Promise.all([rpc('admin_shopify_sync_problems').catch(() => []), rpc('admin_support_list', { p_filter: 'all', p_q: name }).catch(() => ({ rows: [] }))]);
+  return {
+    objednavka: { cislo: name, shopify_id: sid, jmeno: its[0].customer_name, mesto: null, zeme: null, doprava: null, poznamka_zakaznika: null, vytvoreno: its[0].at, email: its[0].email },
+    polozky: its.map(i => ({ item: i.id, stav: i.production, qc: i.qc, platba: i.payment, hold: !!i.hold, duvod: i.hold || i.qc_notes || null, pozadavek_na_upravu: i.edit_note || null,
+      material: i.material, rozmer_cm: i.size, original_px: null, revize: i.revision, tiskovy_soubor: !!i.has_file, predano_tiskarne: i.dispatched_at || null, gls: i.tracking || null, vytvoreno: i.at, styl: i.style, thumb: i.thumb })),
+    historie: [],
+    shopify_sync: (sync || []).filter(s => String(s.shopify_order) === sid).map(s => ({ akce: s.action, stav: s.status, chyba: s.last_error, kdy: s.updated_at })),
+    zpravy: (sup?.rows || []).filter(r => r.src === 'support' && String(r.order_id) === sid).map(r => ({ id: r.id, kdy: r.at, smer: r.direction, predmet: r.subject, stav: r.status })),
+  };
+}
+export async function overview() {
+  const [all, sup, review, sync] = await Promise.all([items(true), rpc('admin_support_list', { p_filter: 'in' }), rpc('admin_supplier_tracking_review').catch(() => []), rpc('admin_shopify_sync_problems').catch(() => [])]);
+  const live = all.filter(paid), vyroba = {}, qcDays = {};
+  for (const i of live) vyroba[i.production] = (vyroba[i.production] || 0) + 1;
+  const qc = live.filter(i => i.production === 'awaiting_qc');
+  for (const i of qc) { const d = pragueDay(i.at); qcDays[d] = (qcDays[d] || 0) + 1; }
+  const noGls = live.filter(i => i.production === 'submitted' && !i.tracking), noGlsOrders = group(noGls);
+  const zaseknute = [];
+  for (const [id, its] of group(live.filter(i => i.production === 'blocked' || i.production === 'ready_to_print'))) {
+    const byKey = {}; for (const i of its) { const k = i.production + '|' + (i.hold || i.qc_notes || ''); (byKey[k] ||= []).push(i); }
+    for (const g of Object.values(byKey)) zaseknute.push({ id, cislo: nameOf(g[0]), stav: g[0].production, qc: g[0].qc, duvod: g[0].hold || g[0].qc_notes || null, od: g[0].at, n: g.length });
+  }
+  const c = sup?.counts || {}, today = pragueDay(now()), yday = pragueDay(now() - DAY);
+  const ordersOn = d => new Set(live.filter(i => pragueDay(i.at) === d).map(i => i.shopify_order_id)).size;
+  const draftsOpen = (sup?.rows || []).filter(r => r.draft_status === 'pending');
+  return {
+    at: new Date().toISOString(), vyroba,
+    qc_nejstarsi: qc.length ? new Date(Math.min(...qc.map(i => ms(i.at)))).toISOString() : null,
+    qc_po_dnech: Object.entries(qcDays).sort().map(([den, n]) => ({ den, n })),
+    zaseknute,
+    bez_gls: { polozek: noGls.length, objednavek: noGlsOrders.size, nejstarsi: noGls.length ? new Date(Math.min(...noGls.map(i => ms(i.at)))).toISOString() : null,
+      starsi_5_dni: [...noGlsOrders.values()].filter(its => now() - Math.min(...its.map(i => ms(i.at))) > 7 * DAY).length },
+    holdy: new Set(live.filter(i => i.hold).map(i => i.shopify_order_id)).size,
+    gls_k_parovani: (review || []).length, shopify_sync_chyby: (sync || []).filter(s => s.status === 'failed').length,
+    posledni_predani: null, posledni_gls: null,
+    podpora: { awaiting_approval: c.awaiting || 0, needs_review: c.needs_review || 0, new: c.new || 0 },
+    koncepty: draftsOpen.map(r => ({ id: r.id, predmet: r.subject, stav: r.draft_status, od: r.at, objednavka: r.order_name })),
+    dnes: { objednavek: ordersOn(today), objednavek_vcera: ordersOn(yday), portretu: null, portretu_vcera: null, gen_24h: null },
+    aktivita: [],
+    approx: true, // fields the current admin's RPCs do not expose are null; the screens say so
+  };
+}
+export async function inbox() {
+  const r = await rpc('admin_support_list', { p_filter: 'in' });
+  return (r?.rows || []).filter(x => x.src === 'support').map(x => ({ id: x.id, kdy: x.at, predmet: x.subject, uryvek: x.snippet, stav: x.status, objednavka: x.order_name,
+    od: x.name || (x.email || '').split('@')[0], koncept: x.draft_status ? { stav: x.draft_status, kategorie: null, jistota: null, auto: false, akce: x.actions ? Array(x.actions).fill('akce') : [] } : null }));
+}
+export async function message(id) {
+  const r = await rpc('admin_support_get', { p_id: id }), m = r.message, d = r.draft;
+  return { id: m.id, predmet: m.subject, kdy: m.received_at, stav: m.status, objednavka: m.shopify_order_name, od: m.from_name || (m.from_email || '').split('@')[0], email: m.from_email, sparovano: m.match_kind,
+    text_zakaznika: m.body_text,
+    koncepty: d ? [{ id: d.id, stav: d.status, kategorie: d.category, jistota: d.confidence, uvaha: d.reasoning, predmet: d.subject, text: d.body_text, upraveno_clovekem: d.edited, auto: d.auto,
+      vytvoreno: d.created_at, odeslano: d.sent_at, schvalil: (d.approved_by || '').split('@')[0],
+      akce: (r.actions || []).map(a => ({ id: a.id, druh: a.kind, stav: a.status, parametry: a.params, chyba: a.error_code })) }] : [],
+    vlakno: (r.thread || []).map(t => ({ id: t.id, kdy: t.at, smer: t.direction, predmet: t.subject, stav: '' })) };
+}
+
+// ---------- writes (same RPCs and rules as the current admin) ----------
+export const CAN_WRITE = true;
+export const qcDecide = (item, revision, action, note = '') => rpc('admin_order_qc', { p_item: item, p_revision: revision, p_action: action, p_note: note }).finally(() => { itemsP = null; });
+export const supportApprove = (draftId, subject, body, actionIds = []) => rpc('admin_support_approve', { p_draft_id: draftId, p_subject: subject, p_body: body, p_actions: actionIds });
+
+// Short-lived signed URLs for private files (print files, previews).
+const signedCache = new Map();
+export async function signed(path, bucket = 'previews') {
+  if (!path) return null;
+  const k = bucket + ':' + path, hit = signedCache.get(k);
+  if (hit && hit.exp > now()) return hit.url;
+  const { data } = await (await sb()).storage.from(bucket).createSignedUrl(path, 900);
+  if (data?.signedUrl) signedCache.set(k, { url: data.signedUrl, exp: now() + 840_000 });
+  return data?.signedUrl || null;
+}
+export async function printUrl(item) { const p = await rpc('admin_order_print_path', { p_item: item }); return p ? signed(p, 'print-files') : null; }
+
+export const ask = null;

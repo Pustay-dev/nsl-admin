@@ -1,0 +1,111 @@
+// Objednávky: the real production pipeline. One row per Shopify order, states come from order_items.production_status.
+// Read-only: approving, releasing holds and handing over to the printer stay in the current admin until writes are approved.
+import { ui, set, drawer, empty } from '../ui.js';
+import { esc, num, count, norm, NB } from '../format.js';
+import { icon } from '../icons.js';
+import { artSearch } from '../art.js';
+import { go } from '../router.js';
+import { data } from '../data/index.js';
+import { use, reload } from '../remote.js';
+import { LIVE, OLD_ADMIN_URL, WRITES } from '../config.js';
+import { STAV, STAV_ORDER, mainState, stavBadge, QC, DUVOD, CO, MATERIAL, MSG, tShort, dShort, age, hoursBetween } from '../live.js';
+import { discuss } from '../tuzka.js';
+
+const FILTERS = ['all', 'awaiting_qc', 'blocked', 'ready_to_print', 'submitted', 'fulfilled'];
+const cur = () => (ui.f.ordStav ||= 'all');
+const label = o => o.cislo || '#' + o.id;
+const hasState = (o, s) => (o.stavy || []).includes(s);
+
+function flags(o) {
+  const out = [];
+  if (o.hold) out.push(`<span class="badge warn" title="${esc(DUVOD[o.duvod] || o.duvod || 'Pozastaveno')}">Pozastaveno</span>`);
+  if (o.uprava) out.push('<span class="badge lilac">Žádost o úpravu</span>');
+  if ((o.platby || []).some(p => p !== 'paid')) out.push(`<span class="badge bad">${(o.platby || []).includes('refunded') ? 'Vráceno' : 'Platba zrušena'}</span>`);
+  if (o.zeme && o.zeme !== 'CZ') out.push(`<span class="badge neutral">${esc(o.zeme)}</span>`);
+  return out.join(' ');
+}
+function printer(o, now) {
+  if (!o.predano) return hasState(o, 'submitted') || hasState(o, 'fulfilled') ? `<span>${o.s_gls >= o.polozek ? 'GLS má číslo' : 'v tisku'}</span>${o.s_gls && o.s_gls < o.polozek ? `<div class="muted tiny">GLS ${o.s_gls}/${o.polozek}</div>` : ''}` : '<span class="muted">—</span>';
+  if (o.s_gls >= o.polozek) return `<span>GLS má číslo</span><div class="muted tiny">předáno ${dShort(o.predano)}</div>`;
+  const late = hoursBetween(o.predano, now) > 120;
+  return `<span class="${late ? 'txt-bad' : ''}">${late ? 'bez GLS ' + age(o.predano, now) : 'v tisku'}</span><div class="muted tiny">předáno ${dShort(o.predano)}${o.s_gls ? ` · GLS ${o.s_gls}/${o.polozek}` : ''}</div>`;
+}
+
+function detail(id) {
+  const res = use('order:' + id, () => data.order(id)), d = res.data, close = '#/objednavky';
+  if (!d) return drawer({ el: 'detail-objednavky', label: 'Objednávka', title: `<h2>${res.status === 'error' ? 'Objednávku se nepodařilo načíst' : 'Načítám objednávku…'}</h2>`, body: res.status === 'error' ? `<div class="note warn">${icon('alert', 18)}<p>${esc(res.error?.message || '')}</p></div>` : '<div class="skeleton sk-block"></div>', close });
+  const o = d.objednavka, items = d.polozky || [];
+  if (!items.length) return drawer({ el: 'detail-objednavky', label: 'Objednávka', title: '<h2>Objednávka nenalezena</h2>', body: empty({ art: artSearch(), title: 'Nic tu není', text: LIVE ? 'Ve výrobě není žádná položka s tímhle číslem.' : 'Tahle objednávka patří do ukázkových dat jiné obrazovky.' }), close });
+  const name = o?.cislo || '#' + id, st = mainState(items.map(i => i.stav)), now = Date.now();
+  const hold = items.some(i => i.hold) || d.hold_shopify?.aktivni, reason = items.find(i => i.duvod)?.duvod;
+  const body = `
+    ${hold ? `<div class="note warn">${icon('pause', 18)}<p><b>Pozastaveno${d.hold_shopify?.refund ? ' kvůli vrácení peněz' : d.hold_shopify?.zruseno ? ' kvůli stornu' : ''}.</b> ${esc(DUVOD[reason] || reason || 'Do tisku nepůjde, dokud ji někdo neuvolní.')}</p></div>` : ''}
+    ${o?.poznamka_zakaznika ? `<div class="note">${icon('chat', 18)}<p><b>Poznámka zákazníka:</b> ${esc(o.poznamka_zakaznika)}</p></div>` : ''}
+    <dl class="facts">
+      <div><dt>Zákazník</dt><dd>${esc(o?.jmeno || '—')}</dd></div>
+      <div><dt>Doručení</dt><dd>${esc([o?.mesto, o?.zeme].filter(Boolean).join(', ') || '—')}</dd></div>
+      <div><dt>Doprava</dt><dd>${esc(o?.doprava || '—')}</dd></div>
+      <div><dt>Zaplaceno</dt><dd>${tShort(o?.vytvoreno || items[0].vytvoreno)}</dd></div>
+    </dl>
+    <div><p class="section-title">${count(items.length, 'portrét', 'portréty', 'portrétů')}</p>
+      <ul class="items">${items.map((i, k) => `<li class="item" data-el="polozka-${k}">
+        <div class="row wrap-row"><b>${esc(MATERIAL[i.material] || i.material || 'Portrét')}${i.rozmer_cm ? ' ' + esc(String(i.rozmer_cm).replace('x', ' × ')) + NB + 'cm' : ''}</b>${stavBadge(i.stav)}${i.platba && i.platba !== 'paid' ? `<span class="badge bad">${i.platba === 'refunded' ? 'Vráceno' : 'Platba zrušena'}</span>` : ''}</div>
+        <div class="muted small">Kontrola: ${esc(QC[i.qc] || i.qc || '—')} · tiskový soubor ${i.tiskovy_soubor ? 'připraven' : 'chybí'}${i.revize > 1 ? ' · revize ' + i.revize : ''}${i.original_px && i.original_px !== 'x' ? ' · originál ' + esc(i.original_px.replace('x', ' × ')) + NB + 'px' : ''}</div>
+        ${i.predano_tiskarne ? `<div class="muted small">Předáno tiskárně ${tShort(i.predano_tiskarne)} · ${i.gls ? 'GLS ' + esc(i.gls) : 'číslo GLS zatím není'}</div>` : ''}
+        ${i.pozadavek_na_upravu ? `<div class="note">${icon('return', 18)}<p><b>Žádost o úpravu:</b> ${esc(i.pozadavek_na_upravu)}</p></div>` : ''}
+        ${i.duvod && !i.hold ? `<div class="muted small">Poznámka z kontroly: ${esc(DUVOD[i.duvod] || i.duvod)}</div>` : ''}</li>`).join('')}</ul></div>
+    <div><p class="section-title">Průběh</p>${(d.historie || []).length ? `<ol class="timeline">${[...d.historie].reverse().map(e => `<li class="tl ${/reject|cancel|recall/.test(e.co) ? 'k-return' : /dispatched|delivered|submission/.test(e.co) ? 'k-ship' : ''}"><div class="t">${tShort(e.kdy)} · ${esc(e.kdo || '')}</div><div class="x">${esc(CO[e.co] || e.co)}</div></li>`).join('')}</ol>` : '<p class="muted small">Zatím žádný zaznamenaný krok výroby.</p>'}</div>
+    ${(d.shopify_sync || []).length ? `<div><p class="section-title">Zápis stavu do Shopify</p><ul class="mini">${d.shopify_sync.map(s => `<li><span class="dot ${s.stav === 'done' ? '' : s.stav === 'failed' ? 'bad' : 'warn'}"></span><span class="grow">${esc({ in_progress: 'Ve výrobě', handoff: 'Předáno dopravci', fulfil: 'Odesláno' }[s.akce] || s.akce)} · ${esc({ done: 'zapsáno', failed: 'selhalo', queued: 've frontě', leased: 'zapisuje se' }[s.stav] || s.stav)}${s.chyba ? ' · ' + esc(String(s.chyba).slice(0, 120)) : ''}</span><span class="muted tiny">${tShort(s.kdy)}</span></li>`).join('')}</ul></div>` : ''}
+    ${(d.zpravy || []).length ? `<div><p class="section-title">Zprávy k objednávce</p><ul class="mini">${d.zpravy.map(m => `<li>${icon(m.smer === 'out' ? 'send' : 'mail', 16)}<a class="link grow trunc" href="#/inbox/${esc(m.id)}">${esc(m.predmet || '(bez předmětu)')}</a><span class="muted tiny nowrap">${esc((MSG[m.stav] || [m.stav])[0])} · ${dShort(m.kdy)}</span></li>`).join('')}</ul></div>` : ''}`;
+  const foot = `<button type="button" class="btn" data-act="discuss" data-arg="Podívej se na objednávku ${esc(name)}. V jakém je stavu, co ji drží a co navrhuješ?">${icon('spark', 18)}Probrat s${NB}Tužkou</button>
+    <a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/orders" target="_blank" rel="noopener" data-k="o-step">Otevřít v${NB}současném adminu${icon('arrowR', 18)}</a>`;
+  return drawer({ el: 'detail-objednavky', label: 'Objednávka ' + name, title: `<div class="row"><h2>${esc(name)}</h2>${stavBadge(st)}</div>`, sub: `${count(items.length, 'portrét', 'portréty', 'portrétů')} · zaplaceno ${tShort(o?.vytvoreno || items[0].vytvoreno)}${res.busy ? ' · obnovuji…' : ''}`, body, foot, close });
+}
+
+export default {
+  title: ({ r }) => (r.params[0] && r.params[0] !== 's' ? '#' + r.params[0] + ' · Objednávky' : 'Objednávky'),
+  render({ r }) {
+    if (r.params[0] === 's' && STAV[r.params[1]]) ui.f.ordStav = r.params[1];
+    const res = use('orders', data.orders), all = res.data, stav = cur(), q = norm(ui.q.orders || '').replace(/^#/, ''), limit = ui.f.ordersLimit || 40, now = Date.now();
+    const head = (lede, extra = '') => `<header class="page-head"><div class="titles"><h1>Objednávky</h1><p class="lede">${lede}</p></div>
+      <div class="actions">${extra}<button type="button" class="btn" data-act="o-reload" ${res.busy ? 'disabled' : ''}>${icon('refresh', 18)}Obnovit</button></div></header>`;
+    if (!all) return `<div class="page orders">${head(res.status === 'error' ? 'Objednávky se nepodařilo načíst.' : 'Načítám objednávky…')}
+      <section class="card">${res.status === 'error' ? empty({ art: artSearch(), title: 'Data nejsou k dispozici', text: res.error?.message || '', action: '<button type="button" class="btn" data-act="o-reload">Zkusit znovu</button>' }) : '<div class="skeleton sk-block"></div>'}</section></div>`;
+    let os = stav === 'all' ? all : all.filter(o => hasState(o, stav));
+    if (q) os = os.filter(o => norm([o.cislo, o.id, o.zeme, o.duvod].join(' ')).includes(q));
+    const oldestFirst = stav !== 'all' && stav !== 'fulfilled';
+    os = [...os].sort((a, b) => (oldestFirst ? 1 : -1) * (new Date(a.vytvoreno) - new Date(b.vytvoreno)));
+    const open = all.filter(o => (o.stavy || []).some(s => s !== 'fulfilled' && s !== 'cancelled')).length, qc = all.filter(o => hasState(o, 'awaiting_qc')).length;
+    const rows = os.slice(0, limit).map(o => { const s = stav !== 'all' ? stav : mainState(o.stavy), more = (o.stavy || []).filter(x => x !== s);
+      return `<tr class="click" data-act="nav" data-arg="#/objednavky/${esc(o.id)}" data-el="objednavka-${esc(o.id)}">
+        <td><a class="row-link" href="#/objednavky/${esc(o.id)}" data-k="ol-${esc(o.id)}"><b>${esc(label(o))}</b></a><div class="muted tiny nowrap">${tShort(o.vytvoreno)}</div></td>
+        <td><span class="nowrap">${count(o.polozek, 'portrét', 'portréty', 'portrétů')}</span></td>
+        <td>${stavBadge(s)}${more.length ? `<div class="muted tiny">+ ${more.map(x => esc((STAV[x] || [x])[0].toLowerCase())).join(', ')}</div>` : ''}</td>
+        <td class="hide-md">${printer(o, now)}</td>
+        <td class="hide-lg">${flags(o) || '<span class="muted">—</span>'}</td></tr>`; }).join('');
+    return `<div class="page orders">
+      ${head(`<b>${count(open, 'otevřená objednávka', 'otevřené objednávky', 'otevřených objednávek')}</b>${qc ? `, z${NB}toho ${num(qc)} čeká na kontrolu` : ''}. Odeslané zůstávají v${NB}seznamu 4${NB}dny.`,
+        qc ? (WRITES ? `<a class="btn btn-primary" href="#/varka" data-el="akce-kontrola">${icon('stack', 18)}Zkontrolovat várku</a>` : `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/orders" target="_blank" rel="noopener" data-el="akce-kontrola">${icon('stack', 18)}Schvalovat v${NB}současném adminu</a>`) : '')}
+      ${res.error ? `<div class="note warn">${icon('alert', 18)}<p><b>Obnovení se nepovedlo:</b> ${esc(res.error.message)}</p></div>` : ''}
+      <section class="card" data-el="seznam-objednavek">
+        <div class="toolbar">
+          <label class="search"><span class="sr">Hledat objednávky</span>${icon('search', 18)}<input class="input" data-search data-input="q" data-k="orders-q" value="${esc(ui.q.orders || '')}" placeholder="Číslo objednávky…" autocomplete="off"><kbd>/</kbd></label>
+          <span class="muted small">${LIVE ? 'Živá data' : 'Ukázková data'}${WRITES ? '' : ' · jen čtení'}</span>
+        </div>
+        <div class="chips status-chips" role="group" aria-label="Stav" data-el="filtr-stav">${FILTERS.map(s => `<button type="button" class="chip" aria-pressed="${stav === s}" data-act="o-stav" data-arg="${s}">${s === 'all' ? 'Vše' : esc(STAV[s][0])}<span class="n">${num(s === 'all' ? all.length : all.filter(o => hasState(o, s)).length)}</span></button>`).join('')}</div>
+        ${os.length ? `<div class="table-wrap"><table class="table orders-table"><thead><tr><th>Objednávka</th><th>Položky</th><th>Stav výroby</th><th class="hide-md">Tiskárna a GLS</th><th class="hide-lg">Pozor</th></tr></thead><tbody>${rows}</tbody></table></div>
+          ${os.length > limit ? `<div class="more-row"><button type="button" class="btn" data-act="more-rows">Zobrazit dalších ${Math.min(40, os.length - limit)} z${NB}${os.length - limit}</button></div>` : ''}`
+          : empty({ art: artSearch(), title: 'Nic tu není', text: ui.q.orders ? `Na „${ui.q.orders}“ nesedí žádná objednávka v tomhle filtru. Starší odeslané najde Tužka podle čísla.` : 'V tomhle stavu teď není žádná objednávka.', action: '<button type="button" class="btn" data-act="reset-filters">Zrušit filtry</button>' })}
+      </section>
+    </div>`;
+  },
+  layer: ({ r }) => (r.params[0] && r.params[0] !== 's' ? detail(r.params[0]) : ''),
+  act: {
+    'o-stav': el => { ui.f.ordStav = el.dataset.arg; ui.f.ordersLimit = 40; go('objednavky'); set({}); },
+    'o-reload': () => reload('order'),
+    'more-rows': () => { ui.f.ordersLimit = (ui.f.ordersLimit || 40) + 40; set({}); },
+    'reset-filters': () => { ui.f.ordStav = 'all'; ui.q.orders = ''; go('objednavky'); set({}); },
+    discuss: el => discuss(el.dataset.arg),
+  },
+  input: { q: el => { ui.q.orders = el.value; ui.f.ordersLimit = 40; set({}); } },
+};

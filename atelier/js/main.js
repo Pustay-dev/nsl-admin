@@ -1,0 +1,289 @@
+// Studio app: hash router, shell, one render loop, event delegation, keyboard, command palette.
+import * as store from './store.js';
+import { ui, set, onUi, toast, undoToast, dismiss, settle, confirmHtml, renderToasts } from './ui.js';
+import { esc, czTypo, norm } from './format.js';
+import { icon } from './icons.js';
+import { logo } from './art.js';
+import { route as routeOf, go } from './router.js';
+import dnes from './screens/dnes.js';
+import varka from './screens/varka.js';
+import varkaLive from './screens/varka-live.js';
+import objednavky from './screens/objednavky.js';
+import inbox from './screens/inbox.js';
+import zakaznici from './screens/zakaznici.js';
+import finance from './screens/finance.js';
+import provoz from './screens/provoz.js';
+import styly from './screens/styly.js';
+import tuzka from './screens/tuzka.js';
+import { gateHtml } from './screens/prihlaseni.js';
+import { auth, init as authInit, signIn, verifyTotp, signOut } from './auth.js';
+import { mode, data } from './data/index.js';
+import { CONNECTED, LIVE } from './config.js';
+import { peek } from './remote.js';
+import { available as tuzkaOn } from './tuzka.js';
+
+const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici, finance, provoz, styly, tuzka };
+// In live modes the counts come from the live overview; sample counts would lie.
+const liveInbox = () => { const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
+const NAV = [
+  { group: 'Den', items: [
+    { id: 'dnes', label: 'Dnes', icon: 'sun', key: 'd' },
+    { id: 'tuzka', label: 'Tužka', icon: 'spark', key: 't' },
+    { id: 'varka', label: 'Kontrola várky', icon: 'stack', key: 'v', count: () => (LIVE ? (peek('overview')?.vyroba?.awaiting_qc || 0) : data.items ? 0 : store.batchQueue().length) },
+  ] },
+  { group: 'Zakázky', items: [
+    { id: 'objednavky', label: 'Objednávky', icon: 'box', key: 'o' },
+    { id: 'inbox', label: 'Inbox', icon: 'chat', key: 'i', count: () => (LIVE ? liveInbox() : store.unreadCount()) },
+    { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' },
+  ] },
+  { group: 'Studio', items: [
+    { id: 'finance', label: 'Finance', icon: 'coins', key: 'f' },
+    { id: 'provoz', label: 'Provoz', icon: 'pulse', key: 'p', dot: () => !LIVE && store.get().services.some(s => s.status !== 'ok') },
+    { id: 'styly', label: 'Styly', icon: 'palette', key: 's' },
+  ] },
+];
+const ALL = NAV.flatMap(g => g.items);
+const TABS = ['dnes', 'varka', 'objednavky', 'inbox'];
+
+const route = () => routeOf(SCREENS);
+
+const navItem = (n, cur) => {
+  const c = n.count?.() || 0, dot = n.dot?.();
+  return `<a class="nav-item" href="#/${n.id}" data-el="nav-${n.id}" title="${esc(n.label)}" ${cur === n.id ? 'aria-current="page"' : ''}>${icon(n.icon)}<span>${esc(n.label)}</span>${c ? `<span class="nav-count" aria-label="${c} čeká">${c}</span>` : dot ? '<span class="nav-dot" aria-label="Pozor"></span>' : ''}</a>`;
+};
+
+function shell(r, body) {
+  const me = store.member(store.ME);
+  return `<div class="shell">
+    <nav class="rail" aria-label="Hlavní navigace" data-el="navigace">
+      <a class="brand" href="#/dnes" aria-label="nakreslíme studio, Dnes">${logo()}<span class="brand-text"><span class="brand-name">nakreslíme</span><span class="brand-tag">studio · interní</span></span></a>
+      ${NAV.map(g => `<div class="nav-group"><div class="nav-label">${g.group}</div>${g.items.map(n => navItem(n, r.id)).join('')}</div>`).join('')}
+      <div class="rail-foot">
+        <button type="button" class="search-btn" data-act="palette" data-el="hledat" title="Hledat a příkazy (Ctrl K)">${icon('search', 18)}<span>Hledat</span><kbd>Ctrl K</kbd></button>
+        ${mode === 'artifact' ? '<div class="me" data-el="uzivatel"><span class="av lilac">Ž</span><span><b>Živá data</b><small>jen čtení</small></span></div>'
+          : mode === 'api' ? `<div class="me" data-el="uzivatel"><span class="av lilac">${esc((auth.who?.email || '?')[0].toUpperCase())}</span><span><b class="trunc">${esc((auth.who?.email || '').split('@')[0])}</b><small><button type="button" class="link" data-act="auth-out">Odhlásit</button></small></span></div>`
+          : `<div class="me" data-el="uzivatel"><span class="av ${me.tone}">${me.name[0]}</span><span><b>${esc(me.name)}</b><small>${esc(me.role)}</small></span></div>`}
+      </div>
+    </nav>
+    <header class="topbar">${logo()}<span class="brand-name grow">nakreslíme</span>
+      <button type="button" class="btn btn-icon btn-quiet" data-act="palette" aria-label="Hledat a příkazy">${icon('search')}</button>
+      <button type="button" class="btn btn-icon btn-quiet" data-act="help" aria-label="Klávesové zkratky">${icon('keyboard')}</button></header>
+    <main class="main" id="main" data-el="obsah">${LIVE && !CONNECTED.includes(r.id) ? `<div class="demo-banner" data-el="ukazkova-data">${icon('eye', 18)}<span>Tahle obrazovka zatím ukazuje <b>ukázková data</b>. Na živá data je napojeno: ${ALL.filter(n => CONNECTED.includes(n.id)).map(n => esc(n.label)).join(', ')}.</span></div>` : ''}${body}</main>
+    <nav class="tabbar" aria-label="Rychlá navigace" data-el="spodni-navigace">${TABS.map(id => { const n = ALL.find(x => x.id === id), c = n.count?.() || 0; return `<a class="tab" href="#/${id}" ${r.id === id ? 'aria-current="page"' : ''}>${icon(n.icon, 22)}<span>${esc(n.label.replace('Kontrola várky', 'Várka'))}</span>${c ? `<span class="nav-count">${c}</span>` : ''}</a>`; }).join('')}
+      <button type="button" class="tab" data-act="more" ${!TABS.includes(r.id) ? 'aria-current="page"' : ''}>${icon('menu', 22)}<span>Další</span></button></nav>
+  </div>`;
+}
+
+// ---------- palette ----------
+function commands() {
+  const s = store.get(), cmd = [];
+  ALL.forEach(n => cmd.push({ g: 'Přejít', label: n.label, ico: n.icon, hint: 'g ' + n.key, run: () => go(n.id) }));
+  cmd.push(
+    { g: 'Akce', label: 'Zeptat se Tužky', ico: 'spark', run: () => { go('tuzka'); setTimeout(() => document.querySelector('[data-k="tz-q"]')?.focus(), 30); } },
+    { g: 'Akce', label: 'Zkontrolovat várku', ico: 'stack', hint: LIVE ? String(peek('overview')?.vyroba?.awaiting_qc ?? '') : store.batchQueue().length + ' čeká', run: () => go('varka') },
+    { g: 'Akce', label: 'Přidat úkol do týmového focusu', ico: 'plus', run: () => { go('dnes'); setTimeout(() => document.querySelector('[data-k="task-new"]')?.focus(), 30); } },
+    { g: 'Akce', label: 'Zkontrolovat všechny služby', ico: 'refresh', run: () => { go('provoz'); provoz.act['run-checks'](); } },
+    { g: 'Akce', label: 'Stáhnout finance jako CSV', ico: 'download', run: () => { go('finance'); finance.act.csv(); } },
+    { g: 'Akce', label: 'Klávesové zkratky', ico: 'keyboard', hint: '?', run: () => set({ modal: { type: 'help' } }) },
+    { g: 'Akce', label: 'Obnovit ukázková data', ico: 'refresh', run: () => { store.resetDemo(); toast('Ukázková data obnovena', { ico: 'refresh' }); go('dnes'); } },
+  );
+  if (LIVE) {
+    (peek('orders') || []).forEach(o => cmd.push({ g: 'Objednávky', label: o.cislo || '#' + o.id, ico: 'box', hint: '', run: () => go('objednavky/' + o.id) }));
+    (peek('inbox') || []).forEach(m => cmd.push({ g: 'Zprávy', label: (m.predmet || '(bez předmětu)') + ' · ' + (m.od || ''), ico: 'chat', hint: '', run: () => go('inbox/' + m.id) }));
+    return cmd;
+  }
+  s.orders.forEach(o => { const c = store.customer(o.customerId); cmd.push({ g: 'Objednávky', label: o.id + ' · ' + c.name, sub: o.subject.label, ico: 'box', hint: store.STATUS[o.status].label, run: () => go('objednavky/' + o.id) }); });
+  s.customers.forEach(c => cmd.push({ g: 'Zákazníci', label: c.name, sub: c.email + ' ' + c.city, ico: 'people', hint: c.city, run: () => go('zakaznici/' + c.id) }));
+  s.threads.forEach(t => { const c = store.customer(t.customerId); cmd.push({ g: 'Zprávy', label: t.subject + ' · ' + c.name, ico: 'chat', hint: store.THREAD_STATUS[t.status], run: () => go('inbox/' + t.id) }); });
+  return cmd;
+}
+function paletteResults() {
+  const q = norm(ui.modal.q || '');
+  const all = commands().filter(c => !q || norm(c.label + ' ' + (c.sub || '')).includes(q));
+  const out = [];
+  for (const g of ['Přejít', 'Akce', 'Objednávky', 'Zákazníci', 'Zprávy']) {
+    const items = all.filter(c => c.g === g);
+    if (!q && (g === 'Objednávky' || g === 'Zákazníci' || g === 'Zprávy')) continue;
+    out.push(...items.slice(0, q ? 6 : 12));
+  }
+  return out;
+}
+function paletteHtml() {
+  const res = paletteResults(), sel = Math.min(ui.modal.sel || 0, Math.max(0, res.length - 1));
+  let last = '';
+  const list = res.map((c, i) => { const head = c.g !== last ? `<div class="pal-group" role="presentation">${c.g}</div>` : ''; last = c.g;
+    return head + `<button type="button" class="pal-item" role="option" id="pal-${i}" aria-selected="${i === sel}" data-act="pal-run" data-arg="${i}">${icon(c.ico, 18)}<span class="trunc">${esc(c.label)}</span><span class="hint">${esc(c.hint || '')}</span></button>`; }).join('');
+  return `<div class="layer-back" data-act="modal-cancel"></div>
+  <div class="palette" role="dialog" aria-modal="true" aria-label="Hledat a příkazy" data-el="prikazova-paleta" data-layer>
+    <div class="pal-in">${icon('search')}<input data-k="pal-q" data-input="pal-q" data-autofocus value="${esc(ui.modal.q || '')}" placeholder="Hledat objednávku, zákazníka nebo příkaz…" aria-label="Hledat" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-activedescendant="pal-${sel}" autocomplete="off"></div>
+    <div class="pal-list" id="pal-list" role="listbox">${list || '<div class="empty"><h3>Nic jsme nenašli</h3><p>Zkuste číslo objednávky nebo jméno zákazníka.</p></div>'}</div>
+    <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> výběr</span><span><kbd>Enter</kbd> otevřít</span><span><kbd>Esc</kbd> zavřít</span></div>
+  </div>`;
+}
+
+const helpHtml = () => `<div class="layer-back" data-act="modal-cancel"></div>
+  <div class="dialog help" role="dialog" aria-modal="true" aria-labelledby="help-t" data-el="klavesove-zkratky" data-layer>
+    <h2 id="help-t">Klávesové zkratky</h2>
+    <div class="body"><dl class="keys">
+      <div><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Hledat a příkazy</dd></div>
+      <div><dt><kbd>/</kbd></dt><dd>Hledat na obrazovce</dd></div>
+      ${ALL.map(n => `<div><dt><kbd>g</kbd> <kbd>${n.key}</kbd></dt><dd>${esc(n.label)}</dd></div>`).join('')}
+      <div><dt><kbd>A</kbd></dt><dd>Kontrola: schválit</dd></div>
+      <div><dt><kbd>R</kbd></dt><dd>Kontrola: vrátit k úpravě</dd></div>
+      <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Kontrola: předchozí / další</dd></div>
+      <div><dt><kbd>Ctrl</kbd> <kbd>Enter</kbd></dt><dd>Tužka: odeslat dotaz</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Zavřít detail nebo okno</dd></div>
+    </dl></div>
+    <div class="foot"><button type="button" class="btn btn-primary" data-act="modal-cancel" data-autofocus>Rozumím</button></div>
+  </div>`;
+
+const moreHtml = () => `<div class="layer-back" data-act="modal-cancel"></div>
+  <aside class="drawer more-sheet" role="dialog" aria-modal="true" aria-label="Další sekce" data-el="dalsi-sekce" data-layer>
+    <div class="drawer-head"><h2 class="grow">Další</h2><button type="button" class="btn btn-icon btn-quiet" data-act="modal-cancel" aria-label="Zavřít" data-autofocus>${icon('x')}</button></div>
+    <div class="drawer-body"><div class="nav-group">${ALL.map(n => navItem(n, route().id)).join('')}</div>
+      <button type="button" class="btn" data-act="palette">${icon('search', 18)}Hledat a příkazy</button></div>
+  </aside>`;
+
+// ---------- render ----------
+const app = document.getElementById('app'), layer = document.getElementById('layer');
+let lastLayerKey = '', returnFocus = null, lastRoute = '';
+
+function render() {
+  if (auth.step !== 'ok') { // api mode, not signed in yet
+    const a = document.activeElement, fk = a?.dataset?.k, val = a && 'value' in a ? a.value : null;
+    const keep = Object.fromEntries([...app.querySelectorAll('.gate input[type=email]')].map(i => [i.dataset.k, i.value]));
+    app.className = ''; app.innerHTML = gateHtml(); layer.innerHTML = ''; document.body.style.overflow = ''; document.title = 'Přihlášení · nakreslíme studio';
+    for (const [k, v] of Object.entries(keep)) { const i = app.querySelector(`[data-k="${k}"]`); if (i) i.value = v; }
+    const el = (fk && app.querySelector(`[data-k="${CSS.escape(fk)}"]`)) || app.querySelector('.gate input');
+    if (el) { if (fk && val != null && el.type !== 'password' && !el.value) el.value = val; el.focus({ preventScroll: true }); }
+    return;
+  }
+  const r = route(), scr = SCREENS[r.id];
+  const ctx = { s: store.get(), r, ui, go };
+  // remember focus + inner scroll
+  const a = document.activeElement, fk = a?.dataset?.k, sel = a && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
+  const scrolls = {}; document.querySelectorAll('[data-scroll]').forEach(el => { scrolls[el.dataset.scroll] = el.scrollTop; });
+
+  app.className = '';
+  app.innerHTML = shell(r, scr.render(ctx));
+  const m = ui.modal;
+  const layerHtml = m ? (m.type === 'confirm' ? confirmHtml(m) : m.type === 'palette' ? paletteHtml() : m.type === 'help' ? helpHtml() : m.type === 'more' ? moreHtml() : m.html?.() || '')
+    : scr.layer?.(ctx) || '';
+  layer.innerHTML = layerHtml;
+  document.body.style.overflow = layerHtml ? 'hidden' : '';
+  for (const el of document.querySelectorAll('[data-css]')) for (const decl of el.dataset.css.split(';')) { const i = decl.indexOf(':'); if (i > 0) el.style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim()); } // CSP-safe inline styles
+  czTypo(app); czTypo(layer);
+  document.title = (scr.title?.(ctx) || 'Studio') + ' · nakreslíme studio';
+
+  document.querySelectorAll('[data-scroll]').forEach(el => { if (scrolls[el.dataset.scroll] != null) el.scrollTop = scrolls[el.dataset.scroll]; });
+  const layerKey = m ? 'm:' + m.type : layerHtml ? 'd:' + r.id + '/' + r.params.join('/') : '';
+  if (layerKey && layerKey !== lastLayerKey) {
+    if (!lastLayerKey) returnFocus = fk || returnFocus;
+    (layer.querySelector('[data-autofocus]') || layer.querySelector('button,a,input,textarea'))?.focus({ preventScroll: true });
+  } else if (fk) {
+    const el = document.querySelector(`[data-k="${CSS.escape(fk)}"]`);
+    if (el) { el.focus({ preventScroll: true }); if (sel && 'setSelectionRange' in el) try { el.setSelectionRange(sel[0], sel[1]); } catch { /* not a text input */ } }
+  }
+  if (!layerKey && lastLayerKey && returnFocus) { document.querySelector(`[data-k="${CSS.escape(returnFocus)}"]`)?.focus({ preventScroll: true }); returnFocus = null; }
+  lastLayerKey = layerKey;
+  const rk = r.id;
+  if (rk !== lastRoute) { if (lastRoute) window.scrollTo(0, 0); lastRoute = rk; }
+  scr.after?.(ctx);
+}
+
+let queued = false;
+const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { queued = false; render(); }); } };
+store.subscribe(schedule);
+store.subscribe(renderToasts); // a later change hides a stale "Zpět"
+onUi(schedule);
+addEventListener('hashchange', () => { if (ui.modal && ui.modal.type !== 'confirm') ui.modal = null; schedule(); });
+
+// ---------- events ----------
+const GLOBAL = {
+  nav: el => go(el.dataset.arg.replace(/^#\//, '')),
+  palette: () => set({ modal: { type: 'palette', q: '', sel: 0 } }),
+  help: () => set({ modal: { type: 'help' } }),
+  more: () => set({ modal: { type: 'more' } }),
+  'modal-cancel': () => (ui.modal?.type === 'confirm' ? settle(false) : set({ modal: null })),
+  'modal-ok': () => settle(true),
+  'toast-undo': el => undoToast(el.dataset.arg),
+  'toast-close': el => dismiss(Number(el.dataset.arg)),
+  'auth-login': form => signIn(form.email.value, form.password.value),
+  'auth-totp': form => verifyTotp(form.code.value.replace(/\D/g, '')),
+  'auth-out': () => signOut(),
+  'pal-run': el => { const c = paletteResults()[Number(el.dataset.arg)]; set({ modal: null }); c?.run(); },
+};
+function dispatch(name, el, e) {
+  const scr = SCREENS[route().id];
+  const fn = GLOBAL[name] || scr.act?.[name] || Object.values(SCREENS).find(x => x.act?.[name] && x.shared?.includes(name))?.act[name];
+  if (fn) { fn(el, e); return true; }
+  return false;
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el || el.matches('input[type=checkbox]')) return;
+  if (el.tagName === 'A' && !el.dataset.act) return;
+  if (dispatch(el.dataset.act, el, e)) e.preventDefault();
+});
+document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el) dispatch(el.dataset.change, el, e); });
+document.addEventListener('input', e => {
+  const el = e.target.closest('[data-input]'); if (!el) return;
+  if (el.dataset.input === 'pal-q') { ui.modal.q = el.value; ui.modal.sel = 0; schedule(); return; }
+  const scr = SCREENS[route().id]; scr.input?.[el.dataset.input]?.(el, e);
+});
+document.addEventListener('submit', e => { const f = e.target.closest('[data-submit]'); if (f) { e.preventDefault(); dispatch(f.dataset.submit, f, e); } });
+
+// drag & drop (focus board)
+document.addEventListener('dragstart', e => { const el = e.target.closest('[data-drag]'); if (!el) return; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', el.dataset.drag); el.classList.add('dragging'); });
+document.addEventListener('dragend', e => { e.target.closest?.('[data-drag]')?.classList.remove('dragging'); document.querySelectorAll('.drop-before,.drop-after').forEach(x => x.classList.remove('drop-before', 'drop-after')); });
+document.addEventListener('dragover', e => {
+  const el = e.target.closest('[data-drag]'); if (!el) return; e.preventDefault();
+  const r = el.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
+  document.querySelectorAll('.drop-before,.drop-after').forEach(x => x !== el && x.classList.remove('drop-before', 'drop-after'));
+  el.classList.toggle('drop-after', after); el.classList.toggle('drop-before', !after);
+});
+document.addEventListener('drop', e => {
+  const el = e.target.closest('[data-drag]'); if (!el) return; e.preventDefault();
+  const id = e.dataTransfer.getData('text/plain'); if (!id || id === el.dataset.drag) return;
+  const tasks = store.get().tasks, to = tasks.findIndex(t => t.id === el.dataset.drag), from = tasks.findIndex(t => t.id === id);
+  let idx = to + (el.classList.contains('drop-after') ? 1 : 0); if (from < idx) idx--;
+  store.actions.moveTask(id, idx); toast('Pořadí úkolů změněno', { undo: true, ico: 'grip', ms: 3500 });
+});
+
+// keyboard
+let chord = null, chordT;
+document.addEventListener('keydown', e => {
+  if (auth.step !== 'ok') return;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); ui.modal?.type === 'palette' ? set({ modal: null }) : GLOBAL.palette(); return; }
+  if (ui.modal?.type === 'palette') {
+    const n = paletteResults().length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); ui.modal.sel = ((ui.modal.sel || 0) + (e.key === 'ArrowDown' ? 1 : -1) + n) % Math.max(n, 1); schedule(); queueMicrotask(() => document.getElementById('pal-' + ui.modal?.sel)?.scrollIntoView({ block: 'nearest' })); return; }
+    if (e.key === 'Enter') { e.preventDefault(); const c = paletteResults()[Math.min(ui.modal.sel || 0, n - 1)]; set({ modal: null }); c?.run(); return; }
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && document.activeElement?.hasAttribute('data-ctrl-enter')) { e.preventDefault(); document.activeElement.closest('form')?.requestSubmit(); return; }
+  if (e.key === 'Escape') {
+    if (ui.modal) { e.preventDefault(); GLOBAL['modal-cancel'](); return; }
+    const r = route(), scr = SCREENS[r.id];
+    if (scr.escape?.(r)) { e.preventDefault(); return; }
+    if (r.params.length && scr.layer) { e.preventDefault(); go(r.id); return; }
+  }
+  if (e.key === 'Tab' && layer.firstElementChild) { // keep focus inside the open layer
+    const f = [...layer.querySelectorAll('a[href],button:not([disabled]),input,textarea,select,[tabindex]:not([tabindex="-1"])')].filter(x => x.offsetParent !== null);
+    if (f.length) { const i = f.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (i === f.length - 1 || i === -1)) { e.preventDefault(); f[0].focus(); } }
+  }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey || ui.modal) return;
+  if (layer.firstElementChild && !SCREENS[route().id].keysInLayer) return;
+  if (chord === 'g') { const n = ALL.find(x => x.key === e.key); chord = null; if (n) { e.preventDefault(); go(n.id); } return; }
+  if (e.key === 'g') { chord = 'g'; clearTimeout(chordT); chordT = setTimeout(() => (chord = null), 1000); return; }
+  if (e.key === '/') { const s = document.querySelector('[data-search]'); if (s) { e.preventDefault(); s.focus(); s.select?.(); } return; }
+  if (e.key === '?') { e.preventDefault(); GLOBAL.help(); return; }
+  SCREENS[route().id].keys?.(e);
+});
+
+// a style image that fails to load leaves the plain tile behind it
+document.addEventListener('error', e => { if (e.target instanceof HTMLImageElement) e.target.classList.add('img-failed'); }, true);
+
+authInit();
+render();
+renderToasts();
