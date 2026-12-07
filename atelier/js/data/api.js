@@ -119,9 +119,9 @@ export async function order(id) {
   if (!its.length) its = all.filter(i => (i.order_name || '').replace(/[^0-9]/g, '') === key);
   if (!its.length) return { objednavka: null, polozky: [], historie: [], shopify_sync: [], zpravy: [] };
   const sid = String(its[0].shopify_order_id), name = nameOf(its[0]);
-  const [sync, sup] = await Promise.all([rpc('admin_shopify_sync_problems').catch(() => []), rpc('admin_support_list', { p_filter: 'all', p_q: name }).catch(() => ({ rows: [] }))]);
+  const [sync, sup, adr] = await Promise.all([rpc('admin_shopify_sync_problems').catch(() => []), rpc('admin_support_list', { p_filter: 'all', p_q: name }).catch(() => ({ rows: [] })), rpc('admin_order_recipient', { p_order: sid }).catch(() => null)]);
   return {
-    objednavka: { cislo: name, shopify_id: sid, jmeno: its[0].customer_name, mesto: null, zeme: null, doprava: null, poznamka_zakaznika: null, vytvoreno: its[0].at, email: its[0].email },
+    objednavka: { cislo: name, shopify_id: sid, jmeno: adr?.name || its[0].customer_name, mesto: adr?.city || null, zeme: adr?.country_code || null, doprava: adr?.shipping_method || null, poznamka_zakaznika: adr?.customer_note || null, vytvoreno: its[0].at, email: its[0].email, adresa: adr },
     polozky: its.map(i => ({ item: i.id, stav: i.production, qc: i.qc, platba: i.payment, hold: !!i.hold, duvod: i.hold || i.qc_notes || null, pozadavek_na_upravu: i.edit_note || null,
       material: i.material, rozmer_cm: i.size, original_px: null, revize: i.revision, tiskovy_soubor: !!i.has_file, predano_tiskarne: i.dispatched_at || null, gls: i.tracking || null, vytvoreno: i.at, styl: i.style, thumb: i.thumb })),
     historie: [],
@@ -224,6 +224,17 @@ export async function supportUpload(draftId, file) {
   return { path, filename: file.name, mime, url: await signed(path, 'support-attachments') };
 }
 export const supportDraftFiles = (draftId, files) => rpc('admin_support_draft_attachments', { p_draft_id: draftId, p_files: files.map(({ path, filename, mime }) => ({ path, filename, mime })) });
+// Delivery address change: DB + Shopify in one call (Edge atelier-address, the caller's session decides access).
+export async function changeAddress(order, address, note = '') {
+  const session = (await (await sb()).auth.getSession()).data.session;
+  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  const r = await fetch(SUPABASE_URL + '/functions/v1/atelier-address', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ order, address, note }) });
+  const d = await r.json().catch(() => null);
+  itemsP = null;
+  if (!r.ok) throw new Error(ADDR_ERR[d?.error] || d?.error || 'Změna adresy se nepovedla.');
+  return d;
+}
+const ADDR_ERR = { ADDRESS_INCOMPLETE: 'Chybí jméno, ulice, město, PSČ nebo kód země (CZ/SK).', ADDRESS_UNCHANGED: 'Adresa je stejná jako dosud.', ORDER_RECIPIENT_NOT_FOUND: 'K objednávce nemám uloženou adresu.' };
 export async function printUrl(item) { const p = await rpc('admin_order_print_path', { p_item: item }); return p ? signed(p, 'print-files') : null; }
 
 // Tužka: the conversation runs server-side (Edge function atelier-tuzka, Claude with the team's API credits).

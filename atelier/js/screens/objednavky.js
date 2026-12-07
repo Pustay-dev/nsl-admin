@@ -1,6 +1,6 @@
 // Objednávky: the real production pipeline. One row per Shopify order, states come from order_items.production_status.
 // Read-only: approving, releasing holds and handing over to the printer stay in the current admin until writes are approved.
-import { ui, set, drawer, empty } from '../ui.js';
+import { ui, set, drawer, empty, toast, confirm } from '../ui.js';
 import { esc, num, count, norm, NB } from '../format.js';
 import { icon } from '../icons.js';
 import { artSearch } from '../art.js';
@@ -31,6 +31,24 @@ function printer(o, now) {
   return `<span class="${late ? 'txt-bad' : ''}">${late ? 'bez GLS ' + age(o.predano, now) : 'v tisku'}</span><div class="muted tiny">předáno ${dShort(o.predano)}${o.s_gls ? ` · GLS ${o.s_gls}/${o.polozek}` : ''}</div>`;
 }
 
+// Delivery address: current one + change form (DB and Shopify together; KvikTisk only by mail if already handed over).
+const FIELDS = [['name', 'Jméno a příjmení'], ['company', 'Firma'], ['address1', 'Ulice a číslo'], ['address2', 'Doplněk adresy'], ['city', 'Město'], ['zip', 'PSČ'], ['country_code', 'Země (CZ/SK)'], ['phone', 'Telefon']];
+const oneLine = a => [a.name, a.company, a.address1, a.address2, [a.zip, a.city].filter(Boolean).join(' '), a.country_code].filter(Boolean).join(', ');
+function adresa(o, items, oid) {
+  const a = o?.adresa; if (!a) return '';
+  const name = o.cislo, f = (ui.f.addr ||= {})[name], sent = items.filter(i => ['submitted', 'fulfilled'].includes(i.stav)).length;
+  const last = (a.changes || [])[0];
+  if (!f) return `<div class="note" data-el="adresa"><p><b>Doručovací adresa:</b> ${esc(oneLine(a))}${a.phone ? ' · tel. ' + esc(a.phone) : ''}${last ? `<br><span class="muted small">Změněno ${tShort(last.at)} (${esc(String(last.by || '').split('@')[0])}), Shopify ${last.shopify === 'done' ? 'zapsáno' : last.shopify === 'failed' ? 'NEZAPSÁNO' : 'čeká'}</span>` : ''}</p>
+    ${WRITES && data.changeAddress ? `<button type="button" class="btn btn-quiet" data-act="o-addr-edit" data-arg="${esc(name)}" data-oid="${esc(oid)}">${icon('truck', 18)}Změnit</button>` : ''}</div>`;
+  return `<form class="card addr-form" data-submit="o-addr-save" data-arg="${esc(name)}" data-oid="${esc(oid)}" data-el="zmena-adresy">
+    <p class="section-title">Změna doručení</p>
+    ${sent ? `<div class="note warn">${icon('alert', 18)}<p>${count(sent, 'portrét už je', 'portréty už jsou', 'portrétů už je')} u KvikTisku. Adresa se změní v DB a Shopify, tiskárně ji musíte poslat mailem.</p></div>` : ''}
+    <div class="addr-grid">${FIELDS.map(([k, l]) => `<label class="label">${l}<input class="input" data-input="o-addr" data-arg="${esc(name)}" data-f="${k}" value="${esc(f[k] ?? '')}" maxlength="200"></label>`).join('')}</div>
+    <label class="label">Poznámka (odkud změna je, např. mail zákazníka)<input class="input" data-input="o-addr" data-arg="${esc(name)}" data-f="note" value="${esc(f.note || '')}" maxlength="300"></label>
+    <div class="row wrap-row"><span class="grow"></span><button type="button" class="btn" data-act="o-addr-cancel" data-arg="${esc(name)}">Zrušit</button>
+      <button class="btn btn-primary" ${f.busy ? 'disabled' : ''}>${f.busy ? 'Ukládám…' : 'Uložit do DB a Shopify'}</button></div></form>`;
+}
+
 function detail(id) {
   const res = use('order:' + id, () => data.order(id)), d = res.data, close = '#/objednavky';
   if (!d) return drawer({ el: 'detail-objednavky', label: 'Objednávka', title: `<h2>${res.status === 'error' ? 'Objednávku se nepodařilo načíst' : 'Načítám objednávku…'}</h2>`, body: res.status === 'error' ? `<div class="note warn">${icon('alert', 18)}<p>${esc(res.error?.message || '')}</p></div>` : '<div class="skeleton sk-block"></div>', close });
@@ -47,6 +65,7 @@ function detail(id) {
       <div><dt>Doprava</dt><dd>${esc(o?.doprava || '—')}</dd></div>
       <div><dt>Zaplaceno</dt><dd>${tShort(o?.vytvoreno || items[0].vytvoreno)}</dd></div>
     </dl>
+    ${adresa(o, items, id)}
     <div><p class="section-title">${count(items.length, 'portrét', 'portréty', 'portrétů')}</p>
       <ul class="items">${items.map((i, k) => `<li class="item" data-el="polozka-${k}">
         <div class="row wrap-row"><b>${esc(MATERIAL[i.material] || i.material || 'Portrét')}${i.rozmer_cm ? ' ' + esc(String(i.rozmer_cm).replace('x', ' × ')) + NB + 'cm' : ''}</b>${stavBadge(i.stav)}${i.platba && i.platba !== 'paid' ? `<span class="badge bad">${i.platba === 'refunded' ? 'Vráceno' : 'Platba zrušena'}</span>` : ''}</div>
@@ -106,6 +125,22 @@ export default {
     'more-rows': () => { ui.f.ordersLimit = (ui.f.ordersLimit || 40) + 40; set({}); },
     'reset-filters': () => { ui.f.ordStav = 'all'; ui.q.orders = ''; go('objednavky'); set({}); },
     discuss: el => discuss(el.dataset.arg),
+    'o-addr-edit': el => { const id = el.dataset.oid, o = use('order:' + id, () => data.order(id)).data?.objednavka;
+      (ui.f.addr ||= {})[el.dataset.arg] = { ...(o?.adresa || {}), note: '' }; set({}); },
+    'o-addr-cancel': el => { delete (ui.f.addr ||= {})[el.dataset.arg]; set({}); },
+    'o-addr-save': async form => {
+      const name = form.dataset.arg, f = ui.f.addr?.[name]; if (!f || f.busy) return;
+      const addr = Object.fromEntries(FIELDS.map(([k]) => [k, String(f[k] ?? '').trim()])); addr.country_code = addr.country_code.toUpperCase();
+      if (!(await confirm({ title: 'Změnit doručení ' + name + '?', ok: 'Změnit', el: 'potvrdit-adresu', body: `<p>${esc(oneLine(addr))}${addr.phone ? ' · tel. ' + esc(addr.phone) : ''}</p><p class="muted small">Zapíše se do databáze (podklad pro tiskárnu) i do Shopify. Zákazníkovi nic neodejde.</p>` }))) return;
+      f.busy = true; set({});
+      try {
+        const r = await data.changeAddress(name, addr, f.note || '');
+        delete ui.f.addr[name];
+        toast(r.shopify?.status === 'done' ? 'Adresa změněna v DB i Shopify' : 'Adresa změněna v DB, Shopify se nepovedlo: ' + (r.shopify?.error || ''), { tone: r.shopify?.status === 'done' ? undefined : 'warn', ico: r.shopify?.status === 'done' ? 'check' : 'alert', ms: 9000 });
+        if (r.kviktisk) toast(r.kviktisk, { tone: 'warn', ico: 'alert', ms: 12000 });
+        reload('order:' + form.dataset.oid); reload('order');
+      } catch (err) { f.busy = false; set({}); toast(err.message || 'Změna adresy se nepovedla.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
+    },
   },
-  input: { q: el => { ui.q.orders = el.value; ui.f.ordersLimit = 40; set({}); } },
+  input: { q: el => { ui.q.orders = el.value; ui.f.ordersLimit = 40; set({}); }, 'o-addr': el => { const f = ui.f.addr?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; } },
 };

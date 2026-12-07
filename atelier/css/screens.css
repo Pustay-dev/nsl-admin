@@ -438,3 +438,8 @@ td.neg { color: var(--bad); }
 .att-x { position: absolute; top: 2px; right: 2px; width: 26px; height: 26px; min-height: 0; padding: 0; background: rgba(255,255,255,.9); }
 .att-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 .att-pick .att-list { margin-top: 0; }
+
+/* Objednávky: delivery address change */
+.addr-form { display: grid; gap: 10px; padding: 14px; }
+.addr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 12px; }
+.addr-form .label { display: grid; gap: 4px; }
