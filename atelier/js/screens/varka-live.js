@@ -10,8 +10,10 @@ import { data, mode } from '../data/index.js';
 import { WRITES, OLD_ADMIN_URL } from '../config.js';
 import { tShort, age, MATERIAL } from '../live.js';
 import { reload } from '../remote.js';
+import { BALICEK, vyber, odeslat } from '../varka-balicek.js';
 
 const REASONS = ['Obličej neodpovídá fotce', 'Chyba v rukou, očích nebo prstech', 'Neodpovídá zvolenému stylu', 'Nízká kvalita pro tisk', 'Nesplňuje přání zákazníka'];
+const B = (ui.f.vlb ||= { all: null, run: false, n: 0, of: 0, out: null });
 const S = (ui.f.vl ||= { list: null, status: 'idle', error: null, idx: 0, busy: false, returning: false, reason: '', text: '', urls: {}, done: [] });
 const PLACE = { kind: 'person', skin: '#F2D3BD', hair: '#5B4636', hairStyle: 'short', cloth: '#B9A6F2' };
 
@@ -19,6 +21,7 @@ async function load(force) {
   S.status = S.list ? 'refresh' : 'loading'; set({});
   try {
     const all = await data.items(force);
+    B.all = all;
     const q = all.filter(i => i.production === 'awaiting_qc' && i.payment === 'paid' && i.test === false)
       .sort((a, b) => new Date(a.at) - new Date(b.at)); // oldest first: they are closest to the Christmas cutoff
     const cur = S.list?.[S.idx]?.id;
@@ -81,6 +84,19 @@ function itemView(i) {
   </div>`;
 }
 
+
+function balicek() {
+  if (!WRITES || !data.queueSupplierZip || !B.all) return '';
+  const items = vyber(B.all), orders = new Set(items.map(i => i.order_name)).size;
+  if (B.out) return `<section class="card" data-el="varka-balicek"><h2>${esc(BALICEK.nazev)}: hotovo</h2>
+    <p>Schváleno nebo zařazeno: <b>${B.out.ok.length}</b>. ZIPy odcházejí do KvikTisku automaticky, zhruba jeden každých 10 s.</p>
+    ${B.out.chyby.length ? `<div class="note warn">${icon('alert', 18)}<p><b>Nepovedlo se (${B.out.chyby.length}):</b><br>${B.out.chyby.map(esc).join('<br>')}</p></div>` : ''}</section>`;
+  if (!items.length && !B.run) return '';
+  return `<section class="card" data-el="varka-balicek"><div class="row"><div class="grow"><h2>${esc(BALICEK.nazev)} připravená k odeslání</h2>
+    <p class="ink2 small">${orders + 3} objednávek (${items.length} portrétů ke schválení + ${BALICEK.zaradit.length} dřív schválené položky #1085, #1128, #1208). Ruční případy (#1022, #1161, #1212, #1215, #1216, #1223, #1229, #1259, #1260, #1264, #1278, #1280, #1288, #1296, #1307) v balíčku nejsou.</p></div>
+    <button type="button" class="btn btn-lg btn-primary" data-act="vlb-go" ${B.run ? 'disabled' : ''}>${icon('check', 18)}${B.run ? `Odesílám ${B.n}/${B.of}…` : 'Odeslat várku do KvikTisku'}</button></div></section>`;
+}
+
 async function decide(action, note) {
   const i = S.list[S.idx]; if (!i || S.busy) return;
   S.busy = true; set({});
@@ -113,9 +129,17 @@ export default {
     else if (!S.list.length) body = `<section class="card rv-done" data-el="fronta-prazdna">${artDone()}<h2>Všechno zkontrolováno</h2><p class="ink2">${okN ? `Schválili jste ${count(okN, 'portrét', 'portréty', 'portrétů')}. ZIPy pro KvikTisk odcházejí automaticky do pár minut.` : 'Nové portréty se tu objeví po přípravě tiskového souboru.'}</p>
         <div class="row center"><a class="btn btn-lg btn-primary" href="#/dnes">Zpět na Dnes</a><a class="btn btn-lg" href="#/objednavky/s/submitted">Zobrazit v${NB}tiskárně</a></div></section>`;
     else body = strip() + itemView(S.list[S.idx]);
-    return `<div class="page varka">${head}${S.error && S.list ? `<div class="note warn">${icon('alert', 18)}<p>${esc(S.error)}</p></div>` : ''}${body}</div>`;
+    return `<div class="page varka">${head}${balicek()}${S.error && S.list ? `<div class="note warn">${icon('alert', 18)}<p>${esc(S.error)}</p></div>` : ''}${body}</div>`;
   },
   act: {
+    'vlb-go': async () => {
+      if (B.run) return;
+      const items = vyber(B.all || []);
+      if (!(await confirm({ title: `Odeslat ${BALICEK.nazev} do KvikTisku?`, ok: 'Odeslat várku', el: 'potvrdit-varku', body: `<p>Schválí se ${items.length} portrétů a zařadí ${BALICEK.zaradit.length} dřív schválené položky. Databáze pak pošle ZIPy KvikTisku, každou objednávku jednou. Nejde vrátit.</p>` }))) return;
+      B.run = true; B.n = 0; B.of = items.length + BALICEK.zaradit.length; set({});
+      try { B.out = await odeslat(data, await data.items(true), (n, of) => { B.n = n; B.of = of; set({}); }); }
+      finally { B.run = false; reload('overview'); reload('orders'); load(true); }
+    },
     'vl-reload': () => { S.urls = {}; load(true); },
     'vl-go': el => { const n = Number(el.dataset.arg); if (n < 0 || n >= S.list.length) return; S.idx = n; S.returning = false; S.reason = ''; S.text = ''; set({}); },
     'vl-approve': () => { const i = S.list[S.idx]; if (!i || !ready(i) || !S.urls[i.id]?.print) return; decide('approve', ''); },

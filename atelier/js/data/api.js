@@ -179,6 +179,7 @@ export async function message(id) {
 // ---------- writes (same RPCs and rules as the current admin) ----------
 export const CAN_WRITE = true;
 export const qcDecide = (item, revision, action, note = '') => rpc('admin_order_qc', { p_item: item, p_revision: revision, p_action: action, p_note: note }).finally(() => { itemsP = null; });
+export const queueSupplierZip = (item, revision) => rpc('admin_mail_queue_supplier_zip', { p_item: item, p_revision: revision }).finally(() => { itemsP = null; });
 export const supportApprove = (draftId, subject, body, actionIds = []) => rpc('admin_support_approve', { p_draft_id: draftId, p_subject: subject, p_body: body, p_actions: actionIds });
 // Steps Tužka can propose. Each maps to one guarded RPC; the database re-checks state, locks and revision.
 const STEP = {
