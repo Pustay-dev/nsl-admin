@@ -429,3 +429,12 @@ td.neg { color: var(--bad); }
 .rv-auto { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-14); }
 .rv-auto li { display: flex; align-items: center; gap: var(--s-2); }
 .rv-auto .ok { color: var(--ok); } .rv-auto .bad { color: var(--bad); font-weight: 600; }
+
+/* Inbox: attachments */
+.att-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.att { position: relative; display: inline-flex; align-items: center; gap: 4px; }
+.att-img { display: block; width: 120px; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line, rgba(0,0,0,.1)); }
+.att-file { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line, rgba(0,0,0,.1)); }
+.att-x { position: absolute; top: 2px; right: 2px; width: 26px; height: 26px; min-height: 0; padding: 0; background: rgba(255,255,255,.9); }
+.att-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.att-pick .att-list { margin-top: 0; }

@@ -40,13 +40,21 @@ function draftHtml(k, last) {
       ${(k.akce || []).length ? `<div class="chips">${k.akce.map(a => `<span class="badge ${a.stav === 'done' ? 'ok' : a.stav === 'failed' || a.stav === 'needs_review' ? 'bad' : 'warn'}">${esc(AKCE[a.druh] || a.druh)}${a.parametry?.castka ? ' ' + esc(a.parametry.castka) + NB + 'Kč' : ''} · ${esc(AKCE_STAV[a.stav] || a.stav)}</span>`).join('')}</div>` : ''}</li>`;
 }
 
+// Thumbnails for images, plain links for other files (signed URLs, 15 min).
+function files(list, draft) {
+  if (!(list || []).length) return '';
+  return `<div class="att-list">${list.map((a, i) => `<span class="att">${(a.mime || '').startsWith('image/') && a.url
+    ? `<a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.filename)}"><img class="att-img" src="${esc(a.url)}" alt="${esc(a.filename)}" loading="lazy"></a>`
+    : `<a class="link att-file" href="${esc(a.url || '#')}" target="_blank" rel="noopener">${esc(a.filename)}</a>`}${draft ? `<button type="button" class="btn btn-icon btn-quiet att-x" data-act="in-file-x" data-draft="${esc(draft)}" data-arg="${i}" aria-label="Odebrat ${esc(a.filename)}">×</button>` : ''}</span>`).join('')}</div>`;
+}
+
 function conversation(id) {
   const res = use('message:' + id, () => data.message(id)), m = res.data;
   if (!m) return res.status === 'loading' ? '<div class="conv"><div class="skeleton sk-block"></div></div>'
     : empty({ art: artSearch(), title: 'Zprávu se nepodařilo načíst', text: res.error?.message || (LIVE ? 'Zpráva s tímhle označením neexistuje.' : 'Tahle zpráva patří do ukázkových dat jiné obrazovky.'), action: '<a class="btn" href="#/inbox">Zpět na seznam</a>' });
   const ks = m.koncepty || [], pending = ks.some(k => ['pending', 'needs_review', 'failed'].includes(k.stav));
   const live = WRITES ? ks.find(k => k.stav === 'pending' && k.id) : null;
-  const e = live ? (ed()[live.id] ||= { subject: live.predmet || 'Re: ' + (m.predmet || ''), body: live.text || '', actions: [] }) : null;
+  const e = live ? (ed()[live.id] ||= { subject: live.predmet || 'Re: ' + (m.predmet || ''), body: live.text || '', actions: [], files: [] }) : null;
   return `<div class="conv" data-el="konverzace">
     <header class="conv-head">
       <a class="btn btn-icon btn-quiet conv-back" href="#/inbox" aria-label="Zpět na seznam">${icon('arrowL')}</a>
@@ -54,7 +62,7 @@ function conversation(id) {
         <p class="muted small row wrap-row"><span>${esc(m.od || '')}</span>${m.email ? `<span>·</span><span class="trunc">${esc(m.email)}</span>` : ''}${m.objednavka ? `<span>·</span><a class="link" href="${orderHref(m.objednavka)}">${esc(m.objednavka)}</a>` : '<span>·</span><span>bez objednávky</span>'} ${msgBadge(m.stav)}</p></div>
     </header>
     <ol class="msgs" data-scroll="msgs-${esc(m.id)}" aria-label="Zprávy">
-      <li class="msg"><div class="bubble">${br(m.text_zakaznika || '(prázdná zpráva)')}</div><div class="msg-meta">${esc(m.od || 'Zákazník')} · ${tShort(m.kdy)}</div></li>
+      <li class="msg"><div class="bubble">${br(m.text_zakaznika || '(prázdná zpráva)')}</div>${files(m.prilohy)}<div class="msg-meta">${esc(m.od || 'Zákazník')} · ${tShort(m.kdy)}${(m.prilohy || []).length ? ' · ' + count(m.prilohy.length, 'příloha', 'přílohy', 'příloh') : ''}</div></li>
       ${ks.map((k, i) => k === live ? (k.uvaha || k.kategorie ? `<li class="msg team"><div class="reason"><b>Koncept od Tužky${k.kategorie ? ' · ' + esc(KAT[k.kategorie] || k.kategorie) : ''}${k.jistota != null ? ` · jistota ${pct(k.jistota * 100)}` : ''}</b>${k.uvaha ? `<span>${esc(k.uvaha)}</span>` : ''}<span>Text je níže k úpravě.</span></div></li>` : '') : draftHtml(k, i === ks.length - 1)).join('')}
       ${!ks.length ? `<li class="muted small conv-new">${m.stav === 'ignored' || m.stav === 'spam' ? 'Tužka zprávu vyhodnotila jako nevyžadující odpověď.' : 'Koncept odpovědi zatím není.'}</li>` : ''}
       ${(m.vlakno || []).length ? `<li class="muted small">Ve vlákně: ${m.vlakno.map(t => `<a class="link" href="#/inbox/${esc(t.id)}">${t.smer === 'out' ? 'odpověď' : 'zpráva'} ${tShort(t.kdy)}</a>`).join(', ')}</li>` : ''}
@@ -64,7 +72,8 @@ function conversation(id) {
       <label class="label" for="in-body">Odpověď zákazníkovi (můžete upravit)</label>
       <textarea class="textarea" id="in-body" data-k="in-body" data-input="in-body" data-arg="${esc(live.id)}" rows="7" maxlength="8000" data-ctrl-enter>${esc(e.body)}</textarea>
       ${(live.akce || []).filter(a => a.stav === 'proposed').length ? `<fieldset class="rv-checks"><legend class="label">Navržené akce (provedou se jen zaškrtnuté)</legend>${live.akce.filter(a => a.stav === 'proposed').map(a => `<label class="check"><input type="checkbox" data-change="in-action" data-draft="${esc(live.id)}" data-arg="${esc(a.id)}" ${e.actions.includes(a.id) ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span>${esc(AKCE[a.druh] || a.druh)}${a.parametry?.amount || a.parametry?.castka ? ' ' + esc(a.parametry.amount || a.parametry.castka) + NB + 'Kč' : ''}</span></label>`).join('')}</fieldset>` : ''}
-      <div class="row wrap-row"><span class="muted small grow">Po schválení odejde odpověď z info@ do minuty.</span>
+      ${data.supportUpload ? `<div class="att-pick">${files(e.files, live.id)}<label class="btn btn-quiet${e.busy ? ' is-busy' : ''}">${icon('plus', 18)}Přiložit obrázek<input class="sr" type="file" accept="image/*,application/pdf" multiple data-change="in-file" data-draft="${esc(live.id)}" ${e.busy || e.files.length >= 5 ? 'disabled' : ''}></label>${e.busy ? '<span class="muted small">Nahrávám…</span>' : ''}</div>` : ''}
+      <div class="row wrap-row"><span class="muted small grow">Po schválení odejde odpověď z info@ do minuty${e.files.length ? ' i s ' + count(e.files.length, 'přílohou', 'přílohami', 'přílohami') : ''}.</span>
         <button type="button" class="btn" data-act="discuss" data-arg="Podívej se na zprávu podpory ${esc(m.id)} (${esc(m.predmet || '')}). Je navržená odpověď v pořádku a můžu ji poslat?">${icon('spark', 18)}Probrat s${NB}Tužkou</button>
         <button class="btn btn-primary" data-k="in-send" ${e.body.trim() && e.subject.trim() ? '' : 'disabled'}>${icon('send', 18)}Schválit a odeslat</button></div>
     </form>` : `<div class="composer" data-el="odpoved">
@@ -101,12 +110,23 @@ export default {
     view: el => { ui.f.inbox = el.dataset.arg; set({}); },
     'in-reload': () => { reload('inbox'); reload('message'); },
     discuss: el => discuss(el.dataset.arg),
+    'in-file': async el => {
+      const e = ed()[el.dataset.draft]; if (!e) return;
+      const picked = [...(el.files || [])].slice(0, 5 - e.files.length); el.value = '';
+      if (!picked.length) return;
+      e.busy = true; set({});
+      try { for (const f of picked) e.files.push(await data.supportUpload(el.dataset.draft, f)); }
+      catch (err) { toast(err.message || 'Nahrání se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
+      finally { e.busy = false; set({}); }
+    },
+    'in-file-x': el => { const e = ed()[el.dataset.draft]; if (!e) return; e.files.splice(Number(el.dataset.arg), 1); set({}); },
     'in-action': el => { const e = ed()[el.dataset.draft]; if (!e) return; e.actions = el.checked ? [...new Set([...e.actions, el.dataset.arg])] : e.actions.filter(x => x !== el.dataset.arg); },
     'in-approve': async form => {
       const id = form.dataset.draft, e = ed()[id]; if (!e || !e.body.trim() || !e.subject.trim()) return;
       const res = use('message:' + form.dataset.arg, () => data.message(form.dataset.arg)), to = res.data?.email || 'zákazníkovi';
-      if (!(await confirm({ title: 'Schválit a odeslat odpověď?', ok: 'Schválit a odeslat', el: 'potvrdit-odpoved', body: `<p>Odpověď odejde na ${esc(to)} do minuty.${e.actions.length ? ` Provede se i ${count(e.actions.length, 'akce', 'akce', 'akcí')}.` : ''}</p>` }))) return;
-      try { await data.supportApprove(id, e.subject.trim(), e.body.trim(), e.actions); delete ed()[id]; toast('Schváleno, odpověď odejde do minuty', { ico: 'send' }); reload('inbox'); reload('message:' + form.dataset.arg); reload('overview'); }
+      if (!(await confirm({ title: 'Schválit a odeslat odpověď?', ok: 'Schválit a odeslat', el: 'potvrdit-odpoved', body: `<p>Odpověď odejde na ${esc(to)} do minuty.${e.files.length ? ` Přiloží se ${count(e.files.length, 'soubor', 'soubory', 'souborů')}.` : ''}${e.actions.length ? ` Provede se i ${count(e.actions.length, 'akce', 'akce', 'akcí')}.` : ''}</p>` }))) return;
+      try { if (data.supportDraftFiles && e.files.length) await data.supportDraftFiles(id, e.files);
+        await data.supportApprove(id, e.subject.trim(), e.body.trim(), e.actions); delete ed()[id]; toast('Schváleno, odpověď odejde do minuty', { ico: 'send' }); reload('inbox'); reload('message:' + form.dataset.arg); reload('overview'); }
       catch (err) { toast(err.message || 'Schválení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
     },
   },

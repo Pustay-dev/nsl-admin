@@ -169,7 +169,7 @@ export async function inbox() {
 export async function message(id) {
   const r = await rpc('admin_support_get', { p_id: id }), m = r.message, d = r.draft;
   return { id: m.id, predmet: m.subject, kdy: m.received_at, stav: m.status, objednavka: m.shopify_order_name, od: m.from_name || (m.from_email || '').split('@')[0], email: m.from_email, sparovano: m.match_kind,
-    text_zakaznika: m.body_text,
+    text_zakaznika: m.body_text, prilohy: await supportFiles(m.id).catch(() => []),
     koncepty: d ? [{ id: d.id, stav: d.status, kategorie: d.category, jistota: d.confidence, uvaha: d.reasoning, predmet: d.subject, text: d.body_text, upraveno_clovekem: d.edited, auto: d.auto,
       vytvoreno: d.created_at, odeslano: d.sent_at, schvalil: (d.approved_by || '').split('@')[0],
       akce: (r.actions || []).map(a => ({ id: a.id, druh: a.kind, stav: a.status, parametry: a.params, chyba: a.error_code })) }] : [],
@@ -210,6 +210,20 @@ export async function signed(path, bucket = 'previews') {
   if (data?.signedUrl) signedCache.set(k, { url: data.signedUrl, exp: now() + 840_000 });
   return data?.signedUrl || null;
 }
+// Inbox files: customers' attachments (copied from info@ every 3 min) and images we attach to a reply.
+export async function supportFiles(messageId) {
+  const rows = (await rpc('admin_support_attachments', { p_message_id: messageId })) || [];
+  return Promise.all(rows.map(async a => ({ ...a, url: await signed(a.path, 'support-attachments') })));
+}
+export async function supportUpload(draftId, file) {
+  if (file.size > 10_000_000) throw new Error('Soubor je větší než 10 MB.');
+  const safe = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '_').slice(-80) || 'priloha';
+  const path = `out/${draftId}/${Date.now()}-${safe}`, mime = file.type || 'application/octet-stream';
+  const { error } = await (await sb()).storage.from('support-attachments').upload(path, file, { contentType: mime });
+  if (error) throw new Error('Nahrání se nepovedlo: ' + error.message);
+  return { path, filename: file.name, mime, url: await signed(path, 'support-attachments') };
+}
+export const supportDraftFiles = (draftId, files) => rpc('admin_support_draft_attachments', { p_draft_id: draftId, p_files: files.map(({ path, filename, mime }) => ({ path, filename, mime })) });
 export async function printUrl(item) { const p = await rpc('admin_order_print_path', { p_item: item }); return p ? signed(p, 'print-files') : null; }
 
 // Tužka: the conversation runs server-side (Edge function atelier-tuzka, Claude with the team's API credits).
