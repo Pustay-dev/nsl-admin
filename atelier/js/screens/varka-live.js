@@ -93,7 +93,7 @@ function balicek() {
     ${B.out.chyby.length ? `<div class="note warn">${icon('alert', 18)}<p><b>Nepovedlo se (${B.out.chyby.length}):</b><br>${B.out.chyby.map(esc).join('<br>')}</p></div>` : ''}</section>`;
   if (!items.length && !B.run) return '';
   return `<section class="card" data-el="varka-balicek"><div class="row"><div class="grow"><h2>${esc(BALICEK.nazev)} připravená k odeslání</h2>
-    <p class="ink2 small">${orders + 3} objednávek (${items.length} portrétů ke schválení + ${BALICEK.zaradit.length} dřív schválené položky #1085, #1128, #1208). Ruční případy (#1022, #1161, #1212, #1215, #1216, #1223, #1229, #1259, #1260, #1264, #1278, #1280, #1288, #1296, #1307) v balíčku nejsou.</p></div>
+    <p class="ink2 small">${orders + 3} objednávek (${items.length} portrétů ke schválení + ${BALICEK.zaradit.length} dřív schválené položky #1085, #1128, #1208). Ruční případy (#1022, #1161, #1212, #1235, #1215, #1216, #1223, #1229, #1259, #1260, #1264, #1278, #1280, #1288, #1296, #1307) v balíčku nejsou.</p></div>
     <button type="button" class="btn btn-lg btn-primary" data-act="vlb-go" ${B.run ? 'disabled' : ''}>${icon('check', 18)}${B.run ? `Odesílám ${B.n}/${B.of}…` : 'Odeslat várku do KvikTisku'}</button></div></section>`;
 }
 
