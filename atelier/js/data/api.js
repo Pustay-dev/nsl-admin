@@ -36,7 +36,7 @@ const MESSAGES = {
   SUPPORT_CODE_WITHOUT_ACTION: 'Text obsahuje {{kod_slevy}}, ale není zaškrtnutá akce se slevovým kódem.',
   SEND_BACK_NOTE_REQUIRED: 'Vrácení do výroby potřebuje komentář, co upravit.',
   SUPPLIER_SEND_IN_PROGRESS: 'Objednávka se právě předává tiskárně, teď ji měnit nejde.',
-  SIZE_NOT_SUPPORTED: 'Tuhle velikost tiskárně automaticky poslat neumíme (jen 20 × 30, 40 × 60, 60 × 90).',
+  SIZE_NOT_SUPPORTED: 'Tuhle velikost nastavit neumíme (jen 20 × 30, 40 × 60, 60 × 90 a 90 × 135).',
   PORTRAIT_REPAIR_IN_PROGRESS: 'Na portrétu právě běží oprava.',
   NO_RELEASABLE_HOLD: 'Objednávka nemá ruční pozastavení, které by šlo uvolnit (holdy ze Shopify se uvolňují tam).',
   AUTO_DISPATCH_NOT_PENDING: 'Žádné automatické odeslání nečeká.',
