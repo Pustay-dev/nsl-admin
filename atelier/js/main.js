@@ -4,11 +4,11 @@ import { ui, set, onUi, toast, undoToast, dismiss, settle, confirmHtml, renderTo
 import { esc, czTypo, norm } from './format.js';
 import { icon } from './icons.js';
 import { logo } from './art.js';
-import { route as routeOf, go } from './router.js';
+import { route as routeOf, go, openOrder } from './router.js';
 import dnes from './screens/dnes.js';
 import varka from './screens/varka.js';
 import varkaLive from './screens/varka-live.js';
-import objednavky from './screens/objednavky.js';
+import objednavky, { detail as orderDetail } from './screens/objednavky.js';
 import inbox from './screens/inbox.js';
 import zakaznici from './screens/zakaznici.js';
 import finance from './screens/finance.js';
@@ -90,7 +90,7 @@ function commands() {
     { g: 'Akce', label: 'Obnovit ukázková data', ico: 'refresh', run: () => { store.resetDemo(); toast('Ukázková data obnovena', { ico: 'refresh' }); go('dnes'); } },
   );
   if (LIVE) {
-    (peek('orders') || []).forEach(o => cmd.push({ g: 'Objednávky', label: o.cislo || '#' + o.id, ico: 'box', hint: '', run: () => go('objednavky/' + o.id) }));
+    (peek('orders') || []).forEach(o => cmd.push({ g: 'Objednávky', label: o.cislo || '#' + o.id, ico: 'box', hint: '', run: () => openOrder(o.id) }));
     (peek('inbox') || []).forEach(m => cmd.push({ g: 'Zprávy', label: (m.predmet || '(bez předmětu)') + ' · ' + (m.od || ''), ico: 'chat', hint: '', run: () => go('inbox/' + m.id) }));
     return cmd;
   }
@@ -170,7 +170,7 @@ function render() {
   app.innerHTML = shell(r, scr.render(ctx));
   const m = ui.modal;
   const layerHtml = m ? (m.type === 'confirm' ? confirmHtml(m) : m.type === 'palette' ? paletteHtml() : m.type === 'help' ? helpHtml() : m.type === 'more' ? moreHtml() : m.html?.() || '')
-    : scr.layer?.(ctx) || '';
+    : r.o && r.id !== 'objednavky' ? orderDetail(r.o, '#/' + r.path) : scr.layer?.(ctx) || '';
   layer.innerHTML = layerHtml;
   document.body.style.overflow = layerHtml ? 'hidden' : '';
   for (const el of document.querySelectorAll('[data-css]')) for (const decl of el.dataset.css.split(';')) { const i = decl.indexOf(':'); if (i > 0) el.style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim()); } // CSP-safe inline styles
@@ -178,7 +178,7 @@ function render() {
   document.title = (scr.title?.(ctx) || 'Studio') + ' · nechsenakreslit.cz Ateliér';
 
   document.querySelectorAll('[data-scroll]').forEach(el => { if (scrolls[el.dataset.scroll] != null) el.scrollTop = scrolls[el.dataset.scroll]; });
-  const layerKey = m ? 'm:' + m.type : layerHtml ? 'd:' + r.id + '/' + r.params.join('/') : '';
+  const layerKey = m ? 'm:' + m.type : layerHtml ? 'd:' + r.id + '/' + r.params.join('/') + (r.o ? '?o=' + r.o : '') : '';
   if (layerKey && layerKey !== lastLayerKey) {
     if (!lastLayerKey) returnFocus = fk || returnFocus;
     (layer.querySelector('[data-autofocus]') || layer.querySelector('button,a,input,textarea'))?.focus({ preventScroll: true });
@@ -202,7 +202,7 @@ addEventListener('hashchange', () => { if (ui.modal && ui.modal.type !== 'confir
 
 // ---------- events ----------
 const GLOBAL = {
-  nav: el => go(el.dataset.arg.replace(/^#\//, '')),
+  nav: el => { const m = el.dataset.arg.match(/^#\/objednavky\/#?([0-9]{1,20})$/); if (m && route().id !== 'objednavky') return openOrder(m[1]); go(el.dataset.arg.replace(/^#\//, '')); },
   palette: () => set({ modal: { type: 'palette', q: '', sel: 0 } }),
   help: () => set({ modal: { type: 'help' } }),
   more: () => set({ modal: { type: 'more' } }),
@@ -215,9 +215,18 @@ const GLOBAL = {
   'auth-out': () => signOut(),
   'pal-run': el => { const c = paletteResults()[Number(el.dataset.arg)]; set({ modal: null }); c?.run(); },
 };
+// Order panel over any screen: its buttons and forms come from Objednávky.
+const ORDER_ACT = /^(o-print|o-addr|o-cancel|sm-|discuss$)/;
+// Any link to an order detail opens the panel over the current screen instead of switching to Objednávky.
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="#/objednavky/"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+  const m = a.getAttribute('href').match(/^#\/objednavky\/#?([0-9]{1,20})$/); if (!m || route().id === 'objednavky') return;
+  e.preventDefault(); e.stopImmediatePropagation(); openOrder(m[1]);
+}, true);
 function dispatch(name, el, e) {
   const scr = SCREENS[route().id];
-  const fn = GLOBAL[name] || scr.act?.[name] || Object.values(SCREENS).find(x => x.act?.[name] && x.shared?.includes(name))?.act[name];
+  const fn = GLOBAL[name] || scr.act?.[name] || Object.values(SCREENS).find(x => x.act?.[name] && x.shared?.includes(name))?.act[name]
+    || (route().o && ORDER_ACT.test(name) ? objednavky.act[name] : null);
   if (fn) { fn(el, e); return true; }
   return false;
 }
@@ -231,7 +240,7 @@ document.addEventListener('change', e => { const el = e.target.closest('[data-ch
 document.addEventListener('input', e => {
   const el = e.target.closest('[data-input]'); if (!el) return;
   if (el.dataset.input === 'pal-q') { ui.modal.q = el.value; ui.modal.sel = 0; schedule(); return; }
-  const scr = SCREENS[route().id]; scr.input?.[el.dataset.input]?.(el, e);
+  const r = route(), scr = SCREENS[r.id]; (scr.input?.[el.dataset.input] || (r.o ? objednavky.input[el.dataset.input] : null))?.(el, e);
 });
 document.addEventListener('submit', e => { const f = e.target.closest('[data-submit]'); if (f) { e.preventDefault(); dispatch(f.dataset.submit, f, e); } });
 
@@ -267,6 +276,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (ui.modal) { e.preventDefault(); GLOBAL['modal-cancel'](); return; }
     const r = route(), scr = SCREENS[r.id];
+    if (r.o && r.id !== 'objednavky') { e.preventDefault(); location.hash = '#/' + r.path; return; }
     if (scr.escape?.(r)) { e.preventDefault(); return; }
     if (r.params.length && scr.layer) { e.preventDefault(); go(r.id); return; }
   }

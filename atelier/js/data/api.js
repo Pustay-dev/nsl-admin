@@ -38,7 +38,7 @@ const MESSAGES = {
   SUPPLIER_SEND_IN_PROGRESS: 'Objednávka se právě předává tiskárně, teď ji měnit nejde.',
   SIZE_NOT_SUPPORTED: 'Tuhle velikost nastavit neumíme (jen 20 × 30, 40 × 60, 60 × 90 a 90 × 135).',
   PORTRAIT_REPAIR_IN_PROGRESS: 'Na portrétu právě běží oprava.',
-  NO_RELEASABLE_HOLD: 'Objednávka nemá ruční pozastavení, které by šlo uvolnit (holdy ze Shopify se uvolňují tam).',
+  NO_RELEASABLE_HOLD: 'Objednávka nemá pozastavení, které by šlo uvolnit tady (systémové holdy a storna ze Shopify se uvolňují jinde).',
   AUTO_DISPATCH_NOT_PENDING: 'Žádné automatické odeslání nečeká.',
   TRACKING_LINE_NOT_PENDING: 'GLS řádek už někdo vyřešil.',
   ORDER_NUMBER_NOT_FOUND: 'Objednávka s tímto číslem neexistuje.',
