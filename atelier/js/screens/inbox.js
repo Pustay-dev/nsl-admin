@@ -60,6 +60,7 @@ function conversation(id) {
       <a class="btn btn-icon btn-quiet conv-back" href="#/inbox" aria-label="Zpět na seznam">${icon('arrowL')}</a>
       <div class="grow"><h2>${esc(m.predmet || '(bez předmětu)')}</h2>
         <p class="muted small row wrap-row"><span>${esc(m.od || '')}</span>${m.email ? `<span>·</span><span class="trunc">${esc(m.email)}</span>` : ''}${m.objednavka ? `<span>·</span><a class="link" href="${orderHref(m.objednavka)}">${esc(m.objednavka)}</a>` : '<span>·</span><span>bez objednávky</span>'} ${msgBadge(m.stav)}</p></div>
+      ${WRITES && data.supportSetStatus && ['new', 'awaiting_approval', 'needs_review', 'ignored'].includes(m.stav) ? `<button type="button" class="btn btn-sm" data-act="in-answered" data-arg="${esc(m.id)}" data-el="oznacit-odpovezene">${icon('check', 16)}Označit jako odpovězené</button>` : ''}
     </header>
     <ol class="msgs" data-scroll="msgs-${esc(m.id)}" aria-label="Zprávy">
       <li class="msg"><div class="bubble">${br(m.text_zakaznika || '(prázdná zpráva)')}</div>${files(m.prilohy)}<div class="msg-meta">${esc(m.od || 'Zákazník')} · ${tShort(m.kdy)}${(m.prilohy || []).length ? ' · ' + count(m.prilohy.length, 'příloha', 'přílohy', 'příloh') : ''}</div></li>
@@ -121,6 +122,12 @@ export default {
     },
     'in-file-x': el => { const e = ed()[el.dataset.draft]; if (!e) return; e.files.splice(Number(el.dataset.arg), 1); set({}); },
     'in-action': el => { const e = ed()[el.dataset.draft]; if (!e) return; e.actions = el.checked ? [...new Set([...e.actions, el.dataset.arg])] : e.actions.filter(x => x !== el.dataset.arg); },
+    'in-answered': async el => {
+      const id = el.dataset.arg;
+      if (!(await confirm({ title: 'Označit jako odpovězené?', ok: 'Označit', el: 'potvrdit-odpovezene', body: '<p>Použijte, když jste zákazníkovi odpověděli jinak (telefon, vlastní mail). Neodeslaný koncept Tužky se zahodí a nic neodejde.</p>' }))) return;
+      try { await data.supportSetStatus(id, 'answered'); toast('Označeno jako odpovězené', { ico: 'check' }); reload('inbox'); reload('message:' + id); reload('overview'); }
+      catch (err) { toast(err.message || 'Označení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
+    },
     'in-approve': async form => {
       const id = form.dataset.draft, e = ed()[id]; if (!e || !e.body.trim() || !e.subject.trim()) return;
       const res = use('message:' + form.dataset.arg, () => data.message(form.dataset.arg)), to = res.data?.email || 'zákazníkovi';

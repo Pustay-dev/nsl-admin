@@ -42,6 +42,8 @@ const MESSAGES = {
   ORDER_NUMBER_NOT_FOUND: 'Objednávka s tímto číslem neexistuje.',
   MAIL_NOT_RESOLVABLE: 'Tenhle mail už vyřešit nejde (stav se mezitím změnil).',
   MAIL_NOT_FOUND: 'Mail neexistuje.',
+  INVALID_STATUS: 'Označení jako odpovězené ještě není v databázi zapnuté (čeká na schválení).',
+  SUPPORT_STATUS_LOCKED: 'Zprávu teď označit nejde: odpověď se právě odesílá nebo ji Tužka zpracovává.',
   NOT_DEPLOYED_RPC: 'Tahle akce ještě není v databázi zapnutá (čeká na schválení).',
   DIRECTOR_SOURCE_CHANGED: 'Styl se mezitím změnil. Návrh je zastaralý, bot pošle nový.',
   DIRECTOR_EXPIRED: 'Návrh vypršel. Bot pošle nový.',
@@ -186,6 +188,7 @@ export async function message(id) {
 export const CAN_WRITE = true;
 export const qcDecide = (item, revision, action, note = '') => rpc('admin_order_qc', { p_item: item, p_revision: revision, p_action: action, p_note: note }).finally(() => { itemsP = null; });
 export const queueSupplierZip = (item, revision) => rpc('admin_mail_queue_supplier_zip', { p_item: item, p_revision: revision }).finally(() => { itemsP = null; });
+export const supportSetStatus = (id, status) => rpc('admin_support_set_status', { p_message_id: id, p_status: status });
 export const supportApprove = (draftId, subject, body, actionIds = []) => rpc('admin_support_approve', { p_draft_id: draftId, p_subject: subject, p_body: body, p_actions: actionIds });
 // Steps Tužka can propose. Each maps to one guarded RPC; the database re-checks state, locks and revision.
 const STEP = {
