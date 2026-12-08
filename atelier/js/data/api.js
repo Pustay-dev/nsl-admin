@@ -200,15 +200,37 @@ export async function runStep(p) {
   finally { itemsP = null; }
 }
 
-// Short-lived signed URLs for private files (print files, previews).
-const signedCache = new Map();
-export async function signed(path, bucket = 'previews') {
-  if (!path) return null;
+// Signed URLs for private files (print files, previews). Requests made in the same tick are signed together
+// (one createSignedUrls call per 100 paths, like the old admin), valid 1 h, cached 55 min.
+const signedCache = new Map(), signWait = new Map();
+let signTimer = null;
+export function forget(path, bucket = 'previews') { signedCache.delete(bucket + ':' + path); }
+export function signed(path, bucket = 'previews') {
+  if (!path) return Promise.resolve(null);
   const k = bucket + ':' + path, hit = signedCache.get(k);
-  if (hit && hit.exp > now()) return hit.url;
-  const { data } = await (await sb()).storage.from(bucket).createSignedUrl(path, 900);
-  if (data?.signedUrl) signedCache.set(k, { url: data.signedUrl, exp: now() + 840_000 });
-  return data?.signedUrl || null;
+  if (hit && hit.exp > now()) return Promise.resolve(hit.url);
+  return new Promise(res => {
+    if (!signWait.has(k)) signWait.set(k, { bucket, path, waiters: [] });
+    signWait.get(k).waiters.push(res);
+    clearTimeout(signTimer); signTimer = setTimeout(signFlush, 20);
+  });
+}
+async function signFlush() {
+  const batch = [...signWait.values()]; signWait.clear();
+  const by = {};
+  for (const b of batch) (by[b.bucket] ||= []).push(b);
+  const c = await sb();
+  for (const [bucket, list] of Object.entries(by)) {
+    for (let i = 0; i < list.length; i += 100) {
+      const chunk = list.slice(i, i + 100);
+      const { data } = await c.storage.from(bucket).createSignedUrls(chunk.map(x => x.path), 3600).catch(() => ({ data: null }));
+      chunk.forEach((x, n) => {
+        const url = data?.[n]?.signedUrl || null;
+        if (url) signedCache.set(bucket + ':' + x.path, { url, exp: now() + 3_300_000 });
+        x.waiters.forEach(w => w(url));
+      });
+    }
+  }
 }
 // Inbox files: customers' attachments (copied from info@ every 3 min) and images we attach to a reply.
 export async function supportFiles(messageId) {

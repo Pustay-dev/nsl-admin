@@ -14,7 +14,8 @@ import { BALICEK, vyber, odeslat } from '../varka-balicek.js';
 
 const REASONS = ['Obličej neodpovídá fotce', 'Chyba v rukou, očích nebo prstech', 'Neodpovídá zvolenému stylu', 'Nízká kvalita pro tisk', 'Nesplňuje přání zákazníka'];
 const B = (ui.f.vlb ||= { all: null, run: false, n: 0, of: 0, out: null });
-const S = (ui.f.vl ||= { list: null, status: 'idle', error: null, idx: 0, busy: false, returning: false, reason: '', text: '', urls: {}, done: [] });
+const S = (ui.f.vl ||= { list: null, status: 'idle', error: null, idx: 0, busy: false, returning: false, reason: '', text: '', urls: {}, th: {}, q: '', done: [] });
+S.th ||= {}; S.q ??= '';
 const PLACE = { kind: 'person', skin: '#F2D3BD', hair: '#5B4636', hairStyle: 'short', cloth: '#B9A6F2' };
 
 async function load(force) {
@@ -41,11 +42,52 @@ const checks = i => [[!!i.has_file, 'Tiskový soubor je uložený'], [i.payment 
 const ready = i => checks(i).every(c => c[0]);
 const siblings = i => S.list.filter(x => x.shopify_order_id === i.shopify_order_id);
 
-function strip() {
-  const from = Math.max(0, Math.min(S.idx - 6, S.list.length - 24)), part = S.list.slice(from, from + 24);
-  return `<ol class="rv-strip" aria-label="Fronta ke kontrole">${part.map((i, k) => { const n = from + k, u = S.urls[i.id];
-    return `<li><button type="button" class="rv-thumb ${n === S.idx ? 'is-current' : ''}" data-act="vl-go" data-arg="${n}" aria-label="${esc(i.order_name || '')}" ${n === S.idx ? 'aria-current="true"' : ''} data-k="vlt-${n}">${u?.thumb ? `<img src="${esc(u.thumb)}" alt="">` : portrait(PLACE, 'pastel')}</button></li>`; }).join('')}
-    ${S.list.length > from + 24 ? `<li class="rv-more muted small">+${S.list.length - from - 24}</li>` : ''}</ol>`;
+// All customer previews of the queue at once (small thumbnail.jpg, signed in batches of 100), like the old admin.
+function thumbs() {
+  for (const i of S.list) if (i.thumb && !(i.id in S.th)) {
+    S.th[i.id] = null;
+    data.signed(i.thumb).then(u => { S.th[i.id] = u; scheduleSet(); }).catch(() => {});
+  }
+}
+let setT = null;
+const scheduleSet = () => { clearTimeout(setT); setT = setTimeout(() => set({}), 60); };
+// An expired signature (page open for hours) shows as a broken image: drop it and sign again, once per load.
+if (!window.__vlImgRetry) {
+  window.__vlImgRetry = true;
+  document.addEventListener('error', e => {
+    const img = e.target; if (!(img instanceof HTMLImageElement) || !img.dataset.vlId || img.dataset.retried) return;
+    const it = S.list?.find(x => x.id === img.dataset.vlId); if (!it?.thumb) return;
+    img.dataset.retried = '1'; data.forget?.(it.thumb); delete S.th[it.id]; thumbs();
+  }, true);
+}
+
+// Search: comma or space separated tokens. Numbers match the order number (exactly or by its ending: 9, 83, 299),
+// anything else matches the e-mail or the customer's name.
+const digits = v => String(v ?? '').replace(/[^0-9]/g, '');
+function matches(i, tokens) {
+  if (!tokens.length) return true;
+  const num = digits(i.order_name), mail = String(i.email || '').toLowerCase(), name = String(i.customer_name || '').toLowerCase();
+  return tokens.some(t => /^#?\d+$/.test(t) ? num.endsWith(digits(t)) : mail.includes(t) || name.includes(t));
+}
+const tokensOf = q => String(q || '').toLowerCase().split(/[,;\s]+/).map(t => t.trim()).filter(Boolean);
+const sizeLabel = i => `${MATERIAL[i.material] || i.material || ''} ${String(i.size || '').replace('x', NB + '×' + NB)}${i.size ? NB + 'cm' : ''}${i.qty > 1 ? ' · ' + i.qty + NB + 'ks' : ''}`.trim();
+
+function groups() {
+  const tokens = tokensOf(S.q), by = new Map();
+  S.list.forEach((i, n) => { if (!matches(i, tokens)) return; const k = String(i.shopify_order_id); if (!by.has(k)) by.set(k, []); by.get(k).push([i, n]); });
+  const list = [...by.values()];
+  const search = `<label class="search rv-search"><span class="sr">Hledat ve frontě</span>${icon('search', 18)}<input class="input" data-search data-input="vl-q" data-k="vl-q" value="${esc(S.q)}" placeholder="Čísla objednávek (9, 83, 299) nebo e-mail" autocomplete="off"><kbd>/</kbd></label>`;
+  const shown = list.reduce((a, g) => a + g.length, 0);
+  return `<section class="card rv-queue" data-el="fronta-objednavek">
+    <div class="row">${search}<span class="muted small">${tokens.length ? `Nalezeno ${count(list.length, 'objednávka', 'objednávky', 'objednávek')}, ${count(shown, 'portrét', 'portréty', 'portrétů')}` : `${count(list.length, 'objednávka', 'objednávky', 'objednávek')}, ${count(S.list.length, 'portrét', 'portréty', 'portrétů')}`}</span></div>
+    ${list.length ? `<div class="rv-groups">${list.map(g => { const i0 = g[0][0];
+      return `<section class="rv-group" aria-label="${esc(i0.order_name || '')}"><h3><span class="rv-num">${esc(i0.order_name || '#' + i0.shopify_order_id)}</span><span class="muted small">${esc(i0.customer_name || '')}</span></h3>
+        <ol class="rv-tiles">${g.map(([i, n]) => { const u = S.th[i.id];
+          return `<li><button type="button" class="rv-tile ${n === S.idx ? 'is-current' : ''}" data-act="vl-go" data-arg="${n}" aria-label="${esc((i.order_name || '') + ' ' + sizeLabel(i))}" ${n === S.idx ? 'aria-current="true"' : ''} data-k="vlt-${n}">
+            <span class="rv-tile-img">${u ? `<img src="${esc(u)}" alt="" loading="lazy" data-vl-id="${esc(i.id)}">` : portrait(PLACE, 'pastel')}${i.hold ? '<span class="badge warn rv-flag">Pozastaveno</span>' : i.edit_note ? '<span class="badge lilac rv-flag">Úprava</span>' : ''}</span>
+            <span class="rv-size">${esc(sizeLabel(i))}</span></button></li>`; }).join('')}</ol></section>`; }).join('')}</div>`
+      : `<p class="muted">Nic neodpovídá hledání.</p>`}
+  </section>`;
 }
 
 function itemView(i) {
@@ -63,7 +105,7 @@ function itemView(i) {
     <section class="card rv-stage" data-el="tiskovy-soubor" aria-label="Tiskový soubor">
       <figure class="rv-portrait rv-print">${u.print ? `<a href="${esc(u.print)}" target="_blank" rel="noopener" title="Otevřít v plné velikosti"><img src="${esc(u.print)}" alt="Tiskový soubor ${esc(i.order_name || '')}"></a>` : u.loading ? '<div class="skeleton sk-block"></div>' : `<div class="rv-noimg">${icon('alert', 22)}<span>${i.has_file ? 'Tiskový soubor se nepodařilo načíst.' : 'Tiskový soubor zatím není.'}</span></div>`}
         <figcaption><span class="badge lilac">${esc(i.style || 'styl neuveden')}</span></figcaption></figure>
-      ${u.thumb ? `<figure class="rv-photo"><img src="${esc(u.thumb)}" alt="Náhled, který viděl zákazník"><figcaption>Náhled zákazníka</figcaption></figure>` : ''}
+      ${(S.th[i.id] || u.thumb) ? `<figure class="rv-photo"><img src="${esc(S.th[i.id] || u.thumb)}" alt="Náhled, který viděl zákazník"><figcaption>Náhled zákazníka</figcaption></figure>` : ''}
     </section>
     <aside class="card rv-side" data-el="detail-portretu">
       <div class="rv-head"><span class="muted small">${S.idx + 1} z${NB}${S.list.length} · čeká ${age(i.at, n)}</span><h2>${esc(i.order_name || '#' + i.shopify_order_id)}</h2>
@@ -128,7 +170,7 @@ export default {
     else if (!S.list) body = '<section class="card"><div class="skeleton sk-block"></div></section>';
     else if (!S.list.length) body = `<section class="card rv-done" data-el="fronta-prazdna">${artDone()}<h2>Všechno zkontrolováno</h2><p class="ink2">${okN ? `Schválili jste ${count(okN, 'portrét', 'portréty', 'portrétů')}. ZIPy pro KvikTisk odcházejí automaticky do pár minut.` : 'Nové portréty se tu objeví po přípravě tiskového souboru.'}</p>
         <div class="row center"><a class="btn btn-lg btn-primary" href="#/dnes">Zpět na Dnes</a><a class="btn btn-lg" href="#/objednavky/s/submitted">Zobrazit v${NB}tiskárně</a></div></section>`;
-    else body = strip() + itemView(S.list[S.idx]);
+    else { thumbs(); body = groups() + itemView(S.list[S.idx]); }
     return `<div class="page varka">${head}${balicek()}${S.error && S.list ? `<div class="note warn">${icon('alert', 18)}<p>${esc(S.error)}</p></div>` : ''}${body}</div>`;
   },
   act: {
@@ -140,7 +182,7 @@ export default {
       try { B.out = await odeslat(data, await data.items(true), (n, of) => { B.n = n; B.of = of; set({}); }); }
       finally { B.run = false; reload('overview'); reload('orders'); load(true); }
     },
-    'vl-reload': () => { S.urls = {}; load(true); },
+    'vl-reload': () => { S.urls = {}; S.th = {}; load(true); },
     'vl-go': el => { const n = Number(el.dataset.arg); if (n < 0 || n >= S.list.length) return; S.idx = n; S.returning = false; S.reason = ''; S.text = ''; set({}); },
     'vl-approve': () => { const i = S.list[S.idx]; if (!i || !ready(i) || !S.urls[i.id]?.print) return; decide('approve', ''); },
     'vl-back': () => { S.returning = true; set({}); setTimeout(() => document.querySelector('[data-k="vlr-0"]')?.focus(), 0); },
@@ -152,7 +194,12 @@ export default {
       decide('reject', S.reason + (S.text.trim() ? ' – ' + S.text.trim() : ''));
     },
   },
-  input: { 'vl-text': el => { S.text = el.value; } },
+  input: {
+    'vl-text': el => { S.text = el.value; },
+    'vl-q': el => { S.q = el.value; const t = tokensOf(S.q), cur = S.list?.[S.idx];
+      if (t.length && cur && !matches(cur, t)) { const n = S.list.findIndex(i => matches(i, t)); if (n >= 0) S.idx = n; }
+      set({}); },
+  },
   keys(e) {
     if (!S.list?.length || !WRITES) return;
     const k = e.key.toLowerCase();
