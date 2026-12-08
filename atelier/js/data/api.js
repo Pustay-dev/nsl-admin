@@ -179,7 +179,7 @@ export async function inbox() {
   // An approved reply that is being sent counts as answered right away; if sending fails, the draft turns
   // failed/needs_review and the message is back among the open ones (Jakub 8. 12.).
   const sending = x => x.status === 'awaiting_approval' && ['approved', 'sending'].includes(x.draft_status);
-  return (r?.rows || []).filter(x => x.src === 'support').map(x => ({ id: x.id, kdy: x.at, predmet: x.subject, uryvek: x.snippet, stav: sending(x) ? 'answered' : x.status, odesila: sending(x), objednavka: x.order_name,
+  return (r?.rows || []).filter(x => x.src === 'support').map(x => ({ id: x.id, kdy: x.at, predmet: x.subject, uryvek: x.snippet, stav: sending(x) ? 'answered' : x.status, odesila: sending(x), objednavka: x.order_name, email: (x.email || '').toLowerCase() || null, session: x.session_id || null,
     od: x.name || (x.email || '').split('@')[0], koncept: x.draft_status ? { stav: x.draft_status, kategorie: null, jistota: null, auto: false, akce: x.actions ? Array(x.actions).fill('akce') : [] } : null }));
 }
 export async function message(id) {
@@ -335,3 +335,27 @@ export async function health(mode = 'read') {
   if (!r.ok) throw new ApiError(d.error || 'HTTP_' + r.status);
   return d;
 }
+
+// Inbox customer card: everything we know about the person in a conversation (orders by e-mail or order number,
+// previews, galleries of their sessions). Reads only; the same guarded RPCs as Objednávky and the old admin.
+const digits = v => String(v || '').replace(/[^0-9]/g, '');
+export async function customer({ email = '', orders = [], sessions = [] }) {
+  const all = await items(), e = String(email).toLowerCase(), on = new Set(orders.map(digits).filter(Boolean));
+  const its = all.filter(i => (e && String(i.email || '').toLowerCase() === e) || on.has(digits(i.order_name)));
+  const by = group(its);
+  const objednavky = [...by.values()].map(g => ({ id: String(g[0].shopify_order_id), cislo: nameOf(g[0]), at: g.reduce((a, i) => (ms(i.at) < ms(a) ? i.at : a), g[0].at),
+    polozky: g.map(i => ({ id: i.id, thumb: i.thumb, stav: i.production, styl: i.style, material: i.material, rozmer: i.size, gls: i.tracking || null })) }))
+    .sort((a, b) => ms(b.at) - ms(a.at));
+  return { jmeno: its.find(i => i.customer_name)?.customer_name || null, email: e || its[0]?.email || null, objednavky,
+    sessions: [...new Set([...sessions, ...its.map(i => i.session)].filter(Boolean))] };
+}
+export async function gallery(sessionIds) {
+  const rs = await Promise.all(sessionIds.slice(0, 4).map(id => rpc('admin_session', { p_id: id }).catch(() => null)));
+  const out = [];
+  rs.forEach((r, k) => { if (!r) return; const ordered = new Set((r.orders || []).map(o => o.image_id));
+    for (const i of r.images || []) out.push({ id: i.id, session: sessionIds[k], thumb: i.thumb || i.preview, preview: i.preview || i.thumb, styl: i.style, at: i.at, vybrano: !!i.selected, objednano: ordered.has(i.id) }); });
+  return out.sort((a, b) => ms(b.at) - ms(a.at));
+}
+// Read/unread in Inbox, per signed-in person (admin_user_prefs, max 20 kB): { since, ids: [8-char id prefixes] }.
+export const prefGet = key => rpc('admin_pref_get', { p_key: key });
+export const prefSet = (key, value) => rpc('admin_pref_set', { p_key: key, p_value: value });

@@ -486,3 +486,26 @@ td.neg { color: var(--bad); }
 .checklog.sec-list li > :first-child { width: auto; min-width: 0; }
 .checklog.sec-list li { align-items: center; }
 .checklog.sec-list li > .grow { flex: 1 1 auto; }
+/* Inbox: conversations + customer card */
+.th-n { flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--mist); color: var(--ink-2); font-size: var(--fs-12); display: inline-grid; place-items: center; }
+.thread.is-unread b { font-weight: 700; }
+.conv-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 264px; min-height: 0; height: 100%; }
+.conv-sep { align-self: center; text-align: center; padding: 2px 10px; border-radius: 10px; background: var(--mist); }
+.cust-card { border-left: 1px solid var(--line); padding: var(--s-5) var(--s-4); overflow-y: auto; display: flex; flex-direction: column; gap: var(--s-3); min-height: 0; }
+.cust-card > .row { gap: var(--s-3); align-items: center; }
+.cust-ords { display: flex; flex-direction: column; gap: var(--s-3); }
+.cust-ord .row { gap: var(--s-2); align-items: baseline; }
+.cust-ths { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: 6px; }
+.cust-ths a { display: flex; flex-direction: column; gap: 2px; width: 76px; }
+.cust-th { width: 76px; height: 76px; border-radius: 10px; object-fit: cover; background: var(--mist); display: block; }
+.cust-gal { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.cust-g { padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 8px; overflow: hidden; }
+.cust-g.is-ordered { box-shadow: 0 0 0 2px var(--ok); }
+.cust-gi { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: var(--mist); }
+@container page (max-width: 1100px) {
+  .conv-wrap { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .cust-card { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+}
+@container page (max-width: 1100px) { .inbox-conv { overflow-y: auto; } }
+.conv-meta { margin-top: 4px; overflow-wrap: anywhere; }
+.conv-acts { gap: var(--s-2); margin-top: var(--s-2); flex-wrap: wrap; }
