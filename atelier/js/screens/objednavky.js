@@ -49,6 +49,38 @@ function adresa(o, items, oid) {
       <button class="btn btn-primary" ${f.busy ? 'disabled' : ''}>${f.busy ? 'Ukládám…' : 'Uložit do DB a Shopify'}</button></div></form>`;
 }
 
+// Manual cancel (Jakub 8. 12.): nothing goes to KvikTisk and the order is cancelled in Shopify. Only after the confirm dialog.
+// Anything already at KvikTisk = warning only (the DB refuses it too: ALREADY_AT_SUPPLIER).
+const CANCEL_REASON = [['CUSTOMER', 'Zákazník si to rozmyslel'], ['STAFF', 'Chyba na naší straně'], ['OTHER', 'Jiný důvod']];
+function zrusit(o, items, oid) {
+  if (!WRITES || !data.cancelOrder) return '';
+  const name = o?.cislo || '#' + oid, f = (ui.f.cancel ||= {})[name];
+  const sent = items.filter(i => ['submitted', 'fulfilled'].includes(i.stav) || i.predano_tiskarne).length;
+  const done = items.length && items.every(i => i.stav === 'cancelled');
+  if (done) return `<div class="note" data-el="zruseno"><p><b>Objednávka je zrušená.</b> Do tisku nepůjde. Pokud ji Shopify pořád ukazuje jako aktivní, zkuste zápis znovu.</p>
+    <button type="button" class="btn btn-quiet" data-act="o-cancel-retry" data-arg="${esc(name)}" data-oid="${esc(oid)}">${icon('refresh', 18)}Zrušit znovu v${NB}Shopify</button></div>`;
+  if (sent) return `<div class="note warn" data-el="zrusit-nelze">${icon('alert', 18)}<p><b>Zrušit tady nejde:</b> ${count(sent, 'portrét už je', 'portréty už jsou', 'portrétů už je')} u KvikTisku. Napište jim mail (níže) a objednávku zrušte ručně v${NB}Shopify.</p></div>`;
+  if (!f) return `<div class="row wrap-row" data-el="zrusit"><span class="grow"></span><button type="button" class="btn btn-quiet txt-bad" data-act="o-cancel-open" data-arg="${esc(name)}">${icon('x', 18)}Zrušit objednávku</button></div>`;
+  return `<form class="card addr-form" data-submit="o-cancel-save" data-arg="${esc(name)}" data-oid="${esc(oid)}" data-el="zrusit-form">
+    <p class="section-title">Zrušit objednávku ${esc(name)}</p>
+    <p class="muted small">Nepůjde do tisku (vyřadí se z várky i fronty pro KvikTisk) a zruší se v${NB}Shopify. Zákazníkovi Shopify nic nepošle.</p>
+    <label class="label">Důvod<select class="input" data-change="o-cancel" data-arg="${esc(name)}" data-f="reason">${CANCEL_REASON.map(([k, l]) => `<option value="${k}" ${f.reason === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="label">Poznámka (uloží se do Shopify jako interní)<input class="input" data-input="o-cancel" data-arg="${esc(name)}" data-f="note" value="${esc(f.note || '')}" maxlength="200"></label>
+    <label class="row"><input type="checkbox" data-change="o-cancel" data-arg="${esc(name)}" data-f="refund" ${f.refund ? 'checked' : ''}> Vrátit peníze na původní platební metodu</label>
+    <div class="row wrap-row"><span class="grow"></span><button type="button" class="btn" data-act="o-cancel-close" data-arg="${esc(name)}">Zpět</button>
+      <button class="btn btn-primary" ${f.busy ? 'disabled' : ''}>${f.busy ? 'Ruším…' : 'Zrušit objednávku'}</button></div></form>`;
+}
+const CANCEL_ERR = { ALREADY_AT_SUPPLIER: 'Část objednávky už je u KvikTisku, tady ji zrušit nejde. Napište jim mail.', SUPPLIER_SEND_IN_PROGRESS: 'Zrovna se odesílá KvikTisku (nebo čeká na kontrolu odeslání). Zkuste to za minutu, případně napište KvikTisku.', ALREADY_CANCELLED: 'Objednávka už je zrušená.', ORDER_NOT_FOUND: 'Objednávku jsem nenašel.' };
+async function runCancel(name, oid, body, f) {
+  try {
+    const r = await data.cancelOrder({ order: name, ...body });
+    if (ui.f.cancel) delete ui.f.cancel[name];
+    const ok = r.shopify?.status === 'requested';
+    toast(ok ? `${name} zrušena: do tisku nepůjde, Shopify ji ruší${r.refund ? ' i s vrácením peněz' : ''}.` : `${name} zrušena v DB (do tisku nepůjde), ale Shopify se nepovedlo: ${r.shopify?.error || 'neznámá chyba'}`, { tone: ok ? undefined : 'warn', ico: ok ? 'check' : 'alert', ms: 10000 });
+    reload('order:' + oid); reload('order');
+  } catch (err) { if (f) f.busy = false; set({}); toast(CANCEL_ERR[err.message] || err.message || 'Zrušení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 9000 }); }
+}
+
 // Mails to KvikTisk: prepared drafts (edit + send) and a free mail with templates. Sent from business@ by n8n, CC vyroba@.
 const SM_STAV = { draft: ['Návrh', 'neutral'], queued: ['Odesílá se', 'warn'], sending: ['Odesílá se', 'warn'], sent: ['Odesláno', 'ok'], failed: ['NEODESLÁNO, zkontrolujte', 'bad'], cancelled: ['Zrušeno', 'neutral'] };
 const SIGN = '\n\nDěkujeme,\nnechsenakreslit.cz';
@@ -119,6 +151,7 @@ export function detail(id, close = '#/objednavky') {
     </dl>
     ${adresa(o, items, id)}
     ${kviktisk(o, items, id)}
+    ${zrusit(o, items, id)}
     <div><p class="section-title">${count(items.length, 'portrét', 'portréty', 'portrétů')}</p>
       <ul class="items">${items.map((i, k) => { const u = sig(i.thumb); return `<li class="item item-pv" data-el="polozka-${k}">
         <button type="button" class="o-pv" data-act="o-print" data-arg="${esc(i.item || '')}" data-thumb="${esc(i.thumb || '')}" data-file="${i.tiskovy_soubor ? 1 : ''}" title="${i.tiskovy_soubor ? 'Otevřít tiskový soubor' : 'Tiskový soubor zatím není, otevře se náhled'}" ${i.item || i.thumb ? '' : 'disabled'}>${u ? `<img src="${esc(u)}" alt="Portrét ${esc(name)}" loading="lazy">` : `<span class="o-pv-empty">${icon('eye', 20)}</span>`}</button>
@@ -182,6 +215,19 @@ export default {
     'o-print': el => openPrint(el),
     'o-addr-edit': el => { const id = el.dataset.oid, o = use('order:' + id, () => data.order(id)).data?.objednavka;
       (ui.f.addr ||= {})[el.dataset.arg] = { ...(o?.adresa || {}), note: '' }; set({}); },
+    'o-cancel': el => { const f = ui.f.cancel?.[el.dataset.arg]; if (f) { f[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value; set({}); } },
+    'o-cancel-open': el => { (ui.f.cancel ||= {})[el.dataset.arg] = { reason: 'CUSTOMER', note: '', refund: false }; set({}); },
+    'o-cancel-close': el => { delete (ui.f.cancel ||= {})[el.dataset.arg]; set({}); },
+    'o-cancel-save': async form => {
+      const name = form.dataset.arg, f = ui.f.cancel?.[name]; if (!f || f.busy) return;
+      if (!(await confirm({ title: 'Zrušit objednávku ' + name + '?', ok: 'Zrušit objednávku', cancel: 'Nerušit', el: 'potvrdit-zruseni', body: `<p>${esc((CANCEL_REASON.find(r => r[0] === f.reason) || [, ''])[1])}${f.note ? ' · ' + esc(f.note) : ''}</p><p class="muted small">Do tisku nepůjde a zruší se v Shopify${f.refund ? ', <b>peníze se vrátí zákazníkovi</b>' : ', peníze se nevrací'}. Zákazníkovi nic neodejde. Nejde vzít zpět.</p>` }))) return;
+      f.busy = true; set({});
+      await runCancel(name, form.dataset.oid, { reason: f.reason, note: f.note, refund: !!f.refund }, f);
+    },
+    'o-cancel-retry': async el => {
+      if (!(await confirm({ title: 'Zrušit znovu v Shopify?', ok: 'Zkusit', el: 'potvrdit-zruseni-znovu', body: '<p class="muted small">V databázi už je zrušená. Zkusí se jen zápis do Shopify (se stejným nastavením vrácení peněz).</p>' }))) return;
+      await runCancel(el.dataset.arg, el.dataset.oid, {}, null);
+    },
     'o-addr-cancel': el => { delete (ui.f.addr ||= {})[el.dataset.arg]; set({}); },
     'o-addr-save': async form => {
       const name = form.dataset.arg, f = ui.f.addr?.[name]; if (!f || f.busy) return;
@@ -218,5 +264,5 @@ export default {
       } catch (err) { e.busy = false; set({}); toast(({ SUPPLIER_MAIL_NOT_DRAFT: 'Tenhle návrh už byl odeslán nebo zrušen.', ORDER_RECIPIENT_NOT_FOUND: 'K objednávce nemám adresu.' })[err.code || err.message] || err.message || 'Odeslání se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
     },
   },
-  input: { q: el => { ui.q.orders = el.value; ui.f.ordersLimit = 40; set({}); }, 'o-addr': el => { const f = ui.f.addr?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; }, sm: el => { const f = ui.f.smail?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; } },
+  input: { q: el => { ui.q.orders = el.value; ui.f.ordersLimit = 40; set({}); }, 'o-addr': el => { const f = ui.f.addr?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; }, sm: el => { const f = ui.f.smail?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; }, 'o-cancel': el => { const f = ui.f.cancel?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; } },
 };

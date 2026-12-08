@@ -291,6 +291,16 @@ export async function changeAddress(order, address, note = '') {
   return d;
 }
 const ADDR_ERR = { ADDRESS_INCOMPLETE: 'Chybí jméno, ulice, město, PSČ nebo kód země (CZ/SK).', ADDRESS_UNCHANGED: 'Adresa je stejná jako dosud.', ORDER_RECIPIENT_NOT_FOUND: 'K objednávce nemám uloženou adresu.' };
+// Manual order cancel: DB (hold, items cancelled, queued KvikTisk mails cancelled) + Shopify orderCancel, Edge atelier-cancel.
+export async function cancelOrder({ order, reason, note, refund }) {
+  const session = (await (await sb()).auth.getSession()).data.session;
+  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  const r = await fetch(SUPABASE_URL + '/functions/v1/atelier-cancel', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ order, reason, note, refund }) });
+  const d = await r.json().catch(() => null);
+  itemsP = null;
+  if (!r.ok) throw new Error(d?.error || 'Zrušení se nepovedlo.');
+  return d;
+}
 // Mails to KvikTisk from the order detail: queued here (editor + MFA), sent by n8n from business@ (To nechsenakreslit@, CC vyroba@).
 export const supplierMails = order => rpc('admin_supplier_mails', { p_order: order });
 export const supplierMailSend = (id, order, subject, body, kind = 'other') => rpc('admin_supplier_mail_send', { p_id: id || null, p_order: order, p_subject: subject, p_body: body, p_kind: kind });
