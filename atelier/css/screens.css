@@ -541,7 +541,7 @@ td.neg { color: var(--bad); }
 /* Full-screen picture */
 .lb-back { background: rgba(14, 10, 26, .86); }
 .lightbox { position: fixed; inset: 0; display: grid; place-items: center; padding: 56px 16px 16px; pointer-events: none; z-index: 61; }
-.lightbox img { width: 100%; height: 100%; object-fit: contain; pointer-events: auto; }
+.lightbox img { width: calc(100vw - 32px); height: calc(100vh - 72px); height: calc(100dvh - 72px); object-fit: contain; pointer-events: auto; }
 .lb-x { position: fixed; top: 12px; right: 12px; pointer-events: auto; background: var(--sheet); }
 /* Order drawer: portrait preview opens the print file */
 .item.item-pv { flex-direction: row; align-items: flex-start; gap: var(--s-4); }
