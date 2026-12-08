@@ -82,6 +82,24 @@ function kviktisk(o, items, oid) {
 
 const SHOP_ADMIN = 'https://admin.shopify.com/store/e1b5tx-eu/orders/';
 const sig = path => (path && data.signed ? use('sig:' + path, () => data.signed(path)).data : null);
+// Fullscreen viewer with a close button (also used by the Inbox). Shows the preview at once, then swaps in the print file.
+const lb = { url: '', alt: '', note: '' };
+export const lightbox = (url, alt, note = '') => { Object.assign(lb, { url, alt, note }); set({ modal: { type: 'custom', html: () => `<div class="layer-back lb-back" data-act="modal-cancel"></div>
+  <div class="lightbox" role="dialog" aria-modal="true" aria-label="${esc(lb.alt)}" data-el="nahled" data-layer><img src="${esc(lb.url)}" alt="${esc(lb.alt)}" data-act="modal-cancel">
+    ${lb.note ? `<span class="lb-note tiny">${esc(lb.note)}</span>` : ''}<button type="button" class="btn btn-icon lb-x" data-act="modal-cancel" aria-label="Zavřít" data-autofocus>${icon('x')}</button></div>` } }); };
+async function openPrint(el) {
+  const item = el.dataset.arg, thumb = el.dataset.thumb, alt = el.title || 'Portrét';
+  const pv = thumb && data.signed ? await data.signed(thumb).catch(() => null) : null;
+  if (pv) lightbox(pv, alt, el.dataset.file ? 'Načítám tiskový soubor…' : 'Tiskový soubor zatím není, je to náhled.');
+  if (!el.dataset.file || !data.printUrl) { if (!pv) toast('Náhled se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' }); return; }
+  const u = await data.printUrl(item).catch(() => null);
+  if (u) { if (pv && ui.modal?.type !== 'custom') return; lightbox(u, alt, 'Tiskový soubor'); }
+  else if (pv) { lb.note = 'Tiskový soubor se nepodařilo načíst, je to náhled.'; set({}); }
+  else toast('Soubor se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' });
+}
+// Row strip: every portrait of the order; a click opens it fullscreen.
+const strip = o => (o.nahledy || []).length ? `<div class="o-strip">${o.nahledy.map((n, k) => { const u = sig(n.thumb);
+  return `<button type="button" class="o-th" data-act="o-print" data-arg="${esc(n.item)}" data-thumb="${esc(n.thumb || '')}" data-file="${n.file ? 1 : ''}" title="${esc(label(o) + ' · ' + (k + 1) + (n.styl ? ' · ' + n.styl : ''))}">${u ? `<img src="${esc(u)}" alt="" loading="lazy">` : `<span class="o-pv-empty">${icon('eye', 16)}</span>`}</button>`; }).join('')}</div>` : '';
 // Order detail drawer. Also opened beside an Inbox conversation (close then goes back to the conversation).
 export function detail(id, close = '#/objednavky') {
   const res = use('order:' + id, () => data.order(id)), d = res.data;
@@ -134,7 +152,7 @@ export default {
     const rows = os.slice(0, limit).map(o => { const s = stav !== 'all' ? stav : mainState(o.stavy), more = (o.stavy || []).filter(x => x !== s);
       return `<tr class="click" data-act="nav" data-arg="#/objednavky/${esc(o.id)}" data-el="objednavka-${esc(o.id)}">
         <td><a class="row-link" href="#/objednavky/${esc(o.id)}" data-k="ol-${esc(o.id)}"><b>${esc(label(o))}</b></a><div class="muted tiny nowrap">${tShort(o.vytvoreno)}</div></td>
-        <td><span class="nowrap">${count(o.polozek, 'portrét', 'portréty', 'portrétů')}</span></td>
+        <td>${strip(o)}<span class="nowrap muted tiny">${count(o.polozek, 'portrét', 'portréty', 'portrétů')}</span></td>
         <td>${stavBadge(s)}${more.length ? `<div class="muted tiny">+ ${more.map(x => esc((STAV[x] || [x])[0].toLowerCase())).join(', ')}</div>` : ''}</td>
         <td class="hide-md">${printer(o, now)}</td>
         <td class="hide-lg">${flags(o) || '<span class="muted">—</span>'}</td></tr>`; }).join('');
@@ -148,7 +166,7 @@ export default {
           <span class="muted small">${LIVE ? 'Živá data' : 'Ukázková data'}${WRITES ? '' : ' · jen čtení'}</span>
         </div>
         <div class="chips status-chips" role="group" aria-label="Stav" data-el="filtr-stav">${FILTERS.map(s => `<button type="button" class="chip" aria-pressed="${stav === s}" data-act="o-stav" data-arg="${s}">${s === 'all' ? 'Vše' : esc(STAV[s][0])}<span class="n">${num(s === 'all' ? all.length : all.filter(o => hasState(o, s)).length)}</span></button>`).join('')}</div>
-        ${os.length ? `<div class="table-wrap"><table class="table orders-table"><thead><tr><th>Objednávka</th><th>Položky</th><th>Stav výroby</th><th class="hide-md">Tiskárna a GLS</th><th class="hide-lg">Pozor</th></tr></thead><tbody>${rows}</tbody></table></div>
+        ${os.length ? `<div class="table-wrap"><table class="table orders-table"><thead><tr><th>Objednávka</th><th>Portréty</th><th>Stav výroby</th><th class="hide-md">Tiskárna a GLS</th><th class="hide-lg">Pozor</th></tr></thead><tbody>${rows}</tbody></table></div>
           ${os.length > limit ? `<div class="more-row"><button type="button" class="btn" data-act="more-rows">Zobrazit dalších ${Math.min(40, os.length - limit)} z${NB}${os.length - limit}</button></div>` : ''}`
           : empty({ art: artSearch(), title: 'Nic tu není', text: ui.q.orders ? `Na „${ui.q.orders}“ nesedí žádná objednávka v tomhle filtru. Starší odeslané najde Tužka podle čísla.` : 'V tomhle stavu teď není žádná objednávka.', action: '<button type="button" class="btn" data-act="reset-filters">Zrušit filtry</button>' })}
       </section>
@@ -161,12 +179,7 @@ export default {
     'more-rows': () => { ui.f.ordersLimit = (ui.f.ordersLimit || 40) + 40; set({}); },
     'reset-filters': () => { ui.f.ordStav = 'all'; ui.q.orders = ''; go('objednavky'); set({}); },
     discuss: el => discuss(el.dataset.arg),
-    'o-print': async el => { // print file in a new tab; window opened right away so the popup blocker lets it through
-      const w = window.open('', '_blank'); if (w) w.opener = null;
-      let u = null;
-      try { u = el.dataset.file && data.printUrl ? await data.printUrl(el.dataset.arg) : null; if (!u && el.dataset.thumb && data.signed) u = await data.signed(el.dataset.thumb); } catch { u = null; }
-      if (u && w) w.location.href = u; else { w?.close(); toast(u ? 'Prohlížeč zablokoval nové okno.' : 'Soubor se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' }); }
-    },
+    'o-print': el => openPrint(el),
     'o-addr-edit': el => { const id = el.dataset.oid, o = use('order:' + id, () => data.order(id)).data?.objednavka;
       (ui.f.addr ||= {})[el.dataset.arg] = { ...(o?.adresa || {}), note: '' }; set({}); },
     'o-addr-cancel': el => { delete (ui.f.addr ||= {})[el.dataset.arg]; set({}); },

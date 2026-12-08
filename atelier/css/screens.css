@@ -549,6 +549,13 @@ td.neg { color: var(--bad); }
 .o-pv { flex: none; width: 96px; padding: 0; border: 0; border-radius: 10px; background: var(--mist); cursor: zoom-in; overflow: hidden; }
 .o-pv img { display: block; width: 100%; height: auto; max-height: 140px; object-fit: contain; }
 .o-pv-empty { display: grid; place-items: center; height: 96px; color: color-mix(in srgb, var(--ink) 45%, transparent); }
+.o-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; max-width: 520px; min-width: 116px; }
+.o-th { flex: none; width: 60px; height: 84px; padding: 0; border: 0; border-radius: 6px; background: var(--mist); cursor: zoom-in; overflow: hidden; }
+.o-th img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.o-th .o-pv-empty { height: 100%; }
+.o-th:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+@media (max-width: 700px) { .o-th { width: 34px; height: 48px; } }
+.lb-note { position: fixed; left: 12px; top: 18px; color: #fff; opacity: .85; pointer-events: none; }
 .composer-foot { align-items: center; }
 .composer-foot .tz-bar { min-width: 0; }
 

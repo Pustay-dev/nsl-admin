@@ -122,7 +122,8 @@ export async function orders() {
     if (!open && now() - Math.max(...its.map(i => ms(i.dispatched_at) || ms(i.at))) > 4 * DAY) continue;
     out.push({ id, cislo: nameOf(its[0]), vytvoreno: new Date(at).toISOString(), polozek: its.length, stavy, platby: [...new Set(its.map(i => i.payment))],
       hold: its.some(i => i.hold), duvod: its.find(i => i.hold)?.hold || its.find(i => i.qc_notes)?.qc_notes || null, s_gls: its.filter(i => i.tracking).length,
-      predano: null, zmeneno: null, uprava: its.some(i => (i.edit_note || '').trim()), zeme: null, jmeno: its[0].customer_name || null });
+      predano: null, zmeneno: null, uprava: its.some(i => (i.edit_note || '').trim()), zeme: null, jmeno: its[0].customer_name || null,
+      nahledy: its.map(i => ({ item: i.id, thumb: i.thumb || null, file: !!i.has_file, styl: i.style || '' })) });
   }
   return out;
 }

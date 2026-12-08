@@ -11,7 +11,7 @@ import { LIVE, OLD_ADMIN_URL } from '../config.js';
 import { MSG, MSG_OPEN, msgBadge, DRAFT, KAT, AKCE, AKCE_STAV, tShort, STAV } from '../live.js';
 const PROD = Object.fromEntries(Object.entries(STAV).map(([k, v]) => [k, v[0]]));
 import { KROK } from './tuzka.js';
-import O, { detail as orderDetail } from './objednavky.js';
+import O, { detail as orderDetail, lightbox } from './objednavky.js';
 
 const VIEWS = [['open', 'Nevyřízené'], ['answered', 'Odpovězené'], ['all', 'Vše']];
 const view = () => (ui.f.inbox === 'unread' ? (ui.f.inbox = 'open') : (ui.f.inbox ||= 'open'));
@@ -19,9 +19,6 @@ const br = s => esc(s).replace(/\n/g, '<br>');
 const ed = () => (ui.f.inEdit ||= {}); // per draft: { subject, body, actions:Set }
 const nw = () => (ui.f.inNew ||= {}); // per message: a new message written by hand or by Tužka
 // Full-screen picture with a close button (Esc, click outside or ×).
-const lightbox = (url, alt) => set({ modal: { type: 'custom', html: () => `<div class="layer-back lb-back" data-act="modal-cancel"></div>
-  <div class="lightbox" role="dialog" aria-modal="true" aria-label="${esc(alt)}" data-el="nahled" data-layer><img src="${esc(url)}" alt="${esc(alt)}" data-act="modal-cancel">
-    <button type="button" class="btn btn-icon lb-x" data-act="modal-cancel" aria-label="Zavřít" data-autofocus>${icon('x')}</button></div>` } });
 const grow = el => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight + 2, 520) + 'px'; }; // reply box follows its text
 // Order opens as a panel beside the conversation (the conversation stays underneath).
 const orderHref = (n, msg) => (msg ? `#/inbox/${msg}/o/` : '#/objednavky/') + String(n).replace(/[^0-9]/g, '');
