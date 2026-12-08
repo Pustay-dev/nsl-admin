@@ -49,6 +49,37 @@ function adresa(o, items, oid) {
       <button class="btn btn-primary" ${f.busy ? 'disabled' : ''}>${f.busy ? 'Ukládám…' : 'Uložit do DB a Shopify'}</button></div></form>`;
 }
 
+// Mails to KvikTisk: prepared drafts (edit + send) and a free mail with templates. Sent from business@ by n8n, CC vyroba@.
+const SM_STAV = { draft: ['Návrh', 'neutral'], queued: ['Odesílá se', 'warn'], sending: ['Odesílá se', 'warn'], sent: ['Odesláno', 'ok'], failed: ['NEODESLÁNO, zkontrolujte', 'bad'], cancelled: ['Zrušeno', 'neutral'] };
+const SIGN = '\n\nDěkujeme,\nnechsenakreslit.cz';
+function smTemplate(kind, o, items) {
+  const n = String(o?.cislo || '').replace(/[^0-9]/g, ''), ref = 'NSL-' + n, a = o?.adresa || {};
+  const its = items.map((i, k) => `${ref}-${k + 1}${i.rozmer_cm ? ' (' + i.rozmer_cm + ')' : ''}`).join(', ');
+  if (kind === 'address_change') return { kind, subject: `DŮLEŽITÉ: ${ref} – změna doručovací adresy`, body: `Dobrý den,\n\nDŮLEŽITÉ – u objednávky ${ref} (${its}) prosíme o změnu doručovací adresy na:\n\n${[a.name, a.company, a.address1, a.address2, [a.zip, a.city].filter(Boolean).join(' '), a.country_code && a.country_code !== 'CZ' ? a.country_code : ''].filter(Boolean).join('\n')}${a.phone ? '\ntel. ' + a.phone : ''}\n\nPokud už zásilka odešla, dejte nám prosím číslo GLS, přesměrujeme ji sami. Prosíme o krátké potvrzení.${SIGN}` };
+  if (kind === 'status_query') return { kind, subject: `${ref} – dotaz na stav objednávky`, body: `Dobrý den,\n\nprosíme o informaci, v jakém stavu je objednávka ${ref} (${its}). Pokud už odešla, pošlete nám prosím číslo GLS.${SIGN}` };
+  return { kind: 'other', subject: `${ref} – `, body: `Dobrý den,\n\nu objednávky ${ref} ${SIGN}` };
+}
+function kviktisk(o, items, oid) {
+  if (!WRITES || !data.supplierMails || !o?.cislo) return '';
+  const name = o.cislo, res = use('smail:' + name, () => data.supplierMails(name)), list = res.data || [], ed = (ui.f.smail ||= {});
+  const form = (key, m, draft) => { const e = (ed[key] ||= { subject: m.subject, body: m.body, kind: m.kind || 'other' });
+    return `<form class="card addr-form" data-submit="sm-send" data-arg="${esc(key)}" data-order="${esc(name)}" data-el="mail-kviktisku">
+      <div class="row wrap-row"><p class="section-title grow">${draft ? 'Připravený mail pro KvikTisk' : 'Nový mail pro KvikTisk'}</p>
+        ${draft ? '' : ['address_change', 'status_query', 'other'].map(k => `<button type="button" class="chip" aria-pressed="${e.kind === k}" data-act="sm-tpl" data-arg="${esc(key)}" data-kind="${k}" data-order="${esc(name)}" data-oid="${esc(oid)}">${{ address_change: 'Změna adresy', status_query: 'Dotaz na stav', other: 'Vlastní' }[k]}</button>`).join('')}</div>
+      <p class="muted small">Z business@ na nechsenakreslit@kviktisk.cz, v kopii vyroba@kviktisk.cz.</p>
+      <label class="label">Předmět<input class="input" data-input="sm" data-arg="${esc(key)}" data-f="subject" value="${esc(e.subject)}" maxlength="300"></label>
+      <label class="label">Text<textarea class="textarea" rows="9" data-input="sm" data-arg="${esc(key)}" data-f="body" maxlength="20000">${esc(e.body)}</textarea></label>
+      <div class="row wrap-row"><span class="grow"></span>
+        <button type="button" class="btn" data-act="${draft ? 'sm-cancel' : 'sm-close'}" data-arg="${esc(key)}" data-order="${esc(name)}">${draft ? 'Zahodit návrh' : 'Zavřít'}</button>
+        <button class="btn btn-primary" ${e.busy ? 'disabled' : ''}>${icon('send', 18)}${e.busy ? 'Odesílám…' : 'Odeslat KvikTisku'}</button></div></form>`; };
+  const drafts = list.filter(m => m.status === 'draft'), rest = list.filter(m => m.status !== 'draft');
+  return `<div data-el="kviktisk-maily">
+    ${drafts.map(m => form(m.id, m, true)).join('')}
+    ${ed['new:' + name] ? form('new:' + name, ed['new:' + name], false) : `<div class="row"><button type="button" class="btn btn-quiet" data-act="sm-new" data-order="${esc(name)}" data-oid="${esc(oid)}">${icon('mail', 18)}Napsat KvikTisku</button></div>`}
+    ${rest.length ? `<div><p class="section-title">Maily KvikTisku</p><ul class="mini">${rest.map(m => `<li>${icon('send', 16)}<span class="grow trunc" title="${esc(m.body)}">${esc(m.subject)}</span><span class="badge ${SM_STAV[m.status]?.[1] || 'neutral'}">${esc(SM_STAV[m.status]?.[0] || m.status)}</span><span class="muted tiny nowrap">${tShort(m.sent_at || m.created_at)}</span></li>`).join('')}</ul></div>` : ''}
+  </div>`;
+}
+
 function detail(id) {
   const res = use('order:' + id, () => data.order(id)), d = res.data, close = '#/objednavky';
   if (!d) return drawer({ el: 'detail-objednavky', label: 'Objednávka', title: `<h2>${res.status === 'error' ? 'Objednávku se nepodařilo načíst' : 'Načítám objednávku…'}</h2>`, body: res.status === 'error' ? `<div class="note warn">${icon('alert', 18)}<p>${esc(res.error?.message || '')}</p></div>` : '<div class="skeleton sk-block"></div>', close });
@@ -66,6 +97,7 @@ function detail(id) {
       <div><dt>Zaplaceno</dt><dd>${tShort(o?.vytvoreno || items[0].vytvoreno)}</dd></div>
     </dl>
     ${adresa(o, items, id)}
+    ${kviktisk(o, items, id)}
     <div><p class="section-title">${count(items.length, 'portrét', 'portréty', 'portrétů')}</p>
       <ul class="items">${items.map((i, k) => `<li class="item" data-el="polozka-${k}">
         <div class="row wrap-row"><b>${esc(MATERIAL[i.material] || i.material || 'Portrét')}${i.rozmer_cm ? ' ' + esc(String(i.rozmer_cm).replace('x', ' × ')) + NB + 'cm' : ''}</b>${stavBadge(i.stav)}${i.platba && i.platba !== 'paid' ? `<span class="badge bad">${i.platba === 'refunded' ? 'Vráceno' : 'Platba zrušena'}</span>` : ''}</div>
@@ -141,6 +173,27 @@ export default {
         reload('order:' + form.dataset.oid); reload('order');
       } catch (err) { f.busy = false; set({}); toast(err.message || 'Změna adresy se nepovedla.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
     },
+    'sm-new': el => { const name = el.dataset.order, id = el.dataset.oid, d = use('order:' + id, () => data.order(id)).data;
+      (ui.f.smail ||= {})['new:' + name] = smTemplate('status_query', d?.objednavka || { cislo: name }, d?.polozky || []); set({}); },
+    'sm-tpl': el => { const key = el.dataset.arg, name = el.dataset.order, id = el.dataset.oid, d = use('order:' + id, () => data.order(id)).data;
+      (ui.f.smail ||= {})[key] = smTemplate(el.dataset.kind, d?.objednavka || { cislo: name }, d?.polozky || []); set({}); },
+    'sm-close': el => { delete (ui.f.smail ||= {})[el.dataset.arg]; set({}); },
+    'sm-cancel': async el => {
+      if (!(await confirm({ title: 'Zahodit připravený mail?', ok: 'Zahodit', el: 'potvrdit-zahodit-mail', body: '<p class="muted small">KvikTisku nic neodejde.</p>' }))) return;
+      try { await data.supplierMailCancel(el.dataset.arg); delete (ui.f.smail ||= {})[el.dataset.arg]; reload('smail:' + el.dataset.order); }
+      catch (err) { toast(err.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert' }); }
+    },
+    'sm-send': async form => {
+      const key = form.dataset.arg, name = form.dataset.order, e = ui.f.smail?.[key]; if (!e || e.busy) return;
+      const subject = String(e.subject || '').trim(), body = String(e.body || '').trim();
+      if (subject.length < 3 || body.length < 10) return toast('Doplňte předmět a text.', { tone: 'warn', ico: 'alert' });
+      if (!(await confirm({ title: 'Odeslat mail KvikTisku?', ok: 'Odeslat', el: 'potvrdit-mail-kviktisku', body: `<p><b>${esc(subject)}</b></p><p class="muted small">Z business@ na nechsenakreslit@kviktisk.cz, v kopii vyroba@kviktisk.cz. Odejde do minuty a nejde vzít zpět.</p>` }))) return;
+      e.busy = true; set({});
+      try {
+        await data.supplierMailSend(key.startsWith('new:') ? null : key, name, subject, body, e.kind);
+        delete ui.f.smail[key]; toast('Mail pro KvikTisk je ve frontě, odejde do minuty.', { ico: 'check', ms: 7000 }); reload('smail:' + name);
+      } catch (err) { e.busy = false; set({}); toast(({ SUPPLIER_MAIL_NOT_DRAFT: 'Tenhle návrh už byl odeslán nebo zrušen.', ORDER_RECIPIENT_NOT_FOUND: 'K objednávce nemám adresu.' })[err.code || err.message] || err.message || 'Odeslání se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
+    },
   },
-  input: { q: el => { ui.q.orders = el.value; ui.f.ordersLimit = 40; set({}); }, 'o-addr': el => { const f = ui.f.addr?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; } },
+  input: { q: el => { ui.q.orders = el.value; ui.f.ordersLimit = 40; set({}); }, 'o-addr': el => { const f = ui.f.addr?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; }, sm: el => { const f = ui.f.smail?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; } },
 };
