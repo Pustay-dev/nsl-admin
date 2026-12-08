@@ -7,6 +7,7 @@ import { artSearch } from '../art.js';
 import { data, mode } from '../data/index.js';
 import { use, reload } from '../remote.js';
 import { OLD_ADMIN_URL } from '../config.js';
+import { botSection, botActs } from './styly-bot.js';
 
 // Five statuses in the database, three on screen (same grouping as the current admin).
 const SHOWN = s => (s === 'live' ? 'live' : s === 'review' || s === 'draft' ? 'review' : 'hidden');
@@ -102,6 +103,7 @@ export default {
     return `<div class="page styles">
       ${head(lede, `<div class="seg" role="group" aria-label="Období" data-el="filtr-obdobi">${PERIODS.map(([d, l]) => `<button type="button" aria-pressed="${fl.days === d}" data-act="st-days" data-arg="${d}">${l}</button>`).join('')}</div>`)}
       ${mode === 'mock' ? `<div class="note">${icon('eye', 18)}<p><b>Ukázková data:</b> zkrácený snímek živého katalogu z 6. 12. (15 z 60 stylů). Živá data po přihlášení: <a class="link" href="?data=api#/styly">přepnout</a>.</p></div>` : ''}
+      ${botSection()}
       <section class="card" data-el="katalog-stylu">
         <div class="toolbar">
           <label class="search"><span class="sr">Hledat styl</span>${icon('search', 18)}<input class="input" data-search data-input="q" data-k="styles-q" value="${esc(ui.q.styles || '')}" placeholder="Název stylu nebo varianty…" autocomplete="off"><kbd>/</kbd></label>
@@ -126,5 +128,6 @@ export default {
     'st-sort': el => { f().sort = el.value; set({}); },
     'st-reset': () => { ui.f.styles = null; ui.q.styles = ''; set({}); },
     'st-reload': () => reload('styles'),
+    ...botActs,
   },
 };

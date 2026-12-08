@@ -43,6 +43,12 @@ const MESSAGES = {
   MAIL_NOT_RESOLVABLE: 'Tenhle mail už vyřešit nejde (stav se mezitím změnil).',
   MAIL_NOT_FOUND: 'Mail neexistuje.',
   NOT_DEPLOYED_RPC: 'Tahle akce ještě není v databázi zapnutá (čeká na schválení).',
+  DIRECTOR_SOURCE_CHANGED: 'Styl se mezitím změnil. Návrh je zastaralý, bot pošle nový.',
+  DIRECTOR_EXPIRED: 'Návrh vypršel. Bot pošle nový.',
+  DIRECTOR_ALREADY_DECIDED: 'O návrhu už někdo rozhodl.',
+  DIRECTOR_WORKFLOW_CHANGED: 'Generování se mezitím změnilo (model nebo funkce). Návrh je zastaralý.',
+  DIRECTOR_COMPLETED_TEST_REQUIRED: 'Chybí dokončený test pro některou variantu. Nic se nezměnilo.',
+  DIRECTOR_TEST_RECIPE_MISMATCH: 'Prompt se od testu změnil. Nic se nezměnilo.',
 };
 export class ApiError extends Error { constructor(code) { super(MESSAGES[code] || code); this.code = code; } }
 const codeOf = err => { const m = String(err?.message || err || 'REQUEST_FAILED'); return (m.match(/[A-Z][A-Z0-9_]{5,}/) || [m])[0]; };
@@ -259,3 +265,10 @@ export async function askServer(messages) {
   return d; // { text, looked[], proposals[], usage }
 }
 export const ask = null;
+
+// Návrhář stylů (style bot): proposals with their test results; decisions through the Style Director RPC (owner + MFA).
+export async function styleBotList() {
+  try { return await rpc('admin_style_bot_list'); }
+  catch (e) { if (/PGRST202|Could not find the function|NOT_DEPLOYED/.test(String(e?.message) + e?.code)) return rpc('admin_director_list'); throw e; }
+}
+export const directorDecide = (id, fingerprint, approve) => rpc('admin_director_decide', { p_id: id, p_fingerprint: fingerprint, p_approve: approve });
