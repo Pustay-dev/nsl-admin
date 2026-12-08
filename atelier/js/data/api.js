@@ -222,6 +222,7 @@ const STEP = {
   mail_vyresit: p => ['admin_mail_outbox_resolve', { p_id: p.mail, p_action: p.akce, p_confirmation: p.potvrzeni || null }],
 };
 export async function runStep(p) {
+  if (p?.typ === 'zmena_adresy') { const r = await changeAddress(p.cislo, p.adresa, 'Tužka: ' + (p.popis || '')); if (r?.shopify?.status !== 'done') throw new Error('Adresa je změněná v DB, ale Shopify se nepovedlo: ' + (r?.shopify?.error || 'neznámá chyba')); return r; }
   const f = STEP[p?.typ]; if (!f) throw new Error('Neznámý krok.');
   const [name, args] = f(p);
   try { return await rpc(name, args); }
@@ -302,11 +303,11 @@ const TUZKA_ERR = {
   TUZKA_MODEL_FAILED: 'Model teď neodpověděl, zkuste to znovu.',
   NOT_DEPLOYED: 'Rozhovor ještě není nasazený na serveru.',
 };
-export async function askServer(messages) {
+export async function askServer(messages, mode) {
   const c = await sb(), { data: { session } } = await c.auth.getSession();
   if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
   let r;
-  try { r = await fetch(SUPABASE_URL + '/functions/v1/atelier-tuzka', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ messages }) }); }
+  try { r = await fetch(SUPABASE_URL + '/functions/v1/atelier-tuzka', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify(mode ? { messages, mode } : { messages }) }); }
   catch { throw new Error(TUZKA_ERR.NOT_DEPLOYED); }
   const d = await r.json().catch(() => ({}));
   if (r.status === 404) throw new Error(TUZKA_ERR.NOT_DEPLOYED);
@@ -359,3 +360,14 @@ export async function gallery(sessionIds) {
 // Read/unread in Inbox, per signed-in person (admin_user_prefs, max 20 kB): { since, ids: [8-char id prefixes] }.
 export const prefGet = key => rpc('admin_pref_get', { p_key: key });
 export const prefSet = (key, value) => rpc('admin_pref_set', { p_key: key, p_value: value });
+
+// Inbox: Tužka writes the reply for a whole conversation and proposes the changes the reply promises.
+// Nothing runs here: the steps run in Inbox right before the mail is sent, after the person clicks Odeslat.
+export async function tuzkaMail(ids, note = '') {
+  const ask = `Připrav odpověď do konverzace podpory. Zprávy konverzace (id): ${ids.join(', ')}. Nejnovější je poslední.`
+    + (note ? ` Poznámka od týmu, drž se jí: ${note}` : '');
+  const r = await askServer([{ role: 'user', content: ask }], 'mail');
+  const t = String(r?.text || '').trim(), sep = t.search(/\n-{3,}\s*\n/);
+  const head = sep >= 0 ? t.slice(0, sep) : '', body = (sep >= 0 ? t.slice(sep).replace(/^\s*-{3,}\s*/, '') : t).trim();
+  return { shrnuti: (head.match(/SHRNUTÍ:\s*(.+)/i) || [])[1]?.trim() || '', text: body, kroky: (r?.proposals || []).filter(p => p.typ !== 'support_approve'), looked: r?.looked || [] };
+}

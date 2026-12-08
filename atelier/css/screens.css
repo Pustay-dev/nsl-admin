@@ -354,7 +354,9 @@ td.neg { color: var(--bad); }
 
 /* ---------- live catalogue (Styly) + data layer states ---------- */
 .style-art { display: block; }
-.style-art img, .style-cover img, .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.style-art img, .style-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Portrait previews keep their real proportions everywhere (Jakub 8. 12.). */
+.thumb img { width: 100%; height: 100%; object-fit: contain; display: block; background: var(--mist); }
 .style-art img { object-position: 50% 22%; }
 .img-failed { visibility: hidden; }
 .style-art .style-fix { left: auto; right: 14px; }
@@ -419,7 +421,7 @@ td.neg { color: var(--bad); }
 @container page (max-width: 760px) { .tz-card { height: auto; min-height: 0; } .tz-card .msgs { overflow: visible; } }
 
 /* live QC */
-.rv-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rv-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; background: var(--mist); }
 .rv-more { display: grid; place-items: center; height: 64px; padding: 0 8px; }
 .rv-print { aspect-ratio: auto; min-height: 320px; display: grid; place-items: center; background: var(--mist); }
 .rv-print a, .rv-print img { display: block; max-width: 100%; max-height: 68vh; width: auto; height: auto; margin: 0 auto; object-fit: contain; }
@@ -456,7 +458,8 @@ td.neg { color: var(--bad); }
 .rv-tiles { display: flex; flex-wrap: wrap; gap: var(--s-2); list-style: none; margin: 0; padding: 0; }
 .rv-tile { display: grid; gap: 4px; width: 76px; padding: 0; border: 0; background: none; text-align: center; cursor: pointer; color: inherit; }
 .rv-tile-img { position: relative; display: block; width: 76px; height: 114px; border-radius: 10px; overflow: hidden; background: var(--sheet); box-shadow: 0 0 0 1px var(--line); }
-.rv-tile-img img, .rv-tile-img svg { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rv-tile-img img { width: 100%; height: 100%; object-fit: contain; display: block; background: var(--mist); }
+.rv-tile-img svg { width: 100%; height: 100%; object-fit: cover; display: block; }
 .rv-tile:hover .rv-tile-img { box-shadow: 0 0 0 2px var(--lilac-300, var(--line)); }
 .rv-tile.is-current .rv-tile-img { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--lilac-600); }
 .rv-size { font-size: 12px; line-height: 1.25; color: var(--ink-2, inherit); }
@@ -497,11 +500,11 @@ td.neg { color: var(--bad); }
 .cust-ord .row { gap: var(--s-2); align-items: baseline; }
 .cust-ths { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: 6px; }
 .cust-ths a { display: flex; flex-direction: column; gap: 2px; width: 76px; }
-.cust-th { width: 76px; height: 76px; border-radius: 10px; object-fit: cover; background: var(--mist); display: block; }
+.cust-th { width: 76px; height: auto; max-height: 110px; border-radius: 10px; object-fit: contain; background: var(--mist); display: block; }
 .cust-gal { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .cust-g { padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 8px; overflow: hidden; }
 .cust-g.is-ordered { box-shadow: 0 0 0 2px var(--ok); }
-.cust-gi { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: var(--mist); }
+.cust-gi { width: 100%; aspect-ratio: 1; object-fit: contain; display: block; background: var(--mist); }
 @container page (max-width: 1100px) {
   .conv-wrap { grid-template-columns: minmax(0, 1fr); height: auto; }
   .cust-card { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
@@ -509,3 +512,21 @@ td.neg { color: var(--bad); }
 @container page (max-width: 1100px) { .inbox-conv { overflow-y: auto; } }
 .conv-meta { margin-top: 4px; overflow-wrap: anywhere; }
 .conv-acts { gap: var(--s-2); margin-top: var(--s-2); flex-wrap: wrap; }
+/* Tužka: several conversations */
+.tz-chats { margin-bottom: var(--s-3); gap: var(--s-2); }
+.tz-chat { display: inline-flex; align-items: center; gap: 4px; padding-right: 4px; }
+.tz-chat.is-on { background: var(--lilac-100); color: var(--lilac-700); }
+.tz-chat .link { text-decoration: none; color: inherit; display: inline-flex; gap: 6px; align-items: center; max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tz-x { width: 22px; height: 22px; min-height: 0; }
+
+/* Tužka inside an Inbox conversation */
+.tz-wrap { padding: var(--s-4) var(--s-6) 0; border-top: 1px solid var(--line); }
+.tz-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tz-bar .input { min-width: 200px; flex: 1; }
+.tz-plan { margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: var(--mist); display: grid; gap: 8px; }
+.tz-plan > p.small { display: flex; gap: 8px; align-items: flex-start; margin: 0; }
+.tz-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.tz-steps li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.tz-steps details { flex-basis: 100%; padding-left: 30px; }
+.tz-steps details p { margin: 2px 0; }
+.inbox textarea[data-autosize] { resize: vertical; overflow: hidden; min-height: 96px; }
