@@ -321,3 +321,17 @@ export async function styleBotList() {
   catch (e) { if (/PGRST202|Could not find the function|NOT_DEPLOYED/.test(String(e?.message) + e?.code)) return rpc('admin_director_list'); throw e; }
 }
 export const directorDecide = (id, fingerprint, approve) => rpc('admin_director_decide', { p_id: id, p_fingerprint: fingerprint, p_approve: approve });
+
+// Provoz: health, failures and secret inventory from the Edge function atelier-health (names only, never values).
+// mode 'read' = DB snapshot + last stored external tests (for the 1/min refresh); 'check' = run every test now.
+export async function health(mode = 'read') {
+  const c = await sb(), { data: { session } } = await c.auth.getSession();
+  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  let r;
+  try { r = await fetch(SUPABASE_URL + '/functions/v1/atelier-health', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ mode }) }); }
+  catch { throw new Error('Provoz se nepodařilo načíst (síť).'); }
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 404) throw new Error('Kontrola provozu ještě není nasazená na serveru.');
+  if (!r.ok) throw new ApiError(d.error || 'HTTP_' + r.status);
+  return d;
+}

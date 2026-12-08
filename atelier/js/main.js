@@ -13,6 +13,7 @@ import inbox from './screens/inbox.js';
 import zakaznici from './screens/zakaznici.js';
 import finance from './screens/finance.js';
 import provoz from './screens/provoz.js';
+import provozLive, { healthBad } from './screens/provoz-live.js';
 import styly from './screens/styly.js';
 import tuzka from './screens/tuzka.js';
 import { gateHtml } from './screens/prihlaseni.js';
@@ -22,7 +23,7 @@ import { CONNECTED, LIVE } from './config.js';
 import { peek } from './remote.js';
 import { available as tuzkaOn } from './tuzka.js';
 
-const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici, finance, provoz, styly, tuzka };
+const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici, finance, provoz: data.health ? provozLive : provoz, styly, tuzka };
 // In live modes the counts come from the live overview; sample counts would lie.
 const liveInbox = () => { const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
 const NAV = [
@@ -38,7 +39,7 @@ const NAV = [
   ] },
   { group: 'Studio', items: [
     { id: 'finance', label: 'Finance', icon: 'coins', key: 'f' },
-    { id: 'provoz', label: 'Provoz', icon: 'pulse', key: 'p', dot: () => !LIVE && store.get().services.some(s => s.status !== 'ok') },
+    { id: 'provoz', label: 'Provoz', icon: 'pulse', key: 'p', dot: () => (data.health ? healthBad() : !LIVE && store.get().services.some(s => s.status !== 'ok')) },
     { id: 'styly', label: 'Styly', icon: 'palette', key: 's' },
   ] },
 ];
@@ -82,7 +83,7 @@ function commands() {
     { g: 'Akce', label: 'Zeptat se Tužky', ico: 'spark', run: () => { go('tuzka'); setTimeout(() => document.querySelector('[data-k="tz-q"]')?.focus(), 30); } },
     { g: 'Akce', label: 'Zkontrolovat várku', ico: 'stack', hint: LIVE ? String(peek('overview')?.vyroba?.awaiting_qc ?? '') : store.batchQueue().length + ' čeká', run: () => go('varka') },
     { g: 'Akce', label: 'Přidat úkol do týmového focusu', ico: 'plus', run: () => { go('dnes'); setTimeout(() => document.querySelector('[data-k="task-new"]')?.focus(), 30); } },
-    { g: 'Akce', label: 'Zkontrolovat všechny služby', ico: 'refresh', run: () => { go('provoz'); provoz.act['run-checks'](); } },
+    { g: 'Akce', label: 'Zkontrolovat všechny služby', ico: 'refresh', run: () => { go('provoz'); SCREENS.provoz.act['run-checks'](); } },
     { g: 'Akce', label: 'Stáhnout finance jako CSV', ico: 'download', run: () => { go('finance'); finance.act.csv(); } },
     { g: 'Akce', label: 'Klávesové zkratky', ico: 'keyboard', hint: '?', run: () => set({ modal: { type: 'help' } }) },
     { g: 'Akce', label: 'Obnovit ukázková data', ico: 'refresh', run: () => { store.resetDemo(); toast('Ukázková data obnovena', { ico: 'refresh' }); go('dnes'); } },
