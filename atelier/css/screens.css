@@ -549,3 +549,5 @@ td.neg { color: var(--bad); }
 .o-pv { flex: none; width: 96px; padding: 0; border: 0; border-radius: 10px; background: var(--mist); cursor: zoom-in; overflow: hidden; }
 .o-pv img { display: block; width: 100%; height: auto; max-height: 140px; object-fit: contain; }
 .o-pv-empty { display: grid; place-items: center; height: 96px; color: color-mix(in srgb, var(--ink) 45%, transparent); }
+.composer-foot { align-items: center; }
+.composer-foot .tz-bar { min-width: 0; }

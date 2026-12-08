@@ -109,15 +109,16 @@ function files(list, draft) {
 
 // New message in the thread: allowed when nothing is pending, being sent or waiting for manual review.
 const canCompose = (m, ks) => WRITES && data.supportCompose && m.stav !== 'drafting' && m.email && !ks.some(k => ['pending', 'approved', 'sending', 'failed', 'needs_review'].includes(k.stav));
-function newForm(m, key = '') {
+function newForm(m, key = '', conv = null) {
   const f = nw()[m.id] ||= { open: false, subject: /^re:/i.test(m.predmet || '') ? m.predmet : 'Re: ' + (m.predmet || ''), body: '', hint: '', busy: '' };
-  if (!f.open) return `<div class="composer" data-el="nova-zprava"><div class="row wrap-row"><span class="muted small grow">${m.stav === 'answered' ? 'Zákazníkovi je odpovězeno. Můžete poslat další zprávu do vlákna.' : 'Odpověď zatím není.'}</span>
+  if (!f.open) return `<div class="composer" data-el="nova-zprava">${conv ? tzPlan(conv) : ''}<div class="row wrap-row composer-foot">${(conv && tzBar(conv, '', m.id)) || `<span class="muted small grow">${m.stav === 'answered' ? 'Zákazníkovi je odpovězeno. Můžete poslat další zprávu do vlákna.' : 'Odpověď zatím není.'}</span>`}
     <button type="button" class="btn btn-primary" data-act="in-new" data-arg="${esc(m.id)}" data-k="in-new">${icon('plus', 18)}Napsat novou zprávu</button></div></div>`;
   return `<form class="composer" data-submit="in-new-send" data-arg="${esc(m.id)}" data-key="${esc(key)}" data-el="nova-zprava">
     <label class="label" for="nw-subj">Předmět</label><input class="input" id="nw-subj" data-k="nw-subj" data-input="nw-subj" data-arg="${esc(m.id)}" value="${esc(f.subject)}" maxlength="300">
     <label class="label" for="nw-body">Zpráva zákazníkovi na ${esc(m.email)}</label>
     <textarea class="textarea" id="nw-body" data-k="nw-body" data-input="nw-body" data-arg="${esc(m.id)}" rows="4" data-autosize maxlength="8000" data-ctrl-enter placeholder="Dobrý den, …">${esc(f.body)}</textarea>
-    <div class="row wrap-row"><span class="muted small grow">Po odeslání odejde z info@ do minuty a zpráva se přesune do Odpovězených.</span>
+    ${conv ? tzPlan(conv) : ''}
+    <div class="row wrap-row composer-foot">${(conv && tzBar(conv, '', m.id)) || '<span class="grow"></span>'}
       <button type="button" class="btn btn-quiet" data-act="in-new-x" data-arg="${esc(m.id)}">Zrušit</button>
       <button class="btn btn-primary" data-k="nw-send" ${f.body.trim() && f.subject.trim() && !f.busy ? '' : 'disabled'}>${icon('send', 18)}${f.busy === 'send' ? 'Odesílám…' : 'Odeslat'}</button></div>
   </form>`;
@@ -150,15 +151,20 @@ function custCard(c) {
 const tz = key => ((ui.f.inTz ||= {})[key] ||= { note: '', busy: false, shrnuti: '', kroky: [] });
 const stepInfo = p => [p.popis, p.duvod && (p.typ === 'poslat_zpet' ? 'Komentář: ' : 'Důvod: ') + p.duvod,
   p.adresa && 'Nová adresa: ' + [p.adresa.name, p.adresa.company, p.adresa.address1, p.adresa.address2, [p.adresa.zip, p.adresa.city].filter(Boolean).join(' '), p.adresa.country_code, p.adresa.phone && 'tel. ' + p.adresa.phone].filter(Boolean).join(', ')].filter(Boolean);
-function tzBar(c, liveId, lastId) {
+function tzPlan(c) {
   if (!WRITES || !data.tuzkaMail) return '';
   const t = tz(c.key);
-  const plan = t.kroky.length || t.shrnuti ? `<div class="tz-plan" data-el="tuzka-zmeny">${t.shrnuti ? `<p class="small">${icon('spark', 16)}<span>${esc(t.shrnuti)}</span></p>` : ''}
+  return t.kroky.length || t.shrnuti ? `<div class="tz-plan" data-el="tuzka-zmeny">${t.shrnuti ? `<p class="small">${icon('spark', 16)}<span>${esc(t.shrnuti)}</span></p>` : ''}
     ${t.kroky.length ? `<p class="label">Před odesláním se provede</p><ul class="tz-steps">${t.kroky.map((p, i) => `<li><label class="check"><input type="checkbox" data-change="tz-step" data-key="${esc(c.key)}" data-arg="${i}" ${p.on ? 'checked' : ''} ${p.state === 'done' ? 'disabled' : ''}><span class="box">${icon('check', 14)}</span><span><b>${esc(KROK[p.typ] || p.typ)}${p.cislo ? ' · ' + esc(p.cislo) : ''}</b></span></label>
       ${p.state === 'done' ? '<span class="badge ok">Hotovo</span>' : p.state === 'busy' ? '<span class="badge info">Provádím…</span>' : p.error ? '<span class="badge bad">Selhalo</span>' : ''}
       <details><summary class="muted tiny">Detail</summary>${stepInfo(p).map(x => `<p class="small">${esc(x)}</p>`).join('')}${p.error ? `<p class="small txt-bad">${esc(p.error)}</p>` : ''}</details></li>`).join('')}</ul>` : ''}</div>` : '';
-  return `<div class="tz-bar" data-el="tuzka-odpoved"><input class="input grow" data-input="tz-note" data-arg="${esc(c.key)}" data-k="tz-note-${esc(c.key)}" value="${esc(t.note)}" maxlength="600" placeholder="Poznámka pro Tužku (nepovinné)">
-    <button type="button" class="btn" data-act="in-tz" data-arg="${esc(c.key)}" data-ids="${esc(c.ids.join(','))}" data-live="${esc(liveId || '')}" data-last="${esc(lastId)}" ${t.busy ? 'disabled aria-busy="true"' : ''}>${icon('spark', 18)}${t.busy ? 'Tužka připravuje…' : t.shrnuti || t.kroky.length ? 'Navrhnout znovu' : 'Navrhnout odpověď'}</button></div>${plan}`;
+}
+// Sits in the composer's bottom row, left of the send button. form="-" keeps Enter in the note from submitting the reply.
+function tzBar(c, liveId, lastId) {
+  if (!WRITES || !data.tuzkaMail) return '';
+  const t = tz(c.key);
+  return `<div class="tz-bar grow" data-el="tuzka-odpoved"><input class="input grow" form="tz-none" data-input="tz-note" data-arg="${esc(c.key)}" data-k="tz-note-${esc(c.key)}" value="${esc(t.note)}" maxlength="600" placeholder="Poznámka pro Tužku (nepovinné)">
+    <button type="button" class="btn" data-act="in-tz" data-arg="${esc(c.key)}" data-ids="${esc(c.ids.join(','))}" data-live="${esc(liveId || '')}" data-last="${esc(lastId)}" ${t.busy ? 'disabled aria-busy="true"' : ''}>${icon('spark', 18)}${t.busy ? 'Tužka připravuje…' : t.shrnuti || t.kroky.length ? 'Navrhnout znovu' : 'Navrhnout odpověď'}</button></div>`;
 }
 // Run the checked steps in order; false = stop, nothing is sent.
 async function runPlan(key) {
@@ -204,16 +210,17 @@ function conversation(id, all) {
       ${timeline}
       ${!allDrafts.length ? `<li class="muted small conv-new">${last.stav === 'ignored' || last.stav === 'spam' ? 'Tužka zprávu vyhodnotila jako nevyžadující odpověď.' : 'Koncept odpovědi zatím není.'}</li>` : ''}
     </ol>
-    ${live || canCompose(last, allDrafts) ? `<div class="tz-wrap">${tzBar(c, live?.id, last.id)}</div>` : ''}
     ${live ? `<form class="composer" data-submit="in-approve" data-arg="${esc(liveMsg.id)}" data-draft="${esc(live.id)}" data-key="${esc(c.key)}" data-others="${esc(others.join(','))}" data-el="schvaleni-odpovedi">
       <label class="label" for="in-subj">Předmět</label><input class="input" id="in-subj" data-k="in-subj" data-input="in-subj" data-arg="${esc(live.id)}" value="${esc(e.subject)}" maxlength="300">
       <label class="label" for="in-body">Odpověď zákazníkovi (můžete upravit)</label>
       <textarea class="textarea" id="in-body" data-k="in-body" data-input="in-body" data-arg="${esc(live.id)}" rows="4" maxlength="8000" data-ctrl-enter data-autosize>${esc(e.body)}</textarea>
       ${(live.akce || []).filter(a => a.stav === 'proposed').length ? `<fieldset class="rv-checks"><legend class="label">Navržené akce (provedou se jen zaškrtnuté)</legend>${live.akce.filter(a => a.stav === 'proposed').map(a => `<label class="check"><input type="checkbox" data-change="in-action" data-draft="${esc(live.id)}" data-arg="${esc(a.id)}" ${e.actions.includes(a.id) ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span>${esc(AKCE[a.druh] || a.druh)}${a.parametry?.amount || a.parametry?.castka ? ' ' + esc(a.parametry.amount || a.parametry.castka) + NB + 'Kč' : ''}</span></label>`).join('')}</fieldset>` : ''}
       ${data.supportUpload ? `<div class="att-pick">${files(e.files, live.id)}<label class="btn btn-quiet${e.busy ? ' is-busy' : ''}">${icon('plus', 18)}Přiložit obrázek<input class="sr" type="file" accept="image/*,application/pdf" multiple data-change="in-file" data-draft="${esc(live.id)}" ${e.busy || e.files.length >= 5 ? 'disabled' : ''}></label>${e.busy ? '<span class="muted small">Nahrávám…</span>' : ''}</div>` : ''}
-      <div class="row wrap-row"><span class="muted small grow">Po schválení odejde odpověď z info@ do minuty${e.files.length ? ' i s ' + count(e.files.length, 'přílohou', 'přílohami', 'přílohami') : ''}.${others.length ? ` Ostatní nevyřízené zprávy v${NB}konverzaci (${others.length}) se označí jako odpovězené.` : ''}</span>
+      ${tzPlan(c)}
+      ${others.length ? `<p class="muted small">Ostatní nevyřízené zprávy v${NB}konverzaci (${others.length}) se po odeslání označí jako odpovězené.</p>` : ''}
+      <div class="row wrap-row composer-foot">${tzBar(c, live.id, last.id) || '<span class="grow"></span>'}
         <button class="btn btn-primary" data-k="in-send" ${e.body.trim() && e.subject.trim() ? '' : 'disabled'}>${icon('send', 18)}Schválit a odeslat</button></div>
-    </form>` : canCompose(last, allDrafts) ? newForm(last, c.key) : `<div class="composer" data-el="odpoved">
+    </form>` : canCompose(last, allDrafts) ? newForm(last, c.key, c) : `<div class="composer" data-el="odpoved">
       <div class="row wrap-row"><span class="muted small grow">${pending ? 'Odpověď odchází až po schválení člověkem. Schválit a odeslat ji zatím jde jen v současném adminu.' : 'Jen ke čtení.'}</span>
         ${pending ? `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/inbox" target="_blank" rel="noopener">Schválit v${NB}současném adminu${icon('arrowR', 18)}</a>` : ''}</div>
     </div>`}
