@@ -461,3 +461,14 @@ td.neg { color: var(--bad); }
 .rv-tile.is-current .rv-tile-img { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--lilac-600); }
 .rv-size { font-size: 12px; line-height: 1.25; color: var(--ink-2, inherit); }
 .rv-flag { position: absolute; left: 4px; bottom: 4px; font-size: 10px; padding: 1px 6px; }
+/* Návrhář stylů (styly-bot.js) */
+.bot-prop { border-top: 1px solid var(--mist); padding-top: var(--s-4); margin-top: var(--s-4); display: grid; gap: var(--s-2); }
+.bot-prop h3 { font-size: var(--fs-17, 17px); }
+.bot-prop .row { gap: var(--s-2); flex-wrap: wrap; }
+.bot-prop .actions { display: flex; gap: var(--s-2); justify-content: flex-end; flex-wrap: wrap; }
+.bot-acts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); }
+.bot-act { background: var(--paper, var(--mist)); border-radius: 12px; padding: var(--s-3); display: grid; gap: var(--s-1); }
+.bot-shots { display: flex; gap: var(--s-2); flex-wrap: wrap; }
+.bot-shot { width: 96px; aspect-ratio: 2 / 3; border-radius: 9px; overflow: hidden; background: var(--mist); display: block; }
+.bot-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bot-old summary { cursor: pointer; margin-top: var(--s-3); }
