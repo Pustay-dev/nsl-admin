@@ -11,7 +11,7 @@ import { mode } from '../data/index.js';
 
 export const KROK = { qc_approve: 'Schválit portrét do tisku', qc_reject: 'Vrátit portrét k úpravě', support_approve: 'Schválit a odeslat odpověď zákazníkovi',
   poslat_zpet: 'Poslat portrét zpět do výroby s komentářem', uvolnit_hold: 'Uvolnit pozastavení objednávky', zastavit_auto: 'Zastavit automatické odeslání do tisku',
-  gls_priradit: 'Přiřadit GLS číslo k objednávce', mail_vyresit: 'Vyřešit mail do tiskárny', zmena_adresy: 'Změnit doručovací adresu' };
+  gls_priradit: 'Přiřadit GLS číslo k objednávce', mail_vyresit: 'Vyřešit mail do tiskárny', zmena_adresy: 'Změnit doručovací adresu', zmena_velikosti: 'Změnit velikost plátna' };
 export const DANGER = new Set(['qc_reject', 'poslat_zpet', 'zastavit_auto']);
 const IDEAS = ['Co dnes hoří nejvíc?', 'Které objednávky čekají na číslo GLS nejdéle?', 'Projdi se mnou odpovědi čekající na schválení.', 'Stihneme kontrolu do uzávěrky 20. 12.?'];
 

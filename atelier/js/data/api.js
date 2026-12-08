@@ -36,6 +36,7 @@ const MESSAGES = {
   SUPPORT_CODE_WITHOUT_ACTION: 'Text obsahuje {{kod_slevy}}, ale není zaškrtnutá akce se slevovým kódem.',
   SEND_BACK_NOTE_REQUIRED: 'Vrácení do výroby potřebuje komentář, co upravit.',
   SUPPLIER_SEND_IN_PROGRESS: 'Objednávka se právě předává tiskárně, teď ji měnit nejde.',
+  SIZE_NOT_SUPPORTED: 'Tuhle velikost tiskárně automaticky poslat neumíme (jen 20 × 30, 40 × 60, 60 × 90).',
   PORTRAIT_REPAIR_IN_PROGRESS: 'Na portrétu právě běží oprava.',
   NO_RELEASABLE_HOLD: 'Objednávka nemá ruční pozastavení, které by šlo uvolnit (holdy ze Shopify se uvolňují tam).',
   AUTO_DISPATCH_NOT_PENDING: 'Žádné automatické odeslání nečeká.',
@@ -221,6 +222,7 @@ const STEP = {
   uvolnit_hold: p => ['admin_supplier_release_hold', { p_order: p.objednavka_id }],
   zastavit_auto: p => ['admin_auto_dispatch_stop', { p_order: p.objednavka_id }],
   gls_priradit: p => ['admin_supplier_tracking_resolve', { p_line: p.gls_radek, p_order_name: p.cislo_cil || null }],
+  zmena_velikosti: p => ['admin_order_change_size', { p_item: p.polozka, p_revision: p.revize, p_size: p.velikost, p_note: 'Tužka: ' + (p.popis || '') }],
   mail_vyresit: p => ['admin_mail_outbox_resolve', { p_id: p.mail, p_action: p.akce, p_confirmation: p.potvrzeni || null }],
 };
 export async function runStep(p) {
