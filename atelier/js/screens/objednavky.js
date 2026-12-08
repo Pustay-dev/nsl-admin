@@ -80,8 +80,11 @@ function kviktisk(o, items, oid) {
   </div>`;
 }
 
-function detail(id) {
-  const res = use('order:' + id, () => data.order(id)), d = res.data, close = '#/objednavky';
+const SHOP_ADMIN = 'https://admin.shopify.com/store/e1b5tx-eu/orders/';
+const sig = path => (path && data.signed ? use('sig:' + path, () => data.signed(path)).data : null);
+// Order detail drawer. Also opened beside an Inbox conversation (close then goes back to the conversation).
+export function detail(id, close = '#/objednavky') {
+  const res = use('order:' + id, () => data.order(id)), d = res.data;
   if (!d) return drawer({ el: 'detail-objednavky', label: 'Objednávka', title: `<h2>${res.status === 'error' ? 'Objednávku se nepodařilo načíst' : 'Načítám objednávku…'}</h2>`, body: res.status === 'error' ? `<div class="note warn">${icon('alert', 18)}<p>${esc(res.error?.message || '')}</p></div>` : '<div class="skeleton sk-block"></div>', close });
   const o = d.objednavka, items = d.polozky || [];
   if (!items.length) return drawer({ el: 'detail-objednavky', label: 'Objednávka', title: '<h2>Objednávka nenalezena</h2>', body: empty({ art: artSearch(), title: 'Nic tu není', text: LIVE ? 'Ve výrobě není žádná položka s tímhle číslem.' : 'Tahle objednávka patří do ukázkových dat jiné obrazovky.' }), close });
@@ -99,18 +102,19 @@ function detail(id) {
     ${adresa(o, items, id)}
     ${kviktisk(o, items, id)}
     <div><p class="section-title">${count(items.length, 'portrét', 'portréty', 'portrétů')}</p>
-      <ul class="items">${items.map((i, k) => `<li class="item" data-el="polozka-${k}">
-        <div class="row wrap-row"><b>${esc(MATERIAL[i.material] || i.material || 'Portrét')}${i.rozmer_cm ? ' ' + esc(String(i.rozmer_cm).replace('x', ' × ')) + NB + 'cm' : ''}</b>${stavBadge(i.stav)}${i.platba && i.platba !== 'paid' ? `<span class="badge bad">${i.platba === 'refunded' ? 'Vráceno' : 'Platba zrušena'}</span>` : ''}</div>
+      <ul class="items">${items.map((i, k) => { const u = sig(i.thumb); return `<li class="item item-pv" data-el="polozka-${k}">
+        <button type="button" class="o-pv" data-act="o-print" data-arg="${esc(i.item || '')}" data-thumb="${esc(i.thumb || '')}" data-file="${i.tiskovy_soubor ? 1 : ''}" title="${i.tiskovy_soubor ? 'Otevřít tiskový soubor' : 'Tiskový soubor zatím není, otevře se náhled'}" ${i.item || i.thumb ? '' : 'disabled'}>${u ? `<img src="${esc(u)}" alt="Portrét ${esc(name)}" loading="lazy">` : `<span class="o-pv-empty">${icon('eye', 20)}</span>`}</button>
+        <div class="item-txt"><div class="row wrap-row"><b>${esc(MATERIAL[i.material] || i.material || 'Portrét')}${i.rozmer_cm ? ' ' + esc(String(i.rozmer_cm).replace('x', ' × ')) + NB + 'cm' : ''}</b>${stavBadge(i.stav)}${i.platba && i.platba !== 'paid' ? `<span class="badge bad">${i.platba === 'refunded' ? 'Vráceno' : 'Platba zrušena'}</span>` : ''}</div>
         <div class="muted small">Kontrola: ${esc(QC[i.qc] || i.qc || '—')} · tiskový soubor ${i.tiskovy_soubor ? 'připraven' : 'chybí'}${i.revize > 1 ? ' · revize ' + i.revize : ''}${i.original_px && i.original_px !== 'x' ? ' · originál ' + esc(i.original_px.replace('x', ' × ')) + NB + 'px' : ''}</div>
         ${i.predano_tiskarne ? `<div class="muted small">Předáno tiskárně ${tShort(i.predano_tiskarne)} · ${i.gls ? 'GLS ' + esc(i.gls) : 'číslo GLS zatím není'}</div>` : ''}
         ${i.pozadavek_na_upravu ? `<div class="note">${icon('return', 18)}<p><b>Žádost o úpravu:</b> ${esc(i.pozadavek_na_upravu)}</p></div>` : ''}
-        ${i.duvod && !i.hold ? `<div class="muted small">Poznámka z kontroly: ${esc(DUVOD[i.duvod] || i.duvod)}</div>` : ''}</li>`).join('')}</ul></div>
+        ${i.duvod && !i.hold ? `<div class="muted small">Poznámka z kontroly: ${esc(DUVOD[i.duvod] || i.duvod)}</div>` : ''}</div></li>`; }).join('')}</ul></div>
     <div><p class="section-title">Průběh</p>${(d.historie || []).length ? `<ol class="timeline">${[...d.historie].reverse().map(e => `<li class="tl ${/reject|cancel|recall/.test(e.co) ? 'k-return' : /dispatched|delivered|submission/.test(e.co) ? 'k-ship' : ''}"><div class="t">${tShort(e.kdy)} · ${esc(e.kdo || '')}</div><div class="x">${esc(CO[e.co] || e.co)}</div></li>`).join('')}</ol>` : '<p class="muted small">Zatím žádný zaznamenaný krok výroby.</p>'}</div>
     ${(d.shopify_sync || []).length ? `<div><p class="section-title">Zápis stavu do Shopify</p><ul class="mini">${d.shopify_sync.map(s => `<li><span class="dot ${s.stav === 'done' ? '' : s.stav === 'failed' ? 'bad' : 'warn'}"></span><span class="grow">${esc({ in_progress: 'Ve výrobě', handoff: 'Předáno dopravci', fulfil: 'Odesláno' }[s.akce] || s.akce)} · ${esc({ done: 'zapsáno', failed: 'selhalo', queued: 've frontě', leased: 'zapisuje se' }[s.stav] || s.stav)}${s.chyba ? ' · ' + esc(String(s.chyba).slice(0, 120)) : ''}</span><span class="muted tiny">${tShort(s.kdy)}</span></li>`).join('')}</ul></div>` : ''}
     ${(d.zpravy || []).length ? `<div><p class="section-title">Zprávy k objednávce</p><ul class="mini">${d.zpravy.map(m => `<li>${icon(m.smer === 'out' ? 'send' : 'mail', 16)}<a class="link grow trunc" href="#/inbox/${esc(m.id)}">${esc(m.predmet || '(bez předmětu)')}</a><span class="muted tiny nowrap">${esc((MSG[m.stav] || [m.stav])[0])} · ${dShort(m.kdy)}</span></li>`).join('')}</ul></div>` : ''}`;
   const foot = `<button type="button" class="btn" data-act="discuss" data-arg="Podívej se na objednávku ${esc(name)}. V jakém je stavu, co ji drží a co navrhuješ?">${icon('spark', 18)}Probrat s${NB}Tužkou</button>
-    <a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/orders" target="_blank" rel="noopener" data-k="o-step">Otevřít v${NB}současném adminu${icon('arrowR', 18)}</a>`;
-  return drawer({ el: 'detail-objednavky', label: 'Objednávka ' + name, title: `<div class="row"><h2>${esc(name)}</h2>${stavBadge(st)}</div>`, sub: `${count(items.length, 'portrét', 'portréty', 'portrétů')} · zaplaceno ${tShort(o?.vytvoreno || items[0].vytvoreno)}${res.busy ? ' · obnovuji…' : ''}`, body, foot, close });
+    ${o?.shopify_id ? `<a class="btn btn-primary" href="${SHOP_ADMIN}${esc(o.shopify_id)}" target="_blank" rel="noopener" data-k="o-shopify">Otevřít v${NB}Shopify${icon('arrowR', 18)}</a>` : `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/orders" target="_blank" rel="noopener" data-k="o-step">Otevřít v${NB}současném adminu${icon('arrowR', 18)}</a>`}`;
+  return drawer({ el: 'detail-objednavky', label: 'Objednávka ' + name, title: `<div class="row">${o?.shopify_id ? `<h2><a class="link" href="${SHOP_ADMIN}${esc(o.shopify_id)}" target="_blank" rel="noopener" title="Otevřít v Shopify">${esc(name)}</a></h2>` : `<h2>${esc(name)}</h2>`}${stavBadge(st)}</div>`, sub: `${count(items.length, 'portrét', 'portréty', 'portrétů')} · zaplaceno ${tShort(o?.vytvoreno || items[0].vytvoreno)}${res.busy ? ' · obnovuji…' : ''}`, body, foot, close });
 }
 
 export default {
@@ -157,6 +161,12 @@ export default {
     'more-rows': () => { ui.f.ordersLimit = (ui.f.ordersLimit || 40) + 40; set({}); },
     'reset-filters': () => { ui.f.ordStav = 'all'; ui.q.orders = ''; go('objednavky'); set({}); },
     discuss: el => discuss(el.dataset.arg),
+    'o-print': async el => { // print file in a new tab; window opened right away so the popup blocker lets it through
+      const w = window.open('', '_blank'); if (w) w.opener = null;
+      let u = null;
+      try { u = el.dataset.file && data.printUrl ? await data.printUrl(el.dataset.arg) : null; if (!u && el.dataset.thumb && data.signed) u = await data.signed(el.dataset.thumb); } catch { u = null; }
+      if (u && w) w.location.href = u; else { w?.close(); toast(u ? 'Prohlížeč zablokoval nové okno.' : 'Soubor se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' }); }
+    },
     'o-addr-edit': el => { const id = el.dataset.oid, o = use('order:' + id, () => data.order(id)).data?.objednavka;
       (ui.f.addr ||= {})[el.dataset.arg] = { ...(o?.adresa || {}), note: '' }; set({}); },
     'o-addr-cancel': el => { delete (ui.f.addr ||= {})[el.dataset.arg]; set({}); },

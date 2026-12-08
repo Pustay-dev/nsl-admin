@@ -11,14 +11,20 @@ import { LIVE, OLD_ADMIN_URL } from '../config.js';
 import { MSG, MSG_OPEN, msgBadge, DRAFT, KAT, AKCE, AKCE_STAV, tShort, STAV } from '../live.js';
 const PROD = Object.fromEntries(Object.entries(STAV).map(([k, v]) => [k, v[0]]));
 import { KROK } from './tuzka.js';
+import O, { detail as orderDetail } from './objednavky.js';
 
-const VIEWS = [['open', 'Nevyřízené'], ['unread', 'Nepřečtené'], ['answered', 'Odpovězené'], ['all', 'Vše']];
-const view = () => (ui.f.inbox ||= 'open');
+const VIEWS = [['open', 'Nevyřízené'], ['answered', 'Odpovězené'], ['all', 'Vše']];
+const view = () => (ui.f.inbox === 'unread' ? (ui.f.inbox = 'open') : (ui.f.inbox ||= 'open'));
 const br = s => esc(s).replace(/\n/g, '<br>');
 const ed = () => (ui.f.inEdit ||= {}); // per draft: { subject, body, actions:Set }
 const nw = () => (ui.f.inNew ||= {}); // per message: a new message written by hand or by Tužka
+// Full-screen picture with a close button (Esc, click outside or ×).
+const lightbox = (url, alt) => set({ modal: { type: 'custom', html: () => `<div class="layer-back lb-back" data-act="modal-cancel"></div>
+  <div class="lightbox" role="dialog" aria-modal="true" aria-label="${esc(alt)}" data-el="nahled" data-layer><img src="${esc(url)}" alt="${esc(alt)}" data-act="modal-cancel">
+    <button type="button" class="btn btn-icon lb-x" data-act="modal-cancel" aria-label="Zavřít" data-autofocus>${icon('x')}</button></div>` } });
 const grow = el => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight + 2, 520) + 'px'; }; // reply box follows its text
-const orderHref = n => '#/objednavky/' + String(n).replace(/[^0-9]/g, '');
+// Order opens as a panel beside the conversation (the conversation stays underneath).
+const orderHref = (n, msg) => (msg ? `#/inbox/${msg}/o/` : '#/objednavky/') + String(n).replace(/[^0-9]/g, '');
 
 // Conversations: messages of one person joined by e-mail or order number (one order can bring several addresses).
 const RANK = { needs_review: 0, awaiting_approval: 1, drafting: 2, new: 3, answered: 4, ignored: 5, spam: 6 };
@@ -53,7 +59,9 @@ function seenState() {
   if (seen) return seen;
   seen = { since: Date.now() - 864e5, ids: new Set() };
   try { const v = JSON.parse(localStorage.getItem(LOCAL) || 'null'); if (v?.since) { seen.since = Date.parse(v.since); v.ids.forEach(x => seen.ids.add(x)); } } catch { /* ignore */ }
-  if (data.prefGet) data.prefGet(SEEN_KEY).then(v => { if (v?.since) { seen.since = Math.min(seen.since, Date.parse(v.since)); (v.ids || []).forEach(x => seen.ids.add(x)); set({}); } else seenSave(); }).catch(() => {});
+  if (data.prefGet) data.prefGet(SEEN_KEY).then(v => { if (v?.since) { seen.since = Math.min(seen.since, Date.parse(v.since)); (v.ids || []).forEach(x => seen.ids.add(x));
+    if (v.unread?.length) { v.unread.forEach(x => seen.ids.delete(x)); seenSave(); } // set from outside (e.g. support asked to re-mark): wins over this device's memory, then cleared
+    set({}); } else seenSave(); }).catch(() => {});
   return seen;
 }
 const pfx = id => String(id).slice(0, 8);
@@ -71,16 +79,16 @@ function markSeen(c, all) { const st = seenState(); let ch = false; for (const m
 function list(all, cur) {
   const q = norm(ui.q.inbox || ''), v = view(), curC = cur ? convOf(all, cur) : null;
   let cs = conversations(all);
-  cs = v === 'open' ? cs.filter(c => c.open.length) : v === 'answered' ? cs.filter(c => !c.open.length && c.msgs.some(m => m.stav === 'answered' || m.odesila)) : v === 'unread' ? cs.filter(convUnread) : cs;
+  cs = v === 'open' ? cs.filter(c => c.open.length) : v === 'answered' ? cs.filter(c => !c.open.length && c.msgs.some(m => m.stav === 'answered' || m.odesila)) : cs;
   if (q) cs = cs.filter(c => norm(c.msgs.map(m => [m.predmet, m.od, m.uryvek, m.objednavka, m.email].join(' ')).join(' ')).includes(q));
   cs = v === 'open' ? [...cs].sort((a, b) => T(a.oldestOpen) - T(b.oldestOpen)) : [...cs].sort((a, b) => T(b.last.kdy) - T(a.last.kdy)); // open: longest wait first
   return { ms: cs, html: cs.length ? `<ul class="threads" data-scroll="threads">${cs.map(c => { const m = c.last, open = c.open.length > 0, unread = convUnread(c), active = curC && curC.key === c.key, [l, tone] = c.odesila && !open ? ['Odesílá se', 'info'] : MSG[c.stav] || [c.stav, 'neutral'];
-    return `<li><a class="thread ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''}" href="#/inbox/${esc(c.last.id)}" data-el="zprava" ${active ? 'aria-current="true"' : ''} data-k="th-${esc(c.key)}">
-      <span class="av cust">${esc(initials(c.od || c.email || '?'))}</span>
+    return `<li><a class="thread ${active ? 'is-active' : ''} ${unread ? 'is-unread' : 'is-read'}" href="#/inbox/${esc(c.last.id)}" data-el="zprava" ${active ? 'aria-current="true"' : ''} data-k="th-${esc(c.key)}">
+      <span class="av cust">${esc(initials(c.od || c.email || '?'))}${unread ? '<span class="th-new" aria-hidden="true"></span>' : ''}</span>
       <span class="grow"><span class="row th-top"><b class="trunc">${esc(c.od || c.email || 'Neznámý odesílatel')}</b>${c.msgs.length > 1 ? `<span class="th-n" title="Zpráv v konverzaci">${c.msgs.length}</span>` : ''}<span class="muted tiny nowrap">${tShort(m.kdy)}</span></span>
         <span class="th-subj trunc">${open ? `<span class="dot ${tone === 'bad' ? 'bad' : tone === 'warn' ? 'warn' : 'lilac'}" aria-hidden="true"></span>` : ''}${unread ? '<span class="sr">Nepřečtené: </span>' : ''}${esc(m.predmet || '(bez předmětu)')}</span>
         <span class="muted small trunc">${esc(l)}${c.objednavky.length ? ' · ' + esc(c.objednavky.join(', ')) : ''}</span></span></a></li>`; }).join('')}</ul>`
-    : empty({ art: q ? artSearch() : artInbox(), title: q ? 'Nic nenalezeno' : v === 'open' ? 'Všechno je vyřízené' : v === 'unread' ? 'Nic nepřečteného' : 'Žádné zprávy', text: q ? 'Zkuste jiné jméno, e-mail nebo číslo objednávky.' : v === 'open' ? 'Nové zprávy zákazníků se tu objeví i s konceptem odpovědi.' : '' }) };
+    : empty({ art: q ? artSearch() : artInbox(), title: q ? 'Nic nenalezeno' : v === 'open' ? 'Všechno je vyřízené' : 'Žádné zprávy', text: q ? 'Zkuste jiné jméno, e-mail nebo číslo objednávky.' : v === 'open' ? 'Nové zprávy zákazníků se tu objeví i s konceptem odpovědi.' : '' }) };
 }
 
 function draftHtml(k, last) {
@@ -123,10 +131,10 @@ function custCard(c) {
   const r = use('cust:' + c.key, () => data.customer({ email: c.email, orders: c.objednavky, sessions: c.sessions })), k = r.data;
   if (!k) return `<aside class="cust-card" data-el="karta-zakaznika"><p class="muted small">${r.status === 'error' ? esc(r.error?.message || 'Kartu se nepodařilo načíst.') : 'Načítám zákazníka…'}</p></aside>`;
   const galOpen = (ui.f.inGal ||= {})[c.key], g = galOpen && k.sessions.length ? use('gal:' + k.sessions.join(','), () => data.gallery(k.sessions)) : null;
-  const orders = k.objednavky.map(o => `<li class="cust-ord"><div class="row"><a class="link" href="#/objednavky/${esc(digits(o.cislo))}"><b>${esc(o.cislo)}</b></a><span class="muted tiny grow">${tShort(o.at)}</span>${o.polozky.some(i => i.gls) ? '<span class="badge ok">odesláno</span>' : ''}</div>
-      <div class="cust-ths">${o.polozky.map(i => `<a href="#/objednavky/${esc(digits(o.cislo))}" title="${esc([i.styl, PROD[i.stav] || i.stav].filter(Boolean).join(' · '))}">${img(i.thumb, 'Portrét ' + o.cislo)}<span class="tiny muted">${esc(PROD[i.stav] || i.stav || '')}</span></a>`).join('')}</div></li>`).join('');
+  const orders = k.objednavky.map(o => `<li class="cust-ord"><div class="row"><a class="link" href="${orderHref(o.cislo, c.last.id)}"><b>${esc(o.cislo)}</b></a><span class="muted tiny grow">${tShort(o.at)}</span>${o.polozky.some(i => i.gls) ? '<span class="badge ok">odesláno</span>' : ''}</div>
+      <div class="cust-ths">${o.polozky.map(i => `<button type="button" class="cust-pv" data-act="in-light" data-arg="${esc(i.preview || i.thumb || '')}" title="${esc([i.styl, PROD[i.stav] || i.stav].filter(Boolean).join(' · '))}">${img(i.thumb, 'Portrét ' + o.cislo)}<span class="tiny muted">${esc(PROD[i.stav] || i.stav || '')}</span></button>`).join('')}</div></li>`).join('');
   const gal = !galOpen ? '' : !g || g.status === 'loading' ? '<p class="muted small">Načítám galerii…</p>' : g.status === 'error' ? `<p class="muted small">${esc(g.error?.message || 'Galerii se nepodařilo načíst.')}</p>`
-    : `<div class="cust-gal">${(g.data || []).slice(0, 36).map(i => `<button type="button" class="cust-g${i.objednano ? ' is-ordered' : ''}" data-act="in-gal-img" data-arg="${esc(i.preview || '')}" title="${esc([i.styl, i.objednano ? 'objednáno' : i.vybrano ? 'vybráno do košíku' : ''].filter(Boolean).join(' · '))}">${img(i.thumb, 'Portrét z galerie', 'cust-gi')}</button>`).join('')}</div>
+    : `<div class="cust-gal">${(g.data || []).slice(0, 36).map(i => `<button type="button" class="cust-g${i.objednano ? ' is-ordered' : ''}" data-act="in-light" data-arg="${esc(i.preview || i.thumb || '')}" title="${esc([i.styl, i.objednano ? 'objednáno' : i.vybrano ? 'vybráno do košíku' : ''].filter(Boolean).join(' · '))}">${img(i.thumb, 'Portrét z galerie', 'cust-gi')}</button>`).join('')}</div>
       ${(g.data || []).length > 36 ? `<p class="muted tiny">Zobrazeno 36 z${NB}${g.data.length}.</p>` : ''}${k.sessions.map(s => `<a class="link small" href="${OLD_ADMIN_URL}/#/customers/${esc(s)}" target="_blank" rel="noopener">Celá galerie v${NB}současném adminu</a>`).slice(0, 2).join(' ')}`;
   return `<aside class="cust-card" data-el="karta-zakaznika" aria-label="Zákazník">
     <div class="row"><span class="av cust">${esc(initials(k.jmeno || c.od || c.email || '?'))}</span><span class="grow"><b class="block">${esc(k.jmeno || c.od || 'Zákazník')}</b><span class="muted tiny block trunc">${esc(k.email || c.email || 'bez e-mailu')}</span></span></div>
@@ -188,7 +196,7 @@ function conversation(id, all) {
     <header class="conv-head">
       <a class="btn btn-icon btn-quiet conv-back" href="#/inbox" aria-label="Zpět na seznam">${icon('arrowL')}</a>
       <div class="grow"><h2>${esc(c.od || last.od || c.email || 'Zákazník')}</h2>
-        <p class="muted small conv-meta">${[c.email || last.email ? esc(c.email || last.email) : '', c.objednavky.length ? c.objednavky.map(o => `<a class="link" href="${orderHref(o)}">${esc(o)}</a>`).join(', ') : 'bez objednávky', count(ms.length, 'zpráva', 'zprávy', 'zpráv')].filter(Boolean).join(' · ')} ${msgBadge(c.stav || last.stav)}</p>
+        <p class="muted small conv-meta">${[c.email || last.email ? esc(c.email || last.email) : '', c.objednavky.length ? c.objednavky.map(o => `<a class="link" href="${orderHref(o, last.id)}">${esc(o)}</a>`).join(', ') : 'bez objednávky', count(ms.length, 'zpráva', 'zprávy', 'zpráv')].filter(Boolean).join(' · ')} ${msgBadge(c.stav || last.stav)}</p>
         <div class="row conv-acts"><button type="button" class="btn btn-sm btn-quiet" data-act="in-unread" data-arg="${esc(last.id)}">${icon('mail', 16)}Nepřečtené</button>
         ${WRITES && data.supportSetStatus && openIds.some(x => ['new', 'awaiting_approval', 'needs_review'].includes(c.msgs.find(m => m.id === x)?.stav)) ? `<button type="button" class="btn btn-sm" data-act="in-answered" data-arg="${esc(openIds.join(','))}" data-el="oznacit-odpovezene">${icon('check', 16)}Označit jako odpovězené</button>` : ''}</div></div>
     </header>
@@ -223,12 +231,12 @@ export default {
     if (!all) return `<div class="page inbox">${head(res.status === 'error' ? 'Zprávy se nepodařilo načíst.' : 'Načítám zprávy…')}
       <section class="card">${res.status === 'error' ? empty({ art: artSearch(), title: 'Data nejsou k dispozici', text: res.error?.message || '', action: '<button type="button" class="btn" data-act="in-reload">Zkusit znovu</button>' }) : '<div class="skeleton sk-block"></div>'}</section></div>`;
     const { ms, html } = list(all, cur);
-    const cs = conversations(all), wait = cs.filter(c => c.open.length && c.stav === 'awaiting_approval').length, rev = cs.filter(c => c.open.length && c.stav === 'needs_review').length, n = cs.filter(c => c.open.length).length, unread = cs.filter(convUnread).length;
-    const lede = (n ? [wait && `<b>${count(wait, 'konverzace čeká', 'konverzace čekají', 'konverzací čeká')}</b> na schválení odpovědi`, rev && `<b>${count(rev, 'konverzace potřebuje', 'konverzace potřebují', 'konverzací potřebuje')}</b> ruční kontrolu`, n - wait - rev > 0 && `${count(n - wait - rev, 'nová', 'nové', 'nových')} zpracovává Tužka`].filter(Boolean).join(', ') + '.' : 'Všem zákazníkům je odpovězeno.') + (unread ? ` ${count(unread, 'nepřečtená', 'nepřečtené', 'nepřečtených')}.` : '');
+    const cs = conversations(all), wait = cs.filter(c => c.open.length && c.stav === 'awaiting_approval').length, rev = cs.filter(c => c.open.length && c.stav === 'needs_review').length, n = cs.filter(c => c.open.length).length, unread = cs.filter(c => c.open.length && convUnread(c)).length;
+    const lede = (n ? [wait && `<b>${count(wait, 'konverzace čeká', 'konverzace čekají', 'konverzací čeká')}</b> na schválení odpovědi`, rev && `<b>${count(rev, 'konverzace potřebuje', 'konverzace potřebují', 'konverzací potřebuje')}</b> ruční kontrolu`, n - wait - rev > 0 && `${count(n - wait - rev, 'nová', 'nové', 'nových')} zpracovává Tužka`].filter(Boolean).join(', ') + '.' : 'Všem zákazníkům je odpovězeno.') + (unread ? ` Z${NB}nevyřízených ${count(unread, 'je nepřečtená', 'jsou nepřečtené', 'je nepřečtených')}.` : '');
     return `<div class="page inbox">${head(lede)}
       <section class="card inbox-card ${cur ? 'has-conv' : ''}" data-el="inbox">
         <div class="inbox-list">
-          <div class="seg seg-full" role="group" aria-label="Zobrazit" data-el="filtr-inbox">${VIEWS.map(([k, l]) => `<button type="button" aria-pressed="${view() === k}" data-act="view" data-arg="${k}">${l}${k === 'open' && n ? ` (${n})` : k === 'unread' && unread ? ` (${unread})` : ''}</button>`).join('')}</div>
+          <div class="seg seg-full" role="group" aria-label="Zobrazit" data-el="filtr-inbox">${VIEWS.map(([k, l]) => `<button type="button" aria-pressed="${view() === k}" data-act="view" data-arg="${k}">${l}${k === 'open' && n ? ` (${n})` : ''}${k === 'open' && unread ? `<span class="seg-new" title="Nepřečtené">${unread}</span>` : ''}</button>`).join('')}</div>
           <label class="search"><span class="sr">Hledat ve zprávách</span>${icon('search', 18)}<input class="input" data-search data-input="q" data-k="inbox-q" value="${esc(ui.q.inbox || '')}" placeholder="Hledat ve zprávách…" autocomplete="off"><kbd>/</kbd></label>
           ${html}
         </div>
@@ -236,7 +244,11 @@ export default {
       </section>
     </div>`;
   },
+  // Order panel beside the conversation: #/inbox/<message>/o/<order number>
+  layer: ({ r }) => (r.params[1] === 'o' && r.params[2] ? orderDetail(r.params[2], '#/inbox/' + r.params[0]) : ''),
+  escape: r => { if (r.params[1] !== 'o') return false; location.hash = '#/inbox/' + r.params[0]; return true; },
   act: {
+    ...Object.fromEntries(Object.entries(O.act).filter(([k]) => /^(o-print|o-addr|sm-|discuss)/.test(k))),
     view: el => { ui.f.inbox = el.dataset.arg; set({}); },
     'in-reload': () => { reload('inbox'); reload('message'); },
     'in-file': async el => {
@@ -277,7 +289,7 @@ export default {
     },
     'tz-step': el => { const p = tz(el.dataset.key).kroky[Number(el.dataset.arg)]; if (p) p.on = el.checked; },
     'in-gal': el => { const g = (ui.f.inGal ||= {}); g[el.dataset.arg] = !g[el.dataset.arg]; set({}); },
-    'in-gal-img': async el => { const p = el.dataset.arg; if (!p) return; const u = await data.signed(p).catch(() => null); if (u) window.open(u, '_blank', 'noopener'); else toast('Náhled se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' }); },
+    'in-light': async el => { const p = el.dataset.arg; if (!p) return; const u = await data.signed(p).catch(() => null); if (u) lightbox(u, el.title || 'Portrét'); else toast('Náhled se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' }); },
     'in-unread': el => { seenState().ids.delete(pfx(el.dataset.arg)); seenSave(); toast('Označeno jako nepřečtené', { ico: 'mail' }); location.hash = '#/inbox'; },
     'in-answered': async el => {
       const ids = el.dataset.arg.split(',').filter(Boolean);
@@ -301,6 +313,7 @@ export default {
   },
   after() { document.querySelectorAll('.inbox textarea[data-autosize]').forEach(grow); },
   input: {
+    'o-addr': O.input['o-addr'], sm: O.input.sm,
     q: el => { ui.q.inbox = el.value; set({}); },
     'nw-subj': el => { const f = nw()[el.dataset.arg]; if (f) { const had = !!f.subject.trim(); f.subject = el.value; if (had !== !!el.value.trim()) set({}); } },
     'tz-note': el => { tz(el.dataset.arg).note = el.value; },
