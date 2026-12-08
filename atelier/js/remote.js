@@ -14,7 +14,7 @@ export function use(key, loader) {
 function run(r, loader) {
   r.busy = true;
   loader().then(d => { r.data = d; r.status = 'ok'; r.error = null; r.at = Date.now(); },
-    e => { r.error = e; if (!r.data) r.status = 'error'; })
+    e => { r.error = e; if (!r.data) r.status = 'error'; else r.at = Date.now(); }) // keep cached data, retry after MAX_AGE (no hot loop)
     .finally(() => { r.busy = false; refresh(); });
 }
 export function reload(prefix = '') { for (const [k, r] of cache) if (k.startsWith(prefix)) { r.at = 0; if (r.status === 'error') r.status = 'loading'; } refresh(); }

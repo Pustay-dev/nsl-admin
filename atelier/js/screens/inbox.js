@@ -309,6 +309,7 @@ export default {
     },
     'in-approve': async form => {
       const id = form.dataset.draft, e = ed()[id]; if (!e || !e.body.trim() || !e.subject.trim()) return;
+      if (e.busy) { toast('Počkejte, až se nahrají přílohy.', { ico: 'alert' }); return; } // otherwise the reply leaves without (some) attachments
       const res = use('message:' + form.dataset.arg, () => data.message(form.dataset.arg)), to = res.data?.email || 'zákazníkovi';
       if (!(await confirm({ title: 'Schválit a odeslat odpověď?', ok: 'Schválit a odeslat', el: 'potvrdit-odpoved', body: `${planList(form.dataset.key)}<p>Odpověď odejde na ${esc(to)} do minuty.${(form.dataset.others || '') ? ' Ostatní nevyřízené zprávy v konverzaci se označí jako odpovězené a jejich koncepty se zahodí.' : ''}${e.files.length ? ` Přiloží se ${count(e.files.length, 'soubor', 'soubory', 'souborů')}.` : ''}${e.actions.length ? ` Provede se i ${count(e.actions.length, 'akce', 'akce', 'akcí')}.` : ''}</p>` }))) return;
       if (!(await runPlan(form.dataset.key))) return;

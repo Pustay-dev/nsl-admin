@@ -31,12 +31,16 @@ async function load(force) {
   } catch (e) { S.status = 'error'; S.error = e.message; }
   set({});
 }
+// Cache keyed by item AND revision: a print file replaced by someone else must never show the old preview.
+const ukey = i => i.id + ':' + i.revision;
 function urls(i) {
-  if (!i || S.urls[i.id]) return S.urls[i.id] || {};
-  S.urls[i.id] = { loading: true };
+  if (!i) return {};
+  const k = ukey(i);
+  if (S.urls[k]) return S.urls[k];
+  S.urls[k] = { loading: true };
   Promise.all([i.has_file ? data.printUrl(i.id).catch(() => null) : null, i.thumb ? data.signed(i.thumb).catch(() => null) : null])
-    .then(([print, thumb]) => { S.urls[i.id] = { print, thumb }; set({}); });
-  return S.urls[i.id];
+    .then(([print, thumb]) => { S.urls[k] = { print, thumb }; set({}); });
+  return S.urls[k];
 }
 const checks = i => [[!!i.has_file, 'Tiskový soubor je uložený'], [i.payment === 'paid', 'Zaplaceno'], [!i.hold, 'Bez pozastavení'], [i.test === false, 'Ostrá objednávka']];
 const ready = i => checks(i).every(c => c[0]);
@@ -145,7 +149,10 @@ async function decide(action, note) {
   try {
     await data.qcDecide(i.id, i.revision, action, note);
     S.done.push({ id: i.id, name: i.order_name, action, at: Date.now() });
-    S.list.splice(S.idx, 1); if (S.idx >= S.list.length) S.idx = Math.max(0, S.list.length - 1);
+    // Remove the decided item by id: the operator may have moved to another portrait while the request was pending.
+    const at = S.list.findIndex(x => x.id === i.id);
+    if (at >= 0) { S.list.splice(at, 1); if (at < S.idx) S.idx--; }
+    if (S.idx >= S.list.length) S.idx = Math.max(0, S.list.length - 1);
     S.returning = false; S.reason = ''; S.text = '';
     const last = !S.list.some(x => x.shopify_order_id === i.shopify_order_id);
     toast(action === 'approve' ? (last && !i.review_only ? `${i.order_name || 'Objednávka'}: schváleno, ZIP pro KvikTisk se zařadil` : `${i.order_name || 'Portrét'}: schváleno`) : `${i.order_name || 'Portrét'}: vráceno k úpravě`, { ico: action === 'approve' ? 'check' : 'return', ms: 3200 });
@@ -184,7 +191,7 @@ export default {
     },
     'vl-reload': () => { S.urls = {}; S.th = {}; load(true); },
     'vl-go': el => { const n = Number(el.dataset.arg); if (n < 0 || n >= S.list.length) return; S.idx = n; S.returning = false; S.reason = ''; S.text = ''; set({}); },
-    'vl-approve': () => { const i = S.list[S.idx]; if (!i || !ready(i) || !S.urls[i.id]?.print) return; decide('approve', ''); },
+    'vl-approve': () => { const i = S.list[S.idx]; if (!i || !ready(i) || !S.urls[ukey(i)]?.print) return; decide('approve', ''); },
     'vl-back': () => { S.returning = true; set({}); setTimeout(() => document.querySelector('[data-k="vlr-0"]')?.focus(), 0); },
     'vl-cancel': () => { S.returning = false; S.reason = ''; S.text = ''; set({}); },
     'vl-reason': el => { S.reason = REASONS[Number(el.dataset.arg)]; set({}); },
