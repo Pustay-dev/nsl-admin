@@ -44,6 +44,8 @@ const MESSAGES = {
   MAIL_NOT_FOUND: 'Mail neexistuje.',
   SUPPORT_DRAFT_BUSY: 'U zprávy už je odpověď ve stavu odesílání nebo ruční kontroly. Nejdřív ji vyřešte.',
   SUPPORT_NO_RECIPIENT: 'Zpráva nemá e-mail odesílatele, není kam odpovědět.',
+  NO_ACTIVE_REFUND_HOLD: 'Objednávka už není pozastavená kvůli vrácení peněz.',
+  ORDER_CANCELLED_IN_SHOPIFY: 'Objednávka je v Shopify stornovaná, ve výrobě pokračovat nejde.',
   INVALID_STATUS: 'Označení jako odpovězené ještě není v databázi zapnuté (čeká na schválení).',
   SUPPORT_STATUS_LOCKED: 'Zprávu teď označit nejde: odpověď se právě odesílá nebo ji Tužka zpracovává.',
   NOT_DEPLOYED_RPC: 'Tahle akce ještě není v databázi zapnutá (čeká na schválení).',
@@ -162,6 +164,7 @@ export async function overview() {
     bez_gls: { polozek: noGls.length, objednavek: noGlsOrders.size, nejstarsi: noGls.length ? new Date(Math.min(...noGls.map(i => ms(i.at)))).toISOString() : null,
       starsi_5_dni: [...noGlsOrders.values()].filter(its => now() - Math.min(...its.map(i => ms(i.at))) > 7 * DAY).length },
     holdy: new Set(live.filter(i => i.hold).map(i => i.shopify_order_id)).size,
+    refundy: [...group(live.filter(i => i.hold === 'REFUND_REVIEW_REQUIRED' || i.hold === 'ORDER_CANCELLED'))].map(([id, its]) => ({ id, cislo: nameOf(its[0]), n: its.length, storno: its.some(i => i.hold === 'ORDER_CANCELLED'), od: its[0].at })),
     gls_k_parovani: (review || []).length, shopify_sync_chyby: (sync || []).filter(s => s.status === 'failed').length,
     posledni_predani: null, posledni_gls: null,
     podpora: { awaiting_approval: c.awaiting || 0, needs_review: c.needs_review || 0, new: c.new || 0 },
@@ -193,6 +196,8 @@ export async function message(id) {
 export const CAN_WRITE = true;
 export const qcDecide = (item, revision, action, note = '') => rpc('admin_order_qc', { p_item: item, p_revision: revision, p_action: action, p_note: note }).finally(() => { itemsP = null; });
 export const queueSupplierZip = (item, revision) => rpc('admin_mail_queue_supplier_zip', { p_item: item, p_revision: revision }).finally(() => { itemsP = null; });
+export const refundResolve = (order, outcome) => rpc('admin_order_refund_resolve', { p_order: String(order), p_outcome: outcome })
+  .catch(e => { if (/Could not find the function|schema cache/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }).finally(() => { itemsP = null; });
 export const supportCompose = (id, subject, body) => rpc('admin_support_compose', { p_message_id: id, p_subject: subject, p_body: body })
   .catch(e => { if (/Could not find the function|schema cache/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; });
 // Tužka writes the text of a new message; the person edits it and sends it with the usual approval.

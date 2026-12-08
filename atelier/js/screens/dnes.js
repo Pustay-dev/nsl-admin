@@ -1,7 +1,7 @@
 // Dnes: what to do now, on live data. The hero is the control queue, next to it the team focus board,
 // then everything else that needs a person (each row can be discussed with Tužka), three numbers and the latest work.
 import * as store from '../store.js';
-import { ui, set, toast, empty } from '../ui.js';
+import { ui, set, toast, empty, confirm } from '../ui.js';
 import { esc, num, count, pct, weekday, dateLong, NB } from '../format.js';
 import { icon } from '../icons.js';
 import { artPrinted, artDone, artSearch } from '../art.js';
@@ -47,7 +47,17 @@ function todoCard(o) {
         <span class="grow"><span class="flow-title">${esc(it.title)}</span><span class="flow-meta">${esc(it.sub)}</span></span></a>
         ${it.ask ? `<button type="button" class="btn btn-sm btn-soft" data-act="discuss" data-arg="${esc(it.ask)}" title="Probrat s Tužkou">${icon('spark', 16)}Probrat</button>` : ''}</li>`).join('')}</ol>`
       : `<div class="empty compact">${artDone()}<h3>Hotovo</h3><p>Výroba i podpora běží bez zásahu.</p></div>`}
+    ${refunds(o)}
   </section>`;
+}
+
+// Orders held because of a Shopify refund or cancel: decide each one here (Jakub 8. 12.).
+function refunds(o) {
+  const list = o.refundy || []; if (!list.length || !WRITES || !data.refundResolve) return '';
+  return `<div class="refunds" data-el="vraceni-penez"><p class="label">Vrácené peníze: rozhodněte</p><ul class="refund-list">${list.map(r => `<li class="refund-row">
+      <span class="grow"><b>${esc(r.cislo || '#' + r.id)}</b> <span class="muted small">${r.storno ? 'stornováno v Shopify' : 'vráceny peníze'} · ${count(r.n, 'portrét', 'portréty', 'portrétů')}</span></span>
+      <button type="button" class="btn btn-sm" data-act="refund-cancel" data-arg="${esc(r.id)}" data-name="${esc(r.cislo || '')}">${icon('x', 16)}Stornovat</button>
+      ${r.storno ? '' : `<button type="button" class="btn btn-sm btn-quiet" data-act="refund-continue" data-arg="${esc(r.id)}" data-name="${esc(r.cislo || '')}">Pokračovat ve výrobě</button>`}</li>`).join('')}</ul></div>`;
 }
 
 function focusCard() {
@@ -102,6 +112,18 @@ function workCard(o) {
   </section>`;
 }
 
+async function refundAct(el, outcome) {
+  const name = el.dataset.name || 'Objednávka';
+  const ok = await confirm(outcome === 'cancel'
+    ? { title: `Stornovat ${name}?`, ok: 'Stornovat', tone: 'danger', el: 'potvrdit-storno', body: '<p>Peníze jsou vrácené, portréty se tisknout nebudou. Položky, které ještě nejsou v tiskárně, se zruší a zmizí z front. Nic se neposílá zákazníkovi ani KvikTisku.</p>' }
+    : { title: `Pokračovat ve výrobě ${name}?`, ok: 'Pokračovat', el: 'potvrdit-pokracovat', body: '<p>Použijte při částečném vrácení peněz. Pozastavení se zruší a portréty se vrátí do kontroly nebo přípravy.</p>' });
+  if (!ok) return;
+  try { const r = await data.refundResolve(el.dataset.arg, outcome);
+    toast(outcome === 'cancel' ? `${name}: stornováno${r?.already_at_supplier ? `, ale ${r.already_at_supplier} už je v tiskárně` : ''}` : `${name}: pokračuje ve výrobě`, { ico: 'check', ms: 5000 });
+    reload('overview'); reload('orders'); }
+  catch (e) { toast(e.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
+}
+
 export default {
   title: () => 'Dnes',
   render() {
@@ -132,6 +154,8 @@ export default {
     },
     'task-toggle': el => { const t = store.get().tasks.find(x => x.id === el.dataset.arg); store.actions.toggleTask(t.id); if (!t.done) return; toast('Hotovo: ' + t.title, { undo: true }); },
     noop: () => {},
+    'refund-cancel': el => refundAct(el, 'cancel'),
+    'refund-continue': el => refundAct(el, 'continue'),
   },
   shared: ['discuss'],
   keys(e) {
