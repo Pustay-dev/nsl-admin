@@ -1,5 +1,5 @@
 // Finance (live): revenue and every cost per day from admin_finance_summary_v2 → contribution profit.
-// Revenue = Shopify transactions minus refunds; print = KvikTisk price list × pieces + delivery; AI = generations × calibrated
+// Revenue = Shopify transactions minus refunds (the RPC already nets refunds); print = KvikTisk price list × pieces + delivery; AI = generations × calibrated
 // cost; ads = Meta API, or the manual checkpoint where Meta is missing; subscriptions + other = manual entries. Read only.
 import { ui, set, toast } from '../ui.js';
 import { esc, kc, num, pct, dateShort, weekday, ago, count, NB } from '../format.js';
@@ -18,9 +18,9 @@ const summary = () => use('finance', () => data.finance());
 
 function rowsOf(s, d) {
   const all = (s.days || []).map(x => {
-    const revenue = n(x.revenue) - n(x.refunds), ads = n(x.ads), ai = n(x.generation), prod = n(x.printing), other = n(x.subscriptions) + n(x.other);
+    const revenue = n(x.revenue), ads = n(x.ads), ai = n(x.generation), prod = n(x.printing), other = n(x.subscriptions) + n(x.other);
     return { key: x.day, t: Date.parse(x.day + 'T12:00:00'), orders: n(x.orders), revenue, refunds: n(x.refunds), ads, ai, prod, other,
-      adsMissing: x.ads == null && x.day >= (s.meta_ads_from || s.settings?.ads_start_date || '9999'), adsSrc: x.ads_source,
+      adsMissing: x.ads == null && x.day < todayKey() && x.day >= (s.meta_ads_from || s.settings?.ads_start_date || '9999'), adsPending: x.ads == null && x.day >= todayKey(), adsSrc: x.ads_source,
       margin: revenue - ads - ai - prod - other };
   });
   return d ? all.slice(-d) : all;
@@ -66,7 +66,7 @@ export default {
       <section class="card" aria-labelledby="h-chart"><div class="card-head"><h2 id="h-chart">Po dnech</h2><span class="meta">najetím zobrazíte detail dne</span></div>${chart(rows.map(x => ({ ...x, prod: x.prod + x.other })), today)}</section>
       <section class="card" aria-labelledby="h-tab" data-el="tabulka-financi"><div class="card-head"><h2 id="h-tab">Přehled</h2><span class="meta">živě ze Shopify a databáze · dnešní řádek je průběžný</span></div>
         <div class="table-wrap"><table class="table"><thead><tr><th>Den</th><th class="r">Obj.</th><th class="r">Tržby</th><th class="r">Reklama</th><th class="r">AI</th><th class="r hide-sm">Tisk</th><th class="r hide-sm">Ostatní</th><th class="r">Zisk</th></tr></thead>
-        <tbody>${[...rows].reverse().map(x => `<tr ${x.key === today ? 'class="is-today"' : ''}><td>${x.key === today ? '<b>Dnes</b> <span class="badge lilac">zatím</span>' : `${esc(weekday(x.t).slice(0, 2))} ${dateShort(x.t)}`}</td><td class="r">${x.orders}</td><td class="r">${kc(x.revenue)}</td><td class="r ${x.adsMissing ? 'warn-t' : ''}" ${x.adsMissing ? 'title="Útrata za reklamu chybí (Meta)"' : x.adsSrc === 'manual_checkpoint' ? 'title="Z ručního zápisu"' : ''}>${x.adsMissing ? 'chybí' : kc(x.ads)}</td><td class="r">${kc(x.ai)}</td><td class="r hide-sm">${kc(x.prod)}</td><td class="r hide-sm">${kc(x.other)}</td><td class="r ${x.margin < 0 ? 'neg' : ''}">${kc(x.margin)}</td></tr>`).join('')}</tbody>
+        <tbody>${[...rows].reverse().map(x => `<tr ${x.key === today ? 'class="is-today"' : ''}><td>${x.key === today ? '<b>Dnes</b> <span class="badge lilac">zatím</span>' : `${esc(weekday(x.t).slice(0, 2))} ${dateShort(x.t)}`}</td><td class="r">${x.orders}</td><td class="r">${kc(x.revenue)}</td><td class="r ${x.adsMissing ? 'warn-t' : ''}" ${x.adsMissing ? 'title="Útrata za reklamu chybí (Meta)"' : x.adsSrc === 'manual_checkpoint' ? 'title="Z ručního zápisu"' : ''}>${x.adsMissing ? 'chybí' : x.adsPending ? '—' : kc(x.ads)}</td><td class="r">${kc(x.ai)}</td><td class="r hide-sm">${kc(x.prod)}</td><td class="r hide-sm">${kc(x.other)}</td><td class="r ${x.margin < 0 ? 'neg' : ''}">${kc(x.margin)}</td></tr>`).join('')}</tbody>
         <tfoot><tr><td>Celkem</td><td class="r">${num(t.orders)}</td><td class="r">${kc(t.revenue)}</td><td class="r">${kc(t.ads)}</td><td class="r">${kc(t.ai)}</td><td class="r hide-sm">${kc(t.prod)}</td><td class="r hide-sm">${kc(t.other)}</td><td class="r">${kc(t.margin)}</td></tr></tfoot></table></div></section>
       ${sources(s, rows)}
     </div>`;
