@@ -101,10 +101,17 @@ export const styleRecent = days => rpc('admin_style_recent', { p_days: days });
 // ---------- production + support, built from the current admin's RPCs ----------
 const DAY = 864e5, now = () => Date.now(), ms = t => (t ? new Date(t).getTime() : 0);
 const pragueDay = t => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' });
-let itemsP = null, itemsAt = 0;
-// every live (non-test) portrait with its production state; one call feeds Dnes, Objednávky and Várka
+let itemsP = null, itemsAt = 0, itemsLast = null, itemsLastAt = 0;
+// every live (non-test) portrait with its production state; one call feeds Dnes, Objednávky and Várka.
+// Stale-while-revalidate: after 20 s the next caller gets the last good list at once (if under 5 min old) and a fresh one
+// loads in the background; after a write (itemsP = null) or with force the caller waits for fresh data.
 export function items(force = false) {
-  if (force || !itemsP || now() - itemsAt > 20_000) { itemsAt = now(); itemsP = rpc('admin_orders_with_fulfilment', { p_filter: 'live' }).catch(e => { itemsP = null; throw e; }); }
+  const fresh = itemsP && now() - itemsAt <= 20_000;
+  if (!force && fresh) return itemsP;
+  const wasCleared = !itemsP;
+  itemsAt = now();
+  itemsP = rpc('admin_orders_with_fulfilment', { p_filter: 'live' }).then(r => { itemsLast = r; itemsLastAt = now(); return r; }).catch(e => { itemsP = null; throw e; });
+  if (!force && !wasCleared && itemsLast && now() - itemsLastAt < 300_000) { itemsP.then(() => dispatchEvent(new CustomEvent('nk:items-fresh')), () => {}); return Promise.resolve(itemsLast); }
   return itemsP;
 }
 const paid = i => i.payment === 'paid' && i.test === false;
@@ -129,12 +136,16 @@ export async function orders() {
   return out;
 }
 export async function order(id) {
-  const key = String(id).replace(/[^0-9]/g, ''), all = await items();
+  const key = String(id).replace(/[^0-9]/g, '');
+  // Shopify order ids (13 digits, the usual route) let the side calls start together with the item list.
+  const early = key.length > 8 ? [rpc('admin_shopify_sync_problems').catch(() => []), rpc('admin_order_recipient', { p_order: key }).catch(() => null)] : null;
+  const all = await items();
   let its = all.filter(i => String(i.shopify_order_id) === key);
   if (!its.length) its = all.filter(i => (i.order_name || '').replace(/[^0-9]/g, '') === key);
   if (!its.length) return { objednavka: null, polozky: [], historie: [], shopify_sync: [], zpravy: [] };
   const sid = String(its[0].shopify_order_id), name = nameOf(its[0]);
-  const [sync, sup, adr] = await Promise.all([rpc('admin_shopify_sync_problems').catch(() => []), rpc('admin_support_list', { p_filter: 'all', p_q: name }).catch(() => ({ rows: [] })), rpc('admin_order_recipient', { p_order: sid }).catch(() => null)]);
+  const side = early && sid === key ? early : [rpc('admin_shopify_sync_problems').catch(() => []), rpc('admin_order_recipient', { p_order: sid }).catch(() => null)];
+  const [sync, sup, adr] = await Promise.all([side[0], rpc('admin_support_list', { p_filter: 'all', p_q: name }).catch(() => ({ rows: [] })), side[1]]);
   return {
     objednavka: { cislo: name, shopify_id: sid, jmeno: adr?.name || its[0].customer_name, mesto: adr?.city || null, zeme: adr?.country_code || null, doprava: adr?.shipping_method || null, poznamka_zakaznika: adr?.customer_note || null, vytvoreno: its[0].at, email: its[0].email, adresa: adr },
     polozky: its.map(i => ({ item: i.id, stav: i.production, qc: i.qc, platba: i.payment, hold: !!i.hold, duvod: i.hold || i.qc_notes || null, pozadavek_na_upravu: i.edit_note || null,

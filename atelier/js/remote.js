@@ -20,3 +20,5 @@ function run(r, loader) {
 export function reload(prefix = '') { for (const [k, r] of cache) if (k.startsWith(prefix)) { r.at = 0; if (r.status === 'error') r.status = 'loading'; } refresh(); }
 export function clear() { cache.clear(); }
 export const peek = key => cache.get(key)?.data || null;
+// The shared item list came back fresh in the background: re-run the screens built from it (they read the fresh copy).
+addEventListener('nk:items-fresh', () => { for (const [k, r] of cache) if (/^(orders|order:|overview|cust:)/.test(k) && r.status === 'ok') r.at = 0; refresh(); });
