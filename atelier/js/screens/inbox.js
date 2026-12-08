@@ -186,9 +186,11 @@ function conversation(id, all) {
   if (!ms.length) { const r = res[res.length - 1]; return r.status === 'loading' ? '<div class="conv"><div class="skeleton sk-block"></div></div>'
     : empty({ art: artSearch(), title: 'Zprávu se nepodařilo načíst', text: r.error?.message || (LIVE ? 'Zpráva s tímhle označením neexistuje.' : 'Tahle zpráva patří do ukázkových dat jiné obrazovky.'), action: '<a class="btn" href="#/inbox">Zpět na seznam</a>' }); }
   if (c.msgs[0].kdy) markSeen(c, all);
+  // A message that did not load must not be answered blindly: no composer and no bulk "answered" until all are here.
+  const missing = res.filter(r => !r.data).length, complete = !missing;
   const last = ms[ms.length - 1], allDrafts = ms.flatMap(m => m.koncepty || []);
   const pending = allDrafts.some(k => ['pending', 'needs_review', 'failed'].includes(k.stav));
-  const liveMsg = WRITES ? [...ms].reverse().find(m => (m.koncepty || []).some(k => k.stav === 'pending' && k.id)) : null;
+  const liveMsg = WRITES && complete ? [...ms].reverse().find(m => (m.koncepty || []).some(k => k.stav === 'pending' && k.id)) : null;
   const live = liveMsg ? liveMsg.koncepty.find(k => k.stav === 'pending' && k.id) : null;
   // A draft Tužka wrote in the background brings its plan along: show it as if she had just proposed it here.
   if (live?.tuzka) { const t = tz(c.key); if (t.from !== live.id && !t.busy) { t.from = live.id; t.shrnuti = live.tuzka.shrnuti || ''; t.kroky = (live.tuzka.kroky || []).map(p => ({ ...p, on: true, state: '' })); } }
@@ -206,10 +208,11 @@ function conversation(id, all) {
       <div class="grow"><h2>${esc(c.od || last.od || c.email || 'Zákazník')}</h2>
         <p class="muted small conv-meta">${[c.email || last.email ? esc(c.email || last.email) : '', c.objednavky.length ? c.objednavky.map(o => `<a class="link" href="${orderHref(o, last.id)}">${esc(o)}</a>`).join(', ') : 'bez objednávky', count(ms.length, 'zpráva', 'zprávy', 'zpráv')].filter(Boolean).join(' · ')} ${msgBadge(c.stav || last.stav)}</p>
         <div class="row conv-acts"><button type="button" class="btn btn-sm btn-quiet" data-act="in-unread" data-arg="${esc(last.id)}">${icon('mail', 16)}Nepřečtené</button>
-        ${WRITES && data.supportSetStatus && openIds.some(x => ['new', 'awaiting_approval', 'needs_review'].includes(c.msgs.find(m => m.id === x)?.stav)) ? `<button type="button" class="btn btn-sm" data-act="in-answered" data-arg="${esc(openIds.join(','))}" data-el="oznacit-odpovezene">${icon('check', 16)}Označit jako odpovězené</button>` : ''}</div></div>
+        ${WRITES && complete && data.supportSetStatus && openIds.some(x => ['new', 'awaiting_approval', 'needs_review'].includes(c.msgs.find(m => m.id === x)?.stav)) ? `<button type="button" class="btn btn-sm" data-act="in-answered" data-arg="${esc(openIds.join(','))}" data-el="oznacit-odpovezene">${icon('check', 16)}Označit jako odpovězené</button>` : ''}</div></div>
     </header>
     <ol class="msgs" data-scroll="msgs-${esc(c.key)}" aria-label="Zprávy">
       ${timeline}
+      ${missing ? `<li class="conv-new" data-el="zprava-chybi"><span class="small">${res.some(r => r.status === 'loading') ? 'Načítám další zprávy konverzace…' : `${count(missing, 'zprávu', 'zprávy', 'zpráv')} se nepodařilo načíst. Odpovědět půjde, až budou načtené všechny.`}</span> <button type="button" class="btn btn-sm" data-act="in-reload">${icon('refresh', 16)}Obnovit</button></li>` : ''}
       ${!allDrafts.length ? `<li class="muted small conv-new">${last.stav === 'ignored' || last.stav === 'spam' ? 'Tužka zprávu vyhodnotila jako nevyžadující odpověď.' : 'Koncept odpovědi zatím není.'}</li>` : ''}
     </ol>
     ${live ? `<form class="composer" data-submit="in-approve" data-arg="${esc(liveMsg.id)}" data-draft="${esc(live.id)}" data-key="${esc(c.key)}" data-others="${esc(others.join(','))}" data-el="schvaleni-odpovedi">
@@ -222,7 +225,7 @@ function conversation(id, all) {
       ${others.length ? `<p class="muted small">Ostatní nevyřízené zprávy v${NB}konverzaci (${others.length}) se po odeslání označí jako odpovězené.</p>` : ''}
       <div class="row wrap-row composer-foot">${tzBar(c, live.id, last.id) || '<span class="grow"></span>'}
         <button class="btn btn-primary" data-k="in-send" ${e.body.trim() && e.subject.trim() ? '' : 'disabled'}>${icon('send', 18)}Schválit a odeslat</button></div>
-    </form>` : canCompose(last, allDrafts) ? newForm(last, c.key, c) : `<div class="composer" data-el="odpoved">
+    </form>` : complete && canCompose(last, allDrafts) ? newForm(last, c.key, c) : `<div class="composer" data-el="odpoved">
       <div class="row wrap-row"><span class="muted small grow">${pending ? 'Odpověď odchází až po schválení člověkem. Schválit a odeslat ji zatím jde jen v současném adminu.' : 'Jen ke čtení.'}</span>
         ${pending ? `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/inbox" target="_blank" rel="noopener">Schválit v${NB}současném adminu${icon('arrowR', 18)}</a>` : ''}</div>
     </div>`}

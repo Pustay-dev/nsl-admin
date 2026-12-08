@@ -23,6 +23,7 @@ async function sb() {
 
 const MESSAGES = {
   ADMIN_MFA_REQUIRED: 'Je potřeba druhý faktor.',
+  MFA_REQUIRED: 'Je potřeba druhý faktor.',
   ADMIN_ACCESS_REQUIRED: 'Tento účet nemá přístup do adminu.',
   ADMIN_SIGN_IN_REQUIRED: 'Přihlášení vypršelo. Přihlaste se znovu.',
   ADMIN_ROLE_INSUFFICIENT: 'Na tohle vaše role nestačí (potřeba role editor).',
@@ -63,7 +64,7 @@ async function rpc(name, args = {}) {
   const { data, error } = await (await sb()).rpc(name, args);
   if (error) {
     const code = codeOf(error);
-    if (code === 'ADMIN_SIGN_IN_REQUIRED' || code === 'ADMIN_MFA_REQUIRED') dispatchEvent(new CustomEvent('nk:reauth'));
+    if (code === 'ADMIN_SIGN_IN_REQUIRED' || code === 'ADMIN_MFA_REQUIRED' || code === 'MFA_REQUIRED') dispatchEvent(new CustomEvent('nk:reauth'));
     throw new ApiError(code);
   }
   return data;
