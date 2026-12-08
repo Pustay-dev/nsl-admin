@@ -329,7 +329,10 @@ export const directorDecide = (id, fingerprint, approve) => rpc('admin_director_
 
 // Finance: live daily revenue and costs (Shopify transactions, print price list, AI per submission, Meta or manual ad spend).
 // The same guarded RPC the old admin's Finance planning reads. Read only.
-export const finance = () => rpc('admin_finance_summary_v2');
+export async function finance() {
+  try { return await rpc('admin_finance_summary_v3'); } // Shopify report, without VAT, fees subtracted
+  catch (e) { if (/PGRST202|Could not find the function|NOT_DEPLOYED/.test(String(e?.message) + e?.code)) return rpc('admin_finance_summary_v2'); throw e; }
+}
 
 // Provoz: health, failures and secret inventory from the Edge function atelier-health (names only, never values).
 // mode 'read' = DB snapshot + last stored external tests (for the 1/min refresh); 'check' = run every test now.
