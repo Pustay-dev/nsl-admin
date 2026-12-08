@@ -186,7 +186,7 @@ export async function message(id) {
   const r = await rpc('admin_support_get', { p_id: id }), m = r.message, d = r.draft;
   return { id: m.id, predmet: m.subject, kdy: m.received_at, stav: m.status, objednavka: m.shopify_order_name, od: m.from_name || (m.from_email || '').split('@')[0], email: m.from_email, sparovano: m.match_kind,
     text_zakaznika: m.body_text, prilohy: await supportFiles(m.id).catch(() => []),
-    koncepty: d ? [{ id: d.id, stav: d.status, kategorie: d.category, jistota: d.confidence, uvaha: d.reasoning, predmet: d.subject, text: d.body_text, upraveno_clovekem: d.edited, auto: d.auto,
+    koncepty: d ? [{ id: d.id, stav: d.status, kategorie: d.category, jistota: d.confidence, uvaha: d.reasoning, tuzka: d.tuzka || null, predmet: d.subject, text: d.body_text, upraveno_clovekem: d.edited, auto: d.auto,
       vytvoreno: d.created_at, odeslano: d.sent_at, schvalil: (d.approved_by || '').split('@')[0],
       akce: (r.actions || []).map(a => ({ id: a.id, druh: a.kind, stav: a.status, parametry: a.params, chyba: a.error_code })) }] : [],
     vlakno: (r.thread || []).map(t => ({ id: t.id, kdy: t.at, smer: t.direction, predmet: t.subject, stav: '' })) };
