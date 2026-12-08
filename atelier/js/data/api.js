@@ -327,6 +327,10 @@ export async function styleBotList() {
 }
 export const directorDecide = (id, fingerprint, approve) => rpc('admin_director_decide', { p_id: id, p_fingerprint: fingerprint, p_approve: approve });
 
+// Finance: live daily revenue and costs (Shopify transactions, print price list, AI per submission, Meta or manual ad spend).
+// The same guarded RPC the old admin's Finance planning reads. Read only.
+export const finance = () => rpc('admin_finance_summary_v2');
+
 // Provoz: health, failures and secret inventory from the Edge function atelier-health (names only, never values).
 // mode 'read' = DB snapshot + last stored external tests (for the 1/min refresh); 'check' = run every test now.
 export async function health(mode = 'read') {

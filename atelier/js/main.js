@@ -12,6 +12,7 @@ import objednavky from './screens/objednavky.js';
 import inbox from './screens/inbox.js';
 import zakaznici from './screens/zakaznici.js';
 import finance from './screens/finance.js';
+import financeLive from './screens/finance-live.js';
 import provoz from './screens/provoz.js';
 import provozLive, { healthBad } from './screens/provoz-live.js';
 import styly from './screens/styly.js';
@@ -23,7 +24,7 @@ import { CONNECTED, LIVE } from './config.js';
 import { peek } from './remote.js';
 import { available as tuzkaOn } from './tuzka.js';
 
-const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici, finance, provoz: data.health ? provozLive : provoz, styly, tuzka };
+const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka };
 // In live modes the counts come from the live overview; sample counts would lie.
 const liveInbox = () => { const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
 const NAV = [
@@ -84,7 +85,7 @@ function commands() {
     { g: 'Akce', label: 'Zkontrolovat várku', ico: 'stack', hint: LIVE ? String(peek('overview')?.vyroba?.awaiting_qc ?? '') : store.batchQueue().length + ' čeká', run: () => go('varka') },
     { g: 'Akce', label: 'Přidat úkol do týmového focusu', ico: 'plus', run: () => { go('dnes'); setTimeout(() => document.querySelector('[data-k="task-new"]')?.focus(), 30); } },
     { g: 'Akce', label: 'Zkontrolovat všechny služby', ico: 'refresh', run: () => { go('provoz'); SCREENS.provoz.act['run-checks'](); } },
-    { g: 'Akce', label: 'Stáhnout finance jako CSV', ico: 'download', run: () => { go('finance'); finance.act.csv(); } },
+    { g: 'Akce', label: 'Stáhnout finance jako CSV', ico: 'download', run: () => { go('finance'); SCREENS.finance.act.csv(); } },
     { g: 'Akce', label: 'Klávesové zkratky', ico: 'keyboard', hint: '?', run: () => set({ modal: { type: 'help' } }) },
     { g: 'Akce', label: 'Obnovit ukázková data', ico: 'refresh', run: () => { store.resetDemo(); toast('Ukázková data obnovena', { ico: 'refresh' }); go('dnes'); } },
   );
