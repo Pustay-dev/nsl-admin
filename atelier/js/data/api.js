@@ -42,6 +42,8 @@ const MESSAGES = {
   ORDER_NUMBER_NOT_FOUND: 'Objednávka s tímto číslem neexistuje.',
   MAIL_NOT_RESOLVABLE: 'Tenhle mail už vyřešit nejde (stav se mezitím změnil).',
   MAIL_NOT_FOUND: 'Mail neexistuje.',
+  SUPPORT_DRAFT_BUSY: 'U zprávy už je odpověď ve stavu odesílání nebo ruční kontroly. Nejdřív ji vyřešte.',
+  SUPPORT_NO_RECIPIENT: 'Zpráva nemá e-mail odesílatele, není kam odpovědět.',
   INVALID_STATUS: 'Označení jako odpovězené ještě není v databázi zapnuté (čeká na schválení).',
   SUPPORT_STATUS_LOCKED: 'Zprávu teď označit nejde: odpověď se právě odesílá nebo ji Tužka zpracovává.',
   NOT_DEPLOYED_RPC: 'Tahle akce ještě není v databázi zapnutá (čeká na schválení).',
@@ -171,7 +173,10 @@ export async function overview() {
 }
 export async function inbox() {
   const r = await rpc('admin_support_list', { p_filter: 'in' });
-  return (r?.rows || []).filter(x => x.src === 'support').map(x => ({ id: x.id, kdy: x.at, predmet: x.subject, uryvek: x.snippet, stav: x.status, objednavka: x.order_name,
+  // An approved reply that is being sent counts as answered right away; if sending fails, the draft turns
+  // failed/needs_review and the message is back among the open ones (Jakub 8. 12.).
+  const sending = x => x.status === 'awaiting_approval' && ['approved', 'sending'].includes(x.draft_status);
+  return (r?.rows || []).filter(x => x.src === 'support').map(x => ({ id: x.id, kdy: x.at, predmet: x.subject, uryvek: x.snippet, stav: sending(x) ? 'answered' : x.status, odesila: sending(x), objednavka: x.order_name,
     od: x.name || (x.email || '').split('@')[0], koncept: x.draft_status ? { stav: x.draft_status, kategorie: null, jistota: null, auto: false, akce: x.actions ? Array(x.actions).fill('akce') : [] } : null }));
 }
 export async function message(id) {
@@ -188,6 +193,16 @@ export async function message(id) {
 export const CAN_WRITE = true;
 export const qcDecide = (item, revision, action, note = '') => rpc('admin_order_qc', { p_item: item, p_revision: revision, p_action: action, p_note: note }).finally(() => { itemsP = null; });
 export const queueSupplierZip = (item, revision) => rpc('admin_mail_queue_supplier_zip', { p_item: item, p_revision: revision }).finally(() => { itemsP = null; });
+export const supportCompose = (id, subject, body) => rpc('admin_support_compose', { p_message_id: id, p_subject: subject, p_body: body })
+  .catch(e => { if (/Could not find the function|schema cache/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; });
+// Tužka writes the text of a new message; the person edits it and sends it with the usual approval.
+export async function tuzkaDraft(id, subject, hint) {
+  const ask = `Napiš novou zprávu zákazníkovi do vlákna podpory k zprávě ${id} (předmět: ${subject}). Nejdřív si zprávu přečti nástrojem zprava a podívej se na objednávku.`
+    + (hint ? ` Co má zpráva říct: ${hint}.` : ' Podle situace navrhni, co zákazníkovi napsat.')
+    + ' Odpověz POUZE hotovým textem e-mailu od oslovení po podpis, bez jakéhokoli komentáře, nadpisu nebo návrhu kroku.';
+  const r = await askServer([{ role: 'user', content: ask }]);
+  return String(r?.text || '').trim();
+}
 export const supportSetStatus = (id, status) => rpc('admin_support_set_status', { p_message_id: id, p_status: status });
 export const supportApprove = (draftId, subject, body, actionIds = []) => rpc('admin_support_approve', { p_draft_id: draftId, p_subject: subject, p_body: body, p_actions: actionIds });
 // Steps Tužka can propose. Each maps to one guarded RPC; the database re-checks state, locks and revision.

@@ -15,6 +15,7 @@ const VIEWS = [['open', 'Nevyřízené'], ['answered', 'Odpovězené'], ['all', 
 const view = () => (ui.f.inbox ||= 'open');
 const br = s => esc(s).replace(/\n/g, '<br>');
 const ed = () => (ui.f.inEdit ||= {}); // per draft: { subject, body, actions:Set }
+const nw = () => (ui.f.inNew ||= {}); // per message: a new message written by hand or by Tužka
 const orderHref = n => '#/objednavky/' + String(n).replace(/[^0-9]/g, '');
 
 function list(all, cur) {
@@ -22,7 +23,7 @@ function list(all, cur) {
   let ms = v === 'open' ? all.filter(m => MSG_OPEN.includes(m.stav)) : v === 'answered' ? all.filter(m => m.stav === 'answered') : all;
   if (q) ms = ms.filter(m => norm([m.predmet, m.od, m.uryvek, m.objednavka].join(' ')).includes(q));
   if (v === 'open') ms = [...ms].sort((a, b) => new Date(a.kdy) - new Date(b.kdy)); // longest wait first
-  return { ms, html: ms.length ? `<ul class="threads" data-scroll="threads">${ms.map(m => { const open = MSG_OPEN.includes(m.stav), [l, tone] = MSG[m.stav] || [m.stav, 'neutral'];
+  return { ms, html: ms.length ? `<ul class="threads" data-scroll="threads">${ms.map(m => { const open = MSG_OPEN.includes(m.stav), [l, tone] = m.odesila ? ['Odesílá se', 'info'] : MSG[m.stav] || [m.stav, 'neutral'];
     return `<li><a class="thread ${m.id === cur ? 'is-active' : ''} ${open ? 'is-unread' : ''}" href="#/inbox/${esc(m.id)}" data-el="zprava" ${m.id === cur ? 'aria-current="true"' : ''} data-k="th-${esc(m.id)}">
       <span class="av cust">${esc(initials(m.od || '?'))}</span>
       <span class="grow"><span class="row th-top"><b class="trunc">${esc(m.od || 'Neznámý odesílatel')}</b><span class="muted tiny nowrap">${tShort(m.kdy)}</span></span>
@@ -46,6 +47,26 @@ function files(list, draft) {
   return `<div class="att-list">${list.map((a, i) => `<span class="att">${(a.mime || '').startsWith('image/') && a.url
     ? `<a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.filename)}"><img class="att-img" src="${esc(a.url)}" alt="${esc(a.filename)}" loading="lazy"></a>`
     : `<a class="link att-file" href="${esc(a.url || '#')}" target="_blank" rel="noopener">${esc(a.filename)}</a>`}${draft ? `<button type="button" class="btn btn-icon btn-quiet att-x" data-act="in-file-x" data-draft="${esc(draft)}" data-arg="${i}" aria-label="Odebrat ${esc(a.filename)}">×</button>` : ''}</span>`).join('')}</div>`;
+}
+
+// New message in the thread: allowed when nothing is pending, being sent or waiting for manual review.
+const canCompose = (m, ks) => WRITES && data.supportCompose && m.stav !== 'drafting' && m.email && !ks.some(k => ['pending', 'approved', 'sending', 'failed', 'needs_review'].includes(k.stav));
+function newForm(m) {
+  const f = nw()[m.id] ||= { open: false, subject: /^re:/i.test(m.predmet || '') ? m.predmet : 'Re: ' + (m.predmet || ''), body: '', hint: '', busy: '' };
+  if (!f.open) return `<div class="composer" data-el="nova-zprava"><div class="row wrap-row"><span class="muted small grow">${m.stav === 'answered' ? 'Zákazníkovi je odpovězeno. Můžete poslat další zprávu do vlákna.' : 'Odpověď zatím není.'}</span>
+    <button type="button" class="btn" data-act="discuss" data-arg="Podívej se na zprávu podpory ${esc(m.id)} (${esc(m.predmet || '')}). Co zákazníkovi napsat?">${icon('spark', 18)}Probrat s${NB}Tužkou</button>
+    <button type="button" class="btn btn-primary" data-act="in-new" data-arg="${esc(m.id)}" data-k="in-new">${icon('plus', 18)}Napsat novou zprávu</button></div></div>`;
+  return `<form class="composer" data-submit="in-new-send" data-arg="${esc(m.id)}" data-el="nova-zprava">
+    <label class="label" for="nw-subj">Předmět</label><input class="input" id="nw-subj" data-k="nw-subj" data-input="nw-subj" data-arg="${esc(m.id)}" value="${esc(f.subject)}" maxlength="300">
+    ${data.tuzkaDraft ? `<label class="label" for="nw-hint">Co má zpráva říct (pro Tužku, nepovinné)</label>
+    <div class="row"><input class="input grow" id="nw-hint" data-k="nw-hint" data-input="nw-hint" data-arg="${esc(m.id)}" value="${esc(f.hint)}" maxlength="500" placeholder="např. omluvit se za zpoždění, zásilka odejde ve čtvrtek">
+      <button type="button" class="btn" data-act="in-new-ai" data-arg="${esc(m.id)}" data-k="nw-ai" ${f.busy ? 'disabled' : ''}>${icon('spark', 18)}${f.busy === 'ai' ? 'Tužka píše…' : 'Nechat napsat Tužkou'}</button></div>` : ''}
+    <label class="label" for="nw-body">Zpráva zákazníkovi na ${esc(m.email)}</label>
+    <textarea class="textarea" id="nw-body" data-k="nw-body" data-input="nw-body" data-arg="${esc(m.id)}" rows="8" maxlength="8000" data-ctrl-enter placeholder="Dobrý den, …">${esc(f.body)}</textarea>
+    <div class="row wrap-row"><span class="muted small grow">Po odeslání odejde z info@ do minuty a zpráva se přesune do Odpovězených.</span>
+      <button type="button" class="btn btn-quiet" data-act="in-new-x" data-arg="${esc(m.id)}">Zrušit</button>
+      <button class="btn btn-primary" data-k="nw-send" ${f.body.trim() && f.subject.trim() && !f.busy ? '' : 'disabled'}>${icon('send', 18)}${f.busy === 'send' ? 'Odesílám…' : 'Odeslat'}</button></div>
+  </form>`;
 }
 
 function conversation(id) {
@@ -77,7 +98,7 @@ function conversation(id) {
       <div class="row wrap-row"><span class="muted small grow">Po schválení odejde odpověď z info@ do minuty${e.files.length ? ' i s ' + count(e.files.length, 'přílohou', 'přílohami', 'přílohami') : ''}.</span>
         <button type="button" class="btn" data-act="discuss" data-arg="Podívej se na zprávu podpory ${esc(m.id)} (${esc(m.predmet || '')}). Je navržená odpověď v pořádku a můžu ji poslat?">${icon('spark', 18)}Probrat s${NB}Tužkou</button>
         <button class="btn btn-primary" data-k="in-send" ${e.body.trim() && e.subject.trim() ? '' : 'disabled'}>${icon('send', 18)}Schválit a odeslat</button></div>
-    </form>` : `<div class="composer" data-el="odpoved">
+    </form>` : canCompose(m, ks) ? newForm(m) : `<div class="composer" data-el="odpoved">
       <div class="row wrap-row"><span class="muted small grow">${pending ? 'Odpověď odchází až po schválení člověkem. Schválit a odeslat ji zatím jde jen v současném adminu.' : 'Jen ke čtení.'}</span>
         <button type="button" class="btn" data-act="discuss" data-arg="Podívej se na zprávu podpory ${esc(m.id)} (${esc(m.predmet || '')}). Je navržená odpověď v pořádku a můžu ji poslat?">${icon('spark', 18)}Probrat s${NB}Tužkou</button>
         ${pending ? `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/inbox" target="_blank" rel="noopener">Schválit v${NB}současném adminu${icon('arrowR', 18)}</a>` : ''}</div>
@@ -122,6 +143,24 @@ export default {
     },
     'in-file-x': el => { const e = ed()[el.dataset.draft]; if (!e) return; e.files.splice(Number(el.dataset.arg), 1); set({}); },
     'in-action': el => { const e = ed()[el.dataset.draft]; if (!e) return; e.actions = el.checked ? [...new Set([...e.actions, el.dataset.arg])] : e.actions.filter(x => x !== el.dataset.arg); },
+    'in-new': el => { const id = el.dataset.arg; newForm({ id, predmet: use('message:' + id, () => data.message(id)).data?.predmet }); nw()[id].open = true; set({}); setTimeout(() => document.querySelector('[data-k="nw-hint"],[data-k="nw-body"]')?.focus(), 0); },
+    'in-new-x': el => { delete nw()[el.dataset.arg]; set({}); },
+    'in-new-ai': async el => {
+      const id = el.dataset.arg, f = nw()[id]; if (!f || f.busy) return;
+      f.busy = 'ai'; set({});
+      try { const t = await data.tuzkaDraft(id, f.subject, f.hint.trim()); if (!t) throw new Error('Tužka nevrátila text.'); f.body = t; }
+      catch (err) { toast(err.message || 'Tužka teď text nenapsala.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
+      finally { f.busy = ''; set({}); }
+    },
+    'in-new-send': async form => {
+      const id = form.dataset.arg, f = nw()[id]; if (!f || f.busy || !f.body.trim() || !f.subject.trim()) return;
+      const to = use('message:' + id, () => data.message(id)).data?.email || 'zákazníkovi';
+      if (!(await confirm({ title: 'Odeslat zprávu zákazníkovi?', ok: 'Odeslat', el: 'potvrdit-novou', body: `<p>Zpráva odejde na ${esc(to)} do minuty.</p>` }))) return;
+      f.busy = 'send'; set({});
+      try { const draft = await data.supportCompose(id, f.subject.trim(), f.body.trim()); await data.supportApprove(draft, f.subject.trim(), f.body.trim(), []);
+        delete nw()[id]; toast('Odesláno, zpráva odejde do minuty', { ico: 'send' }); reload('inbox'); reload('message:' + id); reload('overview'); }
+      catch (err) { f.busy = ''; toast(err.message || 'Odeslání se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); set({}); }
+    },
     'in-answered': async el => {
       const id = el.dataset.arg;
       if (!(await confirm({ title: 'Označit jako odpovězené?', ok: 'Označit', el: 'potvrdit-odpovezene', body: '<p>Použijte, když jste zákazníkovi odpověděli jinak (telefon, vlastní mail). Neodeslaný koncept Tužky se zahodí a nic neodejde.</p>' }))) return;
@@ -139,6 +178,9 @@ export default {
   },
   input: {
     q: el => { ui.q.inbox = el.value; set({}); },
+    'nw-subj': el => { const f = nw()[el.dataset.arg]; if (f) { const had = !!f.subject.trim(); f.subject = el.value; if (had !== !!el.value.trim()) set({}); } },
+    'nw-hint': el => { const f = nw()[el.dataset.arg]; if (f) f.hint = el.value; },
+    'nw-body': el => { const f = nw()[el.dataset.arg]; if (f) { const had = !!f.body.trim(); f.body = el.value; if (had !== !!el.value.trim()) set({}); } },
     'in-subj': el => { const e = ed()[el.dataset.arg]; if (e) { const had = !!e.subject.trim(); e.subject = el.value; if (had !== !!el.value.trim()) set({}); } },
     'in-body': el => { const e = ed()[el.dataset.arg]; if (e) { const had = !!e.body.trim(); e.body = el.value; if (had !== !!el.value.trim()) set({}); } },
   },
