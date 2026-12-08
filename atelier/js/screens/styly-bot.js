@@ -31,7 +31,7 @@ function proposal(p) {
       ${a.qa?.notes ? `<p class="muted tiny">Kontrola bota: ${esc(a.qa.notes)}</p>` : ''}</li>`;
   }).join('');
   const verdict = p.bot?.note ? `<div class="note">${icon('eye', 18)}<p><b>Bot po testu:</b> ${esc(p.bot.note)}</p></div>` : '';
-  const state = open ? '' : `<span class="badge ${p.status === 'applied' ? 'ok' : 'neutral'}">${p.status === 'applied' ? 'schváleno ' + esc(when(p.decided_at)) : p.status === 'rejected' ? 'zamítnuto' : 'vypršelo'}</span>`;
+  const state = open ? '' : `<span class="badge ${p.status === 'applied' ? 'ok' : 'neutral'}">${p.status === 'applied' ? 'schváleno ' + esc(when(p.decided_at)) : p.status === 'rejected' ? 'zamítnuto' : 'ignorováno'}</span>`;
   const foot = open ? `<div class="actions">
       <button type="button" class="btn" data-act="sb-decide" data-arg="${esc(p.id)}" data-v="no" ${busy.has(p.id) ? 'disabled' : ''}>Zamítnout</button>
       <button type="button" class="btn btn-primary" data-act="sb-decide" data-arg="${esc(p.id)}" data-v="yes" ${busy.has(p.id) ? 'disabled' : ''}>${paid ? `Otestovat (≈ ${kc(price)})` : 'Zveřejnit'}</button></div>` : '';
@@ -46,11 +46,11 @@ export function botSection() {
   if (r.status !== 'ok') return `<section class="card" data-el="navrhar-stylu"><div class="card-head"><h2>Návrhář stylů</h2></div><p class="muted small">${r.status === 'error' ? esc(r.error?.message || 'Návrhy se nepodařilo načíst.') : 'Načítám návrhy…'}</p></section>`;
   const mine = (r.data || []).filter(p => p.created_by === BOT);
   const open = mine.filter(p => p.status === 'review' && new Date(p.expires_at) > new Date());
-  const recent = mine.filter(p => !open.includes(p)).slice(0, 3);
+  const recent = mine.filter(p => !open.includes(p)).slice(0, 15);
   return `<section class="card" data-el="navrhar-stylu">
     <div class="card-head"><h2>Návrhář stylů</h2><span class="meta">${open.length ? open.length + ' čeká na vás' : 'nic nečeká'}</span></div>
-    <p class="muted small">Bot 2× týdně (po a čt 7:00) navrhne vylepšení slabých stylů a nové styly. Otestovat = placené testy na 3 testovacích fotkách. Po testu bot sám zkontroluje obrázky a pošle balík k zveřejnění. Bez vašeho kliknutí se nic nestane.</p>
-    ${open.map(proposal).join('') || ''}${recent.length ? `<details class="bot-old"><summary class="small">Starší návrhy (${recent.length})</summary>${recent.map(proposal).join('')}</details>` : ''}
+    <p class="muted small">Bot každý den v 7:00 navrhne vylepšení slabých stylů a nové styly. Když návrh necháte bez kliknutí, ráno ho nahradí nový a starý se přesune do Starých návrhů. Otestovat = placené testy na 3 testovacích fotkách. Po testu bot sám zkontroluje obrázky a pošle balík k zveřejnění. Bez vašeho kliknutí se nic nestane.</p>
+    ${open.map(proposal).join('') || ''}${recent.length ? `<details class="bot-old"><summary class="small">Staré návrhy (${recent.length})</summary>${recent.map(proposal).join('')}</details>` : ''}
   </section>`;
 }
 
