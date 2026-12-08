@@ -372,3 +372,7 @@ export async function tuzkaMail(ids, note = '') {
   const head = sep >= 0 ? t.slice(0, sep) : '', body = (sep >= 0 ? t.slice(sep).replace(/^\s*-{3,}\s*/, '') : t).trim();
   return { shrnuti: (head.match(/SHRNUTÍ:\s*(.+)/i) || [])[1]?.trim() || '', text: body, kroky: (r?.proposals || []).filter(p => p.typ !== 'support_approve'), looked: r?.looked || [] };
 }
+
+// Várka: dnešní balíček (varka-dnes.js). Čtení: čisté objednávky + výjimky; odeslání s rozestupem 3 min v DB.
+export const batchToday = () => rpc('admin_batch_today');
+export const batchSend = (orders, force = []) => rpc('admin_batch_send', { p_orders: orders, p_force: force }).finally(() => { itemsP = null; });

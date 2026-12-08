@@ -11,6 +11,7 @@ import { WRITES, OLD_ADMIN_URL } from '../config.js';
 import { tShort, age, MATERIAL } from '../live.js';
 import { reload } from '../remote.js';
 import { BALICEK, vyber, odeslat } from '../varka-balicek.js';
+import * as dnes from '../varka-dnes.js';
 
 const REASONS = ['Obličej neodpovídá fotce', 'Chyba v rukou, očích nebo prstech', 'Neodpovídá zvolenému stylu', 'Nízká kvalita pro tisk', 'Nesplňuje přání zákazníka'];
 const B = (ui.f.vlb ||= { all: null, run: false, n: 0, of: 0, out: null });
@@ -178,9 +179,10 @@ export default {
     else if (!S.list.length) body = `<section class="card rv-done" data-el="fronta-prazdna">${artDone()}<h2>Všechno zkontrolováno</h2><p class="ink2">${okN ? `Schválili jste ${count(okN, 'portrét', 'portréty', 'portrétů')}. ZIPy pro KvikTisk odcházejí automaticky do pár minut.` : 'Nové portréty se tu objeví po přípravě tiskového souboru.'}</p>
         <div class="row center"><a class="btn btn-lg btn-primary" href="#/dnes">Zpět na Dnes</a><a class="btn btn-lg" href="#/objednavky/s/submitted">Zobrazit v${NB}tiskárně</a></div></section>`;
     else { thumbs(); body = groups() + itemView(S.list[S.idx]); }
-    return `<div class="page varka">${head}${balicek()}${S.error && S.list ? `<div class="note warn">${icon('alert', 18)}<p>${esc(S.error)}</p></div>` : ''}${body}</div>`;
+    return `<div class="page varka">${head}${dnes.render()}${balicek()}${S.error && S.list ? `<div class="note warn">${icon('alert', 18)}<p>${esc(S.error)}</p></div>` : ''}${body}</div>`;
   },
   act: {
+    ...dnes.act,
     'vlb-go': async () => {
       if (B.run) return;
       const items = vyber(B.all || []);
@@ -202,6 +204,7 @@ export default {
     },
   },
   input: {
+    ...dnes.input,
     'vl-text': el => { S.text = el.value; },
     'vl-q': el => { S.q = el.value; const t = tokensOf(S.q), cur = S.list?.[S.idx];
       if (t.length && cur && !matches(cur, t)) { const n = S.list.findIndex(i => matches(i, t)); if (n >= 0) S.idx = n; }
