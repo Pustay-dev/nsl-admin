@@ -10,6 +10,7 @@ import { use, reload } from '../remote.js';
 import { LIVE, OLD_ADMIN_URL, WRITES } from '../config.js';
 import { attention, tShort, dShort, age, hoursBetween, CO } from '../live.js';
 import { discuss } from '../tuzka.js';
+import { capitalCard, capitalAct } from './capital.js';
 
 const greet = h => (h < 10 ? 'Dobré ráno' : h < 18 ? 'Dobrý den' : 'Dobrý večer');
 
@@ -139,7 +140,7 @@ export default {
     const lede = `${greet(new Date(n).getHours())}. ${bits.length ? bits.join(' a ') + '.' : 'Všechno je vyřízené.'}${late ? ` <span class="lede-warn">${icon('alert', 16)}${count(late, 'objednávka', 'objednávky', 'objednávek')} bez čísla GLS déle než ${o.approx ? 'týden' : '5' + NB + 'dní'}.</span>` : ''}`;
     return `<div class="page dnes">${head(lede)}
       ${res.error ? `<div class="note warn">${icon('alert', 18)}<p><b>Obnovení se nepovedlo:</b> ${esc(res.error.message)} Zobrazuji poslední načtený stav.</p></div>` : ''}
-      <div class="dnes-grid">${heroCard(o)}${todoCard(o)}${focusCard()}${kpiCards(o)}${workCard(o)}</div>
+      <div class="dnes-grid">${heroCard(o)}${todoCard(o)}<div class="a-side">${focusCard()}${capitalCard()}</div>${kpiCards(o)}${workCard(o)}</div>
     </div>`;
   },
   act: {
@@ -153,6 +154,7 @@ export default {
       store.actions.addTask(v, ui.f.dnesNew || [store.ME]); toast('Úkol přidán do focusu', { undo: true, ico: 'plus', ms: 3500 });
     },
     'task-toggle': el => { const t = store.get().tasks.find(x => x.id === el.dataset.arg); store.actions.toggleTask(t.id); if (!t.done) return; toast('Hotovo: ' + t.title, { undo: true }); },
+    ...capitalAct,
     noop: () => {},
     'refund-cancel': el => refundAct(el, 'cancel'),
     'refund-continue': el => refundAct(el, 'continue'),
