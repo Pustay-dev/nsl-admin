@@ -150,7 +150,8 @@ const moreHtml = () => `<div class="layer-back" data-act="modal-cancel"></div>
 
 // ---------- render ----------
 const app = document.getElementById('app'), layer = document.getElementById('layer');
-let lastLayerKey = '', returnFocus = null, lastRoute = '';
+let lastLayerKey = '', lastBaseKey = '', returnFocus = null, lastRoute = '';
+const SCROLLS = {}; // inner scroll positions survive a panel hidden under a picture or re-rendered
 
 function render() {
   if (auth.step !== 'ok') { // api mode, not signed in yet
@@ -166,26 +167,28 @@ function render() {
   const ctx = { s: store.get(), r, ui, go };
   // remember focus + inner scroll
   const a = document.activeElement, fk = a?.dataset?.k, sel = a && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
-  const scrolls = {}; document.querySelectorAll('[data-scroll]').forEach(el => { scrolls[el.dataset.scroll] = el.scrollTop; });
+  document.querySelectorAll('[data-scroll]').forEach(el => { SCROLLS[el.dataset.scroll] = el.scrollTop; });
 
   app.className = '';
   app.innerHTML = shell(r, scr.render(ctx)) + profitPill();
   const m = ui.modal;
-  const layerHtml = m ? (m.type === 'confirm' ? confirmHtml(m) : m.type === 'palette' ? paletteHtml() : m.type === 'help' ? helpHtml() : m.type === 'more' ? moreHtml() : m.html?.() || '')
-    : r.o && r.id !== 'objednavky' ? orderDetail(r.o, '#/' + r.path) : scr.layer?.(ctx) || '';
+  const base = !m || m.over ? (r.o && r.id !== 'objednavky' ? orderDetail(r.o, '#/' + r.path) : scr.layer?.(ctx) || '') : '';
+  const baseKey = base ? 'd:' + r.id + '/' + r.params.join('/') + (r.o ? '?o=' + r.o : '') : '';
+  const layerHtml = base + (m ? (m.type === 'confirm' ? confirmHtml(m) : m.type === 'palette' ? paletteHtml() : m.type === 'help' ? helpHtml() : m.type === 'more' ? moreHtml() : m.html?.() || '') : '');
   // Same panel re-rendered (data arrived, a picture got signed): no slide-in replay, and no DOM swap if nothing changed.
-  const nextKey = m ? 'm:' + m.type : layerHtml ? 'd:' + r.id + '/' + r.params.join('/') + (r.o ? '?o=' + r.o : '') : '';
-  if (layer._html !== layerHtml) { layer.classList.toggle('calm', !!nextKey && nextKey === lastLayerKey); layer.innerHTML = layerHtml; layer._html = layerHtml; }
+  const nextKey = m ? 'm:' + m.type : baseKey;
+  if (layer._html !== layerHtml) { layer.classList.toggle('calm', !!baseKey && baseKey === lastBaseKey); layer.classList.toggle('calm-m', !!m && nextKey === lastLayerKey); layer.innerHTML = layerHtml; layer._html = layerHtml; }
+  lastBaseKey = baseKey;
   document.body.style.overflow = layerHtml ? 'hidden' : '';
   for (const el of document.querySelectorAll('[data-css]')) for (const decl of el.dataset.css.split(';')) { const i = decl.indexOf(':'); if (i > 0) el.style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim()); } // CSP-safe inline styles
   czTypo(app); czTypo(layer);
   document.title = (scr.title?.(ctx) || 'Studio') + ' · nechsenakreslit.cz Ateliér';
 
-  document.querySelectorAll('[data-scroll]').forEach(el => { if (scrolls[el.dataset.scroll] != null) el.scrollTop = scrolls[el.dataset.scroll]; });
+  document.querySelectorAll('[data-scroll]').forEach(el => { const v = SCROLLS[el.dataset.scroll]; if (v != null && el.scrollTop !== v) el.scrollTop = v; });
   const layerKey = m ? 'm:' + m.type : layerHtml ? 'd:' + r.id + '/' + r.params.join('/') + (r.o ? '?o=' + r.o : '') : '';
   if (layerKey && layerKey !== lastLayerKey) {
     if (!lastLayerKey) returnFocus = fk || returnFocus;
-    (layer.querySelector('[data-autofocus]') || layer.querySelector('button,a,input,textarea'))?.focus({ preventScroll: true });
+    ([...layer.querySelectorAll('[data-autofocus]')].pop() || layer.querySelector('button,a,input,textarea'))?.focus({ preventScroll: true }); // topmost layer wins
   } else if (fk) {
     const el = document.querySelector(`[data-k="${CSS.escape(fk)}"]`);
     if (el) { el.focus({ preventScroll: true }); if (sel && 'setSelectionRange' in el) try { el.setSelectionRange(sel[0], sel[1]); } catch { /* not a text input */ } }

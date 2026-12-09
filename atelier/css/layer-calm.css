@@ -1,2 +1,6 @@
-/* A panel that is already open and only gets new data does not replay its entrance animation. */
-#layer.calm .drawer, #layer.calm .layer-back, #layer.calm .modal, #layer.calm .lightbox { animation: none; }
+/* A panel that is already open and only gets new data (or a picture opens over it) does not replay its entrance animation. */
+#layer.calm .drawer, #layer.calm .layer-back:not(.lb-back), #layer.calm-m .modal, #layer.calm-m .lightbox, #layer.calm-m .lb-back { animation: none; }
+.lightbox img.zoomable { touch-action: none; transform-origin: 0 0; transition: transform 60ms linear; will-change: transform; }
+.lightbox img.is-zoomed { cursor: grab; }
+.lightbox img.is-zoomed:active { cursor: grabbing; }
+#layer .lb-back { z-index: 60; }

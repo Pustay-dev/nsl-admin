@@ -19,7 +19,14 @@ const S = (ui.f.zl ||= { q: '', filter: 'all', sort: 'recent', rows: null, total
 let qT = 0, flushT = 0;
 // Signed URLs arrive one by one; repaint at most every 120 ms instead of once per picture (no stutter while scrolling).
 const soon = () => { if (!flushT) flushT = setTimeout(() => { flushT = 0; set({}); }, 120); };
-const sign = (key, path, bucket) => { if (!path || S.th[key] !== undefined || !data.signed) return; S.th[key] = null; data.signed(path, bucket).then(u => { S.th[key] = u || ''; soon(); }, () => { S.th[key] = ''; }); };
+// A signed picture is dropped straight into its placeholder (no repaint of the list or the open panel, so scrolling
+// stays smooth); only when the placeholder is not on screen yet does the next render pick it up.
+const sign = (key, path, bucket) => { if (!path || S.th[key] !== undefined || !data.signed) return; S.th[key] = null;
+  data.signed(path, bucket).then(u => { S.th[key] = u || ''; if (!u) return;
+    const ph = document.querySelectorAll(`[data-sig="${CSS.escape(key)}"]`);
+    if (!ph.length) { soon(); return; }
+    ph.forEach(el => { const img = document.createElement('img'); img.src = u; img.alt = ''; img.decoding = 'async'; el.replaceWith(img); });
+  }, () => { S.th[key] = ''; }); };
 
 async function load(append = false) {
   const gen = ++S.gen;
@@ -54,8 +61,13 @@ if (!window.__zlPoll) {
 }
 if (!window.__zlPre) {
   window.__zlPre = true;
-  const pre = e => { const tr = e.target.closest?.('tr[data-arg^="#/zakaznici/"]'); if (tr && data.sessionDetail) { const id = tr.dataset.arg.split('/')[2]; use('sess:' + id, () => data.sessionDetail(id)); } };
-  document.addEventListener('pointerover', pre, { passive: true }); document.addEventListener('touchstart', pre, { passive: true });
+  // Prefetch only on a real pause over a row (not while the list scrolls under the cursor: that would repaint mid-scroll).
+  let t = 0, wheelAt = 0;
+  addEventListener('wheel', () => { wheelAt = Date.now(); clearTimeout(t); }, { passive: true });
+  addEventListener('scroll', () => { wheelAt = Date.now(); clearTimeout(t); }, { passive: true, capture: true });
+  const pre = e => { const tr = e.target.closest?.('tr[data-arg^="#/zakaznici/"]'); clearTimeout(t); if (!tr || !data.sessionDetail) return;
+    t = setTimeout(() => { if (Date.now() - wheelAt < 400) return; const id = tr.dataset.arg.split('/')[2]; use('sess:' + id, () => data.sessionDetail(id)); }, 250); };
+  document.addEventListener('pointerover', pre, { passive: true });
 }
 const who = x => x.email || x.label || x.ref || String(x.id).slice(0, 8);
 const kc = v => (v ? num(Math.round(Number(v))) + NB + 'Kč' : '');
@@ -63,7 +75,7 @@ const kc = v => (v ? num(Math.round(Number(v))) + NB + 'Kč' : '');
 function row(x) {
   const u = S.th[x.id], isNew = S.fresh.has(x.id);
   return `<tr class="click${isNew ? ' is-new' : ''}" data-act="nav" data-arg="#/zakaznici/${esc(x.id)}" data-el="relace-${esc(String(x.id).slice(0, 8))}">
-    <td class="zl-th">${u ? `<img src="${esc(u)}" alt="" decoding="async">` : `<span class="zl-ph">${icon('people', 16)}</span>`}</td>
+    <td class="zl-th">${u ? `<img src="${esc(u)}" alt="" decoding="async">` : `<span class="zl-ph" data-sig="${esc(x.id)}">${icon('people', 16)}</span>`}</td>
     <td><div class="zl-who"><b class="trunc">${esc(who(x))}</b>${x.safety ? `<span class="badge warn" title="OpenAI odmítl fotku nebo portrét bezpečnostním filtrem">Odmítnuto ${x.safety}×</span>` : ''}${isNew ? '<span class="badge lilac">Nová</span>' : ''}${x.restricted ? '<span class="badge bad">Omezená</span>' : ''}</div>
       <span class="muted tiny">${x.email ? esc(x.ref || '') : 'bez e-mailu'}${x.failed ? ` · <span class="bad-t">${x.failed}${NB}chyb</span>` : ''}</span></td>
     <td class="r hide-sm">${x.generations || '<span class="muted">–</span>'}</td>
@@ -93,8 +105,8 @@ function detail(id) {
     ${byOrder.size ? `<div><p class="section-title">Objednávky</p><div class="list">${[...byOrder.entries()].map(([k, os]) => `<button type="button" class="list-row" data-act="zl-order" data-arg="${esc(k)}"><span class="grow"><b>${esc(os[0].order_name || (k === 'bez' ? 'Bez objednávky' : '#' + String(k).slice(-6)))}</b><span class="muted tiny block">${count(os.length, 'portrét', 'portréty', 'portrétů')} · ${tShort(os[0].at)}${os.some(o => o.test) ? ' · test' : ''}</span></span>${stavBadge(os[0].production)}</button>`).join('')}</div></div>` : ''}
     ${cart.length ? `<div><p class="section-title">Košík · ${ago(T(d.cart.at))}</p><ul class="checklog sec-list">${cart.map(i => `<li><span class="grow small">${esc(i.title || i.product_title || 'Položka')}${i.variant_title ? ' · ' + esc(i.variant_title) : ''}</span><span class="small tnum">${i.quantity || 1}× ${kc((i.price || 0) / 100)}</span></li>`).join('')}</ul></div>` : ''}
     <div><p class="section-title">Galerie (${imgs.length})</p>${imgs.length ? `<div class="zl-gal">${imgs.map(i => { const u = S.th['i:' + i.id];
-      return `<button type="button" class="zl-img" data-act="zl-img" data-arg="${esc(i.id)}" title="${esc((i.style || '') + ' · ' + tShort(i.at))}">${u ? `<img src="${esc(u)}" alt="" decoding="async">` : '<span class="skeleton"></span>'}${ordered.has(i.id) ? '<span class="badge ok zl-flag">Objednáno</span>' : i.selected ? '<span class="badge lilac zl-flag">Vybráno</span>' : ''}</button>`; }).join('')}</div>` : '<p class="muted small">Zatím žádný portrét.</p>'}</div>
-    <div><p class="section-title">Nahrané fotky</p>${!refs ? `<button type="button" class="btn btn-sm" data-act="zl-refs" data-arg="${esc(id)}">${icon('eye', 16)}Zobrazit fotky zákazníka</button>` : refs.status === 'loading' ? '<p class="muted small">Načítám…</p>' : refs.data?.length ? `<div class="zl-gal">${refs.data.map(p => { const u = S.th['r:' + p.path]; return `<button type="button" class="zl-img" data-act="zl-ref" data-arg="${esc(p.path)}">${u ? `<img src="${esc(u)}" alt="" decoding="async">` : '<span class="skeleton"></span>'}</button>`; }).join('')}</div>` : '<p class="muted small">Žádné fotky.</p>'}</div>
+      return `<button type="button" class="zl-img" data-act="zl-img" data-arg="${esc(i.id)}" title="${esc((i.style || '') + ' · ' + tShort(i.at))}">${u ? `<img src="${esc(u)}" alt="" decoding="async">` : `<span class="skeleton" data-sig="i:${esc(i.id)}"></span>`}${ordered.has(i.id) ? '<span class="badge ok zl-flag">Objednáno</span>' : i.selected ? '<span class="badge lilac zl-flag">Vybráno</span>' : ''}</button>`; }).join('')}</div>` : '<p class="muted small">Zatím žádný portrét.</p>'}</div>
+    <div><p class="section-title">Nahrané fotky</p>${!refs ? `<button type="button" class="btn btn-sm" data-act="zl-refs" data-arg="${esc(id)}">${icon('eye', 16)}Zobrazit fotky zákazníka</button>` : refs.status === 'loading' ? '<p class="muted small">Načítám…</p>' : refs.data?.length ? `<div class="zl-gal">${refs.data.map(p => { const u = S.th['r:' + p.path]; return `<button type="button" class="zl-img" data-act="zl-ref" data-arg="${esc(p.path)}">${u ? `<img src="${esc(u)}" alt="" decoding="async">` : `<span class="skeleton" data-sig="r:${esc(p.path)}"></span>`}</button>`; }).join('')}</div>` : '<p class="muted small">Žádné fotky.</p>'}</div>
     ${failed.length ? `<div><p class="section-title">Chyby generování</p><ul class="checklog sec-list">${failed.slice(0, 8).map(j => `<li><span class="grow small">${esc(j.error || j.status)}${j.style ? ' · ' + esc(j.style) : ''}</span><span class="muted tiny">${tShort(j.at)}</span></li>`).join('')}</ul></div>` : ''}`;
   const foot = `<button type="button" class="btn btn-primary" data-act="zl-ask" data-arg="${esc(id)}">${icon('spark', 18)}Zeptat se Tužky</button>${c?.email ? `<button type="button" class="btn" data-act="zl-inbox" data-arg="${esc(c.email)}">${icon('chat', 18)}Zprávy v Inboxu</button>` : ''}`;
   return drawer({ el: 'detail-relace', label: name, title: `<h2 class="trunc">${esc(name)}</h2>`, body, foot, close });

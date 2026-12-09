@@ -11,6 +11,7 @@ import { LIVE, OLD_ADMIN_URL, WRITES } from '../config.js';
 import { STAV, STAV_ORDER, mainState, stavBadge, QC, DUVOD, CO, MATERIAL, MSG, tShort, dShort, age, hoursBetween } from '../live.js';
 import { discuss } from '../tuzka.js';
 import { openInvoice, invoiceActs } from '../faktura.js';
+import '../zoom.js';
 
 const FILTERS = ['all', 'awaiting_qc', 'blocked', 'ready_to_print', 'submitted', 'fulfilled'];
 const cur = () => (ui.f.ordStav ||= 'all');
@@ -117,8 +118,8 @@ const SHOP_ADMIN = 'https://admin.shopify.com/store/e1b5tx-eu/orders/';
 const sig = path => (path && data.signed ? use('sig:' + path, () => data.signed(path)).data : null);
 // Fullscreen viewer with a close button (also used by the Inbox). Shows the preview at once, then swaps in the print file.
 const lb = { url: '', alt: '', note: '' };
-export const lightbox = (url, alt, note = '') => { Object.assign(lb, { url, alt, note }); set({ modal: { type: 'custom', html: () => `<div class="layer-back lb-back" data-act="modal-cancel"></div>
-  <div class="lightbox" role="dialog" aria-modal="true" aria-label="${esc(lb.alt)}" data-el="nahled" data-layer><img src="${esc(lb.url)}" alt="${esc(lb.alt)}" data-act="modal-cancel">
+export const lightbox = (url, alt, note = '') => { Object.assign(lb, { url, alt, note }); set({ modal: { type: 'custom', over: true, html: () => `<div class="layer-back lb-back" data-act="modal-cancel"></div>
+  <div class="lightbox" role="dialog" aria-modal="true" aria-label="${esc(lb.alt)}" data-el="nahled" data-layer><img class="zoomable" src="${esc(lb.url)}" alt="${esc(lb.alt)}" data-act="modal-cancel" title="Kolečkem přiblížit, tažením posunout, dvojklik zpět">
     ${lb.note ? `<span class="lb-note tiny">${esc(lb.note)}</span>` : ''}<button type="button" class="btn btn-icon lb-x" data-act="modal-cancel" aria-label="Zavřít" data-autofocus>${icon('x')}</button></div>` } }); };
 async function openPrint(el) {
   const item = el.dataset.arg, thumb = el.dataset.thumb, alt = el.title || 'Portrét';
