@@ -10,3 +10,7 @@
 .zl-img .skeleton { position: absolute; inset: 0; }
 .zl-flag { position: absolute; left: 4px; bottom: 4px; font-size: 10px; }
 .zl-busy .zl-table { opacity: .55; transition: opacity .15s; }
+.zl-badge { border: 0; cursor: pointer; font: inherit; }
+.zl-errs li { align-items: center; gap: var(--s-3); }
+.zl-err-ph { display: flex; gap: 6px; }
+.zl-img.sm { width: 44px; aspect-ratio: 3 / 4; border-radius: 8px; }

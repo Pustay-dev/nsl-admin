@@ -69,6 +69,15 @@ if (!window.__zlPre) {
     t = setTimeout(() => { if (Date.now() - wheelAt < 400) return; const id = tr.dataset.arg.split('/')[2]; use('sess:' + id, () => data.sessionDetail(id)); }, 250); };
   document.addEventListener('pointerover', pre, { passive: true });
 }
+// Czech labels for generation errors; the photo a failed job used = its upload (exact once admin_session returns it,
+// otherwise the newest upload before the job, marked as a guess).
+const ERR = { SAFETY_REJECTED: 'Odmítnuto filtrem', PROVIDER_TRANSIENT_ERROR: 'Přechodná chyba OpenAI', WORKER_STEP_FAILED: 'Chyba workeru', PROVIDER_OUTCOME_REQUIRES_REVIEW: 'Nejasný výsledek', INVALID_IMAGE_DIMENSIONS: 'Nevhodný rozměr fotky', PROVIDER_CREDITS_EXHAUSTED: 'Došel kredit' };
+function photosOf(j, d, refs) {
+  if (!refs) return [];
+  let up = j.upload, guess = false;
+  if (!up) { const u = (d.uploads || []).filter(x => T(x.at) <= T(j.at)).sort((a, b) => T(b.at) - T(a.at))[0]; up = u?.id; guess = !!up; }
+  const ph = refs.filter(p => p.upload === up); ph.guess = guess; return ph;
+}
 const who = x => x.email || x.label || x.ref || String(x.id).slice(0, 8);
 const kc = v => (v ? num(Math.round(Number(v))) + NB + 'Kč' : '');
 
@@ -76,8 +85,8 @@ function row(x) {
   const u = S.th[x.id], isNew = S.fresh.has(x.id);
   return `<tr class="click${isNew ? ' is-new' : ''}" data-act="nav" data-arg="#/zakaznici/${esc(x.id)}" data-el="relace-${esc(String(x.id).slice(0, 8))}">
     <td class="zl-th">${u ? `<img src="${esc(u)}" alt="" decoding="async">` : `<span class="zl-ph" data-sig="${esc(x.id)}">${icon('people', 16)}</span>`}</td>
-    <td><div class="zl-who"><b class="trunc">${esc(who(x))}</b>${x.safety ? `<span class="badge warn" title="OpenAI odmítl fotku nebo portrét bezpečnostním filtrem">Odmítnuto ${x.safety}×</span>` : ''}${isNew ? '<span class="badge lilac">Nová</span>' : ''}${x.restricted ? '<span class="badge bad">Omezená</span>' : ''}</div>
-      <span class="muted tiny">${x.email ? esc(x.ref || '') : 'bez e-mailu'}${x.failed ? ` · <span class="bad-t">${x.failed}${NB}chyb</span>` : ''}</span></td>
+    <td><div class="zl-who"><b class="trunc">${esc(who(x))}</b>${x.safety ? `<button type="button" class="badge warn zl-badge" data-act="zl-err-open" data-arg="${esc(x.id)}" title="Otevřít chyby a fotky, které filtr odmítl">Odmítnuto ${x.safety}×</button>` : ''}${x.failed > (x.safety || 0) ? `<button type="button" class="badge bad zl-badge" data-act="zl-err-open" data-arg="${esc(x.id)}" title="Otevřít chyby generování">${x.failed - (x.safety || 0)}${NB}chyb</button>` : ''}${isNew ? '<span class="badge lilac">Nová</span>' : ''}${x.restricted ? '<span class="badge bad">Omezená</span>' : ''}</div>
+      <span class="muted tiny">${x.email ? esc(x.ref || '') : 'bez e-mailu'}</span></td>
     <td class="r hide-sm">${x.generations || '<span class="muted">–</span>'}</td>
     <td class="r">${x.orders ? `<b>${x.orders}</b>` : '<span class="muted">–</span>'}</td>
     <td class="r hide-sm">${x.cart ? `${x.cart}${NB}ks · ${kc(x.cart_value)}` : '<span class="muted">–</span>'}</td>
@@ -106,7 +115,11 @@ function detail(id) {
     <div><p class="section-title">Galerie (${imgs.length})</p>${imgs.length ? `<div class="zl-gal">${imgs.slice(0, S.galAll === id ? imgs.length : 24).map(i => { const u = S.th['i:' + i.id];
       return `<button type="button" class="zl-img" data-act="zl-img" data-arg="${esc(i.id)}" title="${esc((i.style || '') + ' · ' + tShort(i.at))}">${u ? `<img src="${esc(u)}" alt="" decoding="async">` : `<span class="skeleton" data-sig="i:${esc(i.id)}"></span>`}${ordered.has(i.id) ? '<span class="badge ok zl-flag">Objednáno</span>' : i.selected ? '<span class="badge lilac zl-flag">Vybráno</span>' : ''}</button>`; }).join('')}</div>${imgs.length > 24 && S.galAll !== id ? `<button type="button" class="btn btn-sm" data-act="zl-gal-all" data-arg="${esc(id)}">Zobrazit všech ${imgs.length}</button>` : ''}` : '<p class="muted small">Zatím žádný portrét.</p>'}</div>
     <div><p class="section-title">Nahrané fotky</p>${!refs ? '' : refs.status === 'loading' ? '<p class="muted small">Načítám…</p>' : refs.data?.length ? `<div class="zl-gal">${refs.data.slice(0, refAll ? 999 : 12).map(p => { const u = S.th['r:' + p.path]; return `<button type="button" class="zl-img" data-act="zl-ref" data-arg="${esc(p.path)}">${u ? `<img src="${esc(u)}" alt="" decoding="async">` : `<span class="skeleton" data-sig="r:${esc(p.path)}"></span>`}</button>`; }).join('')}</div>${refs.data.length > 12 && !refAll ? `<button type="button" class="btn btn-sm" data-act="zl-refs" data-arg="${esc(id)}">Zobrazit všech ${refs.data.length}</button>` : ''}` : '<p class="muted small">Žádné fotky.</p>'}</div>
-    ${failed.length ? `<div><p class="section-title">Chyby generování</p><ul class="checklog sec-list">${failed.slice(0, 8).map(j => `<li><span class="grow small">${esc(j.error || j.status)}${j.style ? ' · ' + esc(j.style) : ''}</span><span class="muted tiny">${tShort(j.at)}</span></li>`).join('')}</ul></div>` : ''}
+    ${failed.length ? `<div id="zl-errors"><p class="section-title">Chyby generování (${failed.length})</p><ul class="checklog sec-list zl-errs">${failed.slice(0, S.errAll === id ? 999 : 10).map(j => { const ph = photosOf(j, d, refs?.data);
+      for (const p of ph.slice(0, 3)) sign('r:' + p.path, p.path, 'references');
+      return `<li><span class="grow"><span class="badge ${j.error === 'SAFETY_REJECTED' ? 'warn' : 'bad'}">${esc(ERR[j.error] || j.error || j.status)}</span><span class="muted tiny block">${j.style ? esc(j.style) + ' · ' : ''}${tShort(j.at)}${ph.guess ? ' · fotka podle času nahrání' : ''}</span></span>
+        ${ph.length ? `<span class="zl-err-ph">${ph.slice(0, 3).map(p => { const u = S.th['r:' + p.path]; return `<button type="button" class="zl-img sm" data-act="zl-ref" data-arg="${esc(p.path)}" title="Otevřít fotku, kterou generování použilo">${u ? `<img src="${esc(u)}" alt="" decoding="async">` : `<span class="skeleton" data-sig="r:${esc(p.path)}"></span>`}</button>`; }).join('')}</span>` : refs?.data ? '<span class="muted tiny">fotka nenalezena</span>' : ''}</li>`; }).join('')}</ul>
+      ${failed.length > 10 && S.errAll !== id ? `<button type="button" class="btn btn-sm" data-act="zl-err-all" data-arg="${esc(id)}">Zobrazit všech ${failed.length}</button>` : ''}</div>` : ''}
     ${cart.length ? `<div><p class="section-title">Košík · ${ago(T(d.cart.at))}</p><ul class="checklog sec-list">${cart.map(i => `<li><span class="grow small">${esc(i.title || i.product_title || 'Položka')}${i.variant_title ? ' · ' + esc(i.variant_title) : ''}</span><span class="small tnum">${i.quantity || 1}× ${kc((i.price || 0) / 100)}</span></li>`).join('')}</ul></div>` : ''}`;
   const foot = `<button type="button" class="btn btn-primary" data-act="zl-ask" data-arg="${esc(id)}">${icon('spark', 18)}Zeptat se Tužky</button>${c?.email ? `<button type="button" class="btn" data-act="zl-inbox" data-arg="${esc(c.email)}">${icon('chat', 18)}Zprávy v Inboxu</button>` : ''}`;
   return drawer({ el: 'detail-relace', label: name, title: `<h2 class="trunc">${esc(name)}</h2>`, body, foot, close });
@@ -130,12 +143,15 @@ export default {
     return `<div class="page customers">${head}<section class="card${S.busy ? ' zl-busy' : ''}" data-el="seznam-relaci" aria-busy="${S.busy ? 'true' : 'false'}">${tools}${S.error && S.rows ? `<p class="muted small">${esc(S.error)}</p>` : ''}${list}</section></div>`;
   },
   layer: ({ r }) => (r.params[0] ? detail(r.params[0]) : ''),
+  after() { if (!S.jumpErr) return; const el = document.getElementById('zl-errors'); if (el) { S.jumpErr = false; el.scrollIntoView({ block: 'start' }); } },
   act: {
     'zl-reload': () => { S.keepAll = false; load(false); },
     'zl-more': () => load(true),
     'zl-sort': el => { S.sort = el.dataset.arg; S.busy = true; S.fresh.clear(); S.keepAll = false; set({}); load(false); },
     'zl-filter': el => { S.filter = el.dataset.arg; S.busy = true; S.fresh.clear(); S.keepAll = false; set({}); load(false); },
     'zl-order': el => { if (el.dataset.arg !== 'bez') openOrder(el.dataset.arg); },
+    'zl-err-all': el => { S.errAll = el.dataset.arg; set({}); },
+    'zl-err-open': el => { S.jumpErr = true; location.hash = '#/zakaznici/' + el.dataset.arg; },
     'zl-gal-all': el => { S.galAll = el.dataset.arg; set({}); },
     'zl-refs': el => { S.refsOpen = el.dataset.arg; set({}); },
     'zl-img': async el => {
