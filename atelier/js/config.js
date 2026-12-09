@@ -27,7 +27,7 @@ export const DATA = pick();
 // Screens wired to live data in each mode. Everything else still shows sample data from seed.js and says so.
 export const CONNECTED = {
   mock: [],
-  api: ['dnes', 'varka', 'objednavky', 'inbox', 'styly', 'tuzka', 'provoz', 'finance'],
+  api: ['dnes', 'varka', 'objednavky', 'inbox', 'styly', 'tuzka', 'provoz', 'finance', 'zakaznici'],
   artifact: ['dnes', 'objednavky', 'inbox', 'styly', 'tuzka'],
 }[DATA];
 export const LIVE = DATA !== 'mock';
