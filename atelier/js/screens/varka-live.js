@@ -168,9 +168,10 @@ export default {
   title: () => 'Kontrola várky',
   render() {
     if (S.status === 'idle') queueMicrotask(() => load(false));
+    const top = dnes.render(), keysOn = !top || S.manual;
     const done = S.done.length, okN = S.done.filter(d => d.action === 'approve').length;
     const head = `<header class="page-head"><div class="titles"><a class="eyebrow back" href="#/dnes">${icon('arrowL', 16)}Dnes</a><h1>Kontrola várky</h1>
-        <p class="lede">${S.list ? (S.list.length ? `<b>${count(S.list.length, 'portrét čeká', 'portréty čekají', 'portrétů čeká')}</b>, nejstarší nahoře. ${WRITES ? 'Schvalujte klávesou <kbd>A</kbd>, vracejte <kbd>R</kbd>. Rozhodnutí se ukládá hned a nejde vrátit.' : ''}` : 'Fronta je prázdná.') : 'Načítám frontu…'}
+        <p class="lede">${S.list ? (S.list.length ? `<b>${count(S.list.length, 'portrét čeká', 'portréty čekají', 'portrétů čeká')}</b>, nejstarší nahoře. ${WRITES && keysOn ? 'Schvalujte klávesou <kbd>A</kbd>, vracejte <kbd>R</kbd>. Rozhodnutí se ukládá hned a nejde vrátit.' : ''}` : 'Fronta je prázdná.') : 'Načítám frontu…'}
         ${done ? `<span class="muted"> Tahle relace: ${okN} schváleno, ${done - okN} vráceno.</span>` : ''}</p></div>
       <div class="actions"><button type="button" class="btn" data-act="vl-reload" ${S.status === 'loading' || S.status === 'refresh' ? 'disabled' : ''}>${icon('refresh', 18)}Obnovit</button></div></header>`;
     let body;
@@ -178,8 +179,9 @@ export default {
     else if (!S.list) body = '<section class="card"><div class="skeleton sk-block"></div></section>';
     else if (!S.list.length) body = `<section class="card rv-done" data-el="fronta-prazdna">${artDone()}<h2>Všechno zkontrolováno</h2><p class="ink2">${okN ? `Schválili jste ${count(okN, 'portrét', 'portréty', 'portrétů')}. ZIPy pro KvikTisk odcházejí automaticky do pár minut.` : 'Nové portréty se tu objeví po přípravě tiskového souboru.'}</p>
         <div class="row center"><a class="btn btn-lg btn-primary" href="#/dnes">Zpět na Dnes</a><a class="btn btn-lg" href="#/objednavky/s/submitted">Zobrazit v${NB}tiskárně</a></div></section>`;
-    else { thumbs(); body = groups() + itemView(S.list[S.idx]); }
-    return `<div class="page varka">${head}${dnes.render()}${balicek()}${S.error && S.list ? `<div class="note warn">${icon('alert', 18)}<p>${esc(S.error)}</p></div>` : ''}${body}</div>`;
+    else if (top && !S.manual) body = `<section class="card row vl-manual" data-el="kontrola-jednotlive"><div class="grow"><h2>Kontrolovat po jednom</h2><p class="muted small">${count(S.list.length, 'portrét čeká', 'portréty čekají', 'portrétů čeká')} na ruční kontrolu. Stačí, když chceš konkrétní portrét schválit nebo vrátit mimo várku.</p></div><button type="button" class="btn" data-act="vl-manual" data-el="otevrit-kontrolu">${icon('eye', 18)}Otevřít</button></section>`;
+    else { thumbs(); body = (top ? `<div class="row vl-manual-head"><h2 class="grow">Kontrola po jednom</h2><button type="button" class="btn btn-quiet btn-sm" data-act="vl-manual">Sbalit</button></div>` : '') + groups() + itemView(S.list[S.idx]); }
+    return `<div class="page varka">${head}${top}${balicek()}${S.error && S.list ? `<div class="note warn">${icon('alert', 18)}<p>${esc(S.error)}</p></div>` : ''}${body}</div>`;
   },
   act: {
     ...dnes.act,
@@ -191,6 +193,7 @@ export default {
       try { B.out = await odeslat(data, await data.items(true), (n, of) => { B.n = n; B.of = of; set({}); }); }
       finally { B.run = false; reload('overview'); reload('orders'); load(true); }
     },
+    'vl-manual': () => { S.manual = !S.manual; set({}); },
     'vl-reload': () => { S.urls = {}; S.th = {}; load(true); },
     'vl-go': el => { const n = Number(el.dataset.arg); if (n < 0 || n >= S.list.length) return; S.idx = n; S.returning = false; S.reason = ''; S.text = ''; set({}); },
     'vl-approve': () => { const i = S.list[S.idx]; if (!i || !ready(i) || !S.urls[ukey(i)]?.print) return; decide('approve', ''); },
@@ -211,7 +214,7 @@ export default {
       set({}); },
   },
   keys(e) {
-    if (!S.list?.length || !WRITES) return;
+    if (!S.list?.length || !WRITES || (dnes.available?.() && !S.manual)) return;
     const k = e.key.toLowerCase();
     if (k === 'arrowright') { e.preventDefault(); this.act['vl-go']({ dataset: { arg: S.idx + 1 } }); }
     else if (k === 'arrowleft') { e.preventDefault(); this.act['vl-go']({ dataset: { arg: S.idx - 1 } }); }
