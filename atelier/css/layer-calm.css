@@ -1,0 +1,2 @@
+/* A panel that is already open and only gets new data does not replay its entrance animation. */
+#layer.calm .drawer, #layer.calm .layer-back, #layer.calm .modal, #layer.calm .lightbox { animation: none; }
