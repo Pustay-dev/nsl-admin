@@ -258,7 +258,7 @@ export default {
   layer: ({ r }) => (r.params[1] === 'o' && r.params[2] ? orderDetail(r.params[2], '#/inbox/' + r.params[0]) : ''),
   escape: r => { if (r.params[1] !== 'o') return false; location.hash = '#/inbox/' + r.params[0]; return true; },
   act: {
-    ...Object.fromEntries(Object.entries(O.act).filter(([k]) => /^(o-print|o-addr|o-cancel|sm-|discuss)/.test(k))),
+    ...Object.fromEntries(Object.entries(O.act).filter(([k]) => /^(o-print|o-addr|o-cancel|o-inv|sm-|discuss)/.test(k))),
     view: el => { ui.f.inbox = el.dataset.arg; set({}); },
     'in-reload': () => { reload('inbox'); reload('message'); },
     'in-file': async el => {
@@ -324,7 +324,7 @@ export default {
   },
   after() { document.querySelectorAll('.inbox textarea[data-autosize]').forEach(grow); },
   input: {
-    'o-addr': O.input['o-addr'], 'o-cancel': O.input['o-cancel'], sm: O.input.sm,
+    'o-addr': O.input['o-addr'], 'o-cancel': O.input['o-cancel'], 'o-inv': O.input['o-inv'], sm: O.input.sm,
     q: el => { ui.q.inbox = el.value; set({}); },
     'nw-subj': el => { const f = nw()[el.dataset.arg]; if (f) { const had = !!f.subject.trim(); f.subject = el.value; if (had !== !!el.value.trim()) set({}); } },
     'tz-note': el => { tz(el.dataset.arg).note = el.value; },

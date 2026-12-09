@@ -312,6 +312,9 @@ export async function cancelOrder({ order, reason, note, refund }) {
   if (!r.ok) throw new Error(d?.error || 'Zrušení se nepovedlo.');
   return d;
 }
+// Faktura: read (seller, order data from the paid webhook, issued invoice) and issue/update (next number of the year).
+export const invoice = order => rpc('admin_order_invoice', { p_order: String(order) });
+export const invoiceIssue = (order, buyer) => rpc('admin_order_invoice_issue', { p_order: String(order), p_buyer: buyer });
 // Mails to KvikTisk from the order detail: queued here (editor + MFA), sent by n8n from business@ (To nechsenakreslit@, CC vyroba@).
 export const supplierMails = order => rpc('admin_supplier_mails', { p_order: order });
 export const supplierMailSend = (id, order, subject, body, kind = 'other') => rpc('admin_supplier_mail_send', { p_id: id || null, p_order: order, p_subject: subject, p_body: body, p_kind: kind });
