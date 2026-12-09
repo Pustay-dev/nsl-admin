@@ -123,7 +123,7 @@ function newForm(m, key = '', conv = null) {
 
 // Customer card next to the conversation: orders with previews (by e-mail or order number) and their gallery.
 const sig = path => (path ? use('sig:' + path, () => data.signed(path)).data : null);
-const img = (path, alt, cls = 'cust-th') => { const u = sig(path); return u ? `<img class="${cls}" src="${esc(u)}" alt="${esc(alt)}" loading="lazy">` : `<span class="${cls} is-empty"></span>`; };
+const img = (path, alt, cls = 'cust-th') => { const u = sig(path); return u ? `<img class="${cls}" src="${esc(u)}" alt="${esc(alt)}" decoding="async">` : `<span class="${cls} is-empty"></span>`; };
 function custCard(c) {
   if (!data.customer) return '';
   const r = use('cust:' + c.key, () => data.customer({ email: c.email, orders: c.objednavky, sessions: c.sessions })), k = r.data;

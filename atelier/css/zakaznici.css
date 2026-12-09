@@ -9,3 +9,5 @@
 .zl-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .zl-img .skeleton { position: absolute; inset: 0; }
 .zl-flag { position: absolute; left: 4px; bottom: 4px; font-size: 10px; }
+.zl-busy .zl-table { opacity: .55; transition: opacity .15s; }
+.zl-table tr.click { content-visibility: auto; contain-intrinsic-size: auto 68px; }
