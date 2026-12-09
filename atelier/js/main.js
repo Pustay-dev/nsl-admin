@@ -216,7 +216,7 @@ const GLOBAL = {
   'pal-run': el => { const c = paletteResults()[Number(el.dataset.arg)]; set({ modal: null }); c?.run(); },
 };
 // Order panel over any screen: its buttons and forms come from Objednávky.
-const ORDER_ACT = /^(o-print|o-addr|o-cancel|sm-|discuss$)/;
+const ORDER_ACT = /^(o-print|o-addr|o-cancel|o-inv|sm-|discuss$)/;
 // Any link to an order detail opens the panel over the current screen instead of switching to Objednávky.
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href^="#/objednavky/"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;

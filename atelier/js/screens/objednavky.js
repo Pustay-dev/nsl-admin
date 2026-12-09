@@ -10,6 +10,7 @@ import { use, reload } from '../remote.js';
 import { LIVE, OLD_ADMIN_URL, WRITES } from '../config.js';
 import { STAV, STAV_ORDER, mainState, stavBadge, QC, DUVOD, CO, MATERIAL, MSG, tShort, dShort, age, hoursBetween } from '../live.js';
 import { discuss } from '../tuzka.js';
+import { openInvoice, invoiceActs } from '../faktura.js';
 
 const FILTERS = ['all', 'awaiting_qc', 'blocked', 'ready_to_print', 'submitted', 'fulfilled'];
 const cur = () => (ui.f.ordStav ||= 'all');
@@ -163,7 +164,7 @@ export function detail(id, close = '#/objednavky') {
     <div><p class="section-title">Průběh</p>${(d.historie || []).length ? `<ol class="timeline">${[...d.historie].reverse().map(e => `<li class="tl ${/reject|cancel|recall/.test(e.co) ? 'k-return' : /dispatched|delivered|submission/.test(e.co) ? 'k-ship' : ''}"><div class="t">${tShort(e.kdy)} · ${esc(e.kdo || '')}</div><div class="x">${esc(CO[e.co] || e.co)}</div></li>`).join('')}</ol>` : '<p class="muted small">Zatím žádný zaznamenaný krok výroby.</p>'}</div>
     ${(d.shopify_sync || []).length ? `<div><p class="section-title">Zápis stavu do Shopify</p><ul class="mini">${d.shopify_sync.map(s => `<li><span class="dot ${s.stav === 'done' ? '' : s.stav === 'failed' ? 'bad' : 'warn'}"></span><span class="grow">${esc({ in_progress: 'Ve výrobě', handoff: 'Předáno dopravci', fulfil: 'Odesláno' }[s.akce] || s.akce)} · ${esc({ done: 'zapsáno', failed: 'selhalo', queued: 've frontě', leased: 'zapisuje se' }[s.stav] || s.stav)}${s.chyba ? ' · ' + esc(String(s.chyba).slice(0, 120)) : ''}</span><span class="muted tiny">${tShort(s.kdy)}</span></li>`).join('')}</ul></div>` : ''}
     ${(d.zpravy || []).length ? `<div><p class="section-title">Zprávy k objednávce</p><ul class="mini">${d.zpravy.map(m => `<li>${icon(m.smer === 'out' ? 'send' : 'mail', 16)}<a class="link grow trunc" href="#/inbox/${esc(m.id)}">${esc(m.predmet || '(bez předmětu)')}</a><span class="muted tiny nowrap">${esc((MSG[m.stav] || [m.stav])[0])} · ${dShort(m.kdy)}</span></li>`).join('')}</ul></div>` : ''}`;
-  const foot = `<button type="button" class="btn" data-act="discuss" data-arg="Podívej se na objednávku ${esc(name)}. V jakém je stavu, co ji drží a co navrhuješ?">${icon('spark', 18)}Probrat s${NB}Tužkou</button>
+  const foot = `${data.invoice ? `<button type="button" class="btn" data-act="o-inv-open" data-arg="${esc(id)}" data-el="faktura-otevrit">${icon('download', 18)}Faktura</button>` : ''}<button type="button" class="btn" data-act="discuss" data-arg="Podívej se na objednávku ${esc(name)}. V jakém je stavu, co ji drží a co navrhuješ?">${icon('spark', 18)}Probrat s${NB}Tužkou</button>
     ${o?.shopify_id ? `<a class="btn btn-primary" href="${SHOP_ADMIN}${esc(o.shopify_id)}" target="_blank" rel="noopener" data-k="o-shopify">Otevřít v${NB}Shopify${icon('arrowR', 18)}</a>` : `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/orders" target="_blank" rel="noopener" data-k="o-step">Otevřít v${NB}současném adminu${icon('arrowR', 18)}</a>`}`;
   return drawer({ el: 'detail-objednavky', label: 'Objednávka ' + name, title: `<div class="row">${o?.shopify_id ? `<h2><a class="link" href="${SHOP_ADMIN}${esc(o.shopify_id)}" target="_blank" rel="noopener" title="Otevřít v Shopify">${esc(name)}</a></h2>` : `<h2>${esc(name)}</h2>`}${stavBadge(st)}</div>`, sub: `${count(items.length, 'portrét', 'portréty', 'portrétů')} · zaplaceno ${tShort(o?.vytvoreno || items[0].vytvoreno)}${res.busy ? ' · obnovuji…' : ''}`, body, foot, close });
 }
@@ -215,6 +216,8 @@ export default {
     'o-print': el => openPrint(el),
     'o-addr-edit': el => { const id = el.dataset.oid, o = use('order:' + id, () => data.order(id)).data?.objednavka;
       (ui.f.addr ||= {})[el.dataset.arg] = { ...(o?.adresa || {}), note: '' }; set({}); },
+    'o-inv-open': el => openInvoice(el.dataset.arg),
+    'o-inv-issue': invoiceActs['o-inv-issue'],
     'o-cancel': el => { const f = ui.f.cancel?.[el.dataset.arg]; if (f) { f[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value; set({}); } },
     'o-cancel-open': el => { (ui.f.cancel ||= {})[el.dataset.arg] = { reason: 'CUSTOMER', note: '', refund: false }; set({}); },
     'o-cancel-close': el => { delete (ui.f.cancel ||= {})[el.dataset.arg]; set({}); },
@@ -264,5 +267,5 @@ export default {
       } catch (err) { e.busy = false; set({}); toast(({ SUPPLIER_MAIL_NOT_DRAFT: 'Tenhle návrh už byl odeslán nebo zrušen.', ORDER_RECIPIENT_NOT_FOUND: 'K objednávce nemám adresu.' })[err.code || err.message] || err.message || 'Odeslání se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
     },
   },
-  input: { q: el => { ui.q.orders = el.value; ui.f.ordersLimit = 40; set({}); }, 'o-addr': el => { const f = ui.f.addr?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; }, sm: el => { const f = ui.f.smail?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; }, 'o-cancel': el => { const f = ui.f.cancel?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; } },
+  input: { q: el => { ui.q.orders = el.value; ui.f.ordersLimit = 40; set({}); }, 'o-addr': el => { const f = ui.f.addr?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; }, sm: el => { const f = ui.f.smail?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; }, 'o-cancel': el => { const f = ui.f.cancel?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; }, 'o-inv': invoiceActs['o-inv'] },
 };

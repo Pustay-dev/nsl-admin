@@ -1,0 +1,106 @@
+// Faktura from a Shopify order (Jakub 9. 12.). Preview takes no number; "Vystavit" gives the next number of the year
+// (DB admin_order_invoice_issue) and opens the browser's print dialog → "Uložit jako PDF". Nothing is sent to anyone.
+import { ui, set, toast } from './ui.js';
+import { esc } from './format.js';
+import { icon } from './icons.js';
+import { data } from './data/index.js';
+
+const inv = { order: null, d: null, buyer: null, busy: false, error: null };
+const COUNTRY = { CZ: 'Česká republika', SK: 'Slovensko' };
+const money = (n, cur) => new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: cur || 'CZK', minimumFractionDigits: 2 }).format(Number(n) || 0);
+const day = t => (t ? new Date(t).toLocaleDateString('cs-CZ', { timeZone: 'Europe/Prague', day: 'numeric', month: 'numeric', year: 'numeric' }) : '');
+const FIELDS = [['company', 'Firma'], ['name', 'Jméno'], ['ico', 'IČO'], ['dic', 'DIČ'], ['address1', 'Ulice'], ['address2', 'Doplněk adresy'], ['zip', 'PSČ'], ['city', 'Město'], ['country', 'Země'], ['email', 'E-mail']];
+
+// Buyer from the Shopify billing address; IČO/DIČ typed into address or name fields are pulled out.
+export function buyerFromOrder(o) {
+  const b = o.billing || o.shipping || {}, txt = [b.company, b.name, b.address1, b.address2].filter(Boolean).join(' ');
+  const ico = (txt.match(/I[ČC]O?\s*:?\s*(\d{6,8})\b/i) || [])[1] || '', dic = (txt.match(/DI[ČC]\s*:?\s*([A-Z]{2}\s?\d{8,10})\b/i) || [])[1] || '';
+  const strip = s => String(s || '').replace(/DI[ČC]\s*:?\s*[A-Z]{2}\s?\d{8,10}\.?/gi, '').replace(/I[ČC]O?\s*:?\s*\d{6,8}\.?/gi, '').replace(/\s{2,}/g, ' ').replace(/^[\s,.]+|[\s,.]+$/g, '');
+  return { company: strip(b.company), name: strip(b.name), ico, dic: dic.replace(/\s/g, ''), address1: strip(b.address1), address2: strip(b.address2),
+    zip: b.zip || '', city: b.city || '', country: COUNTRY[b.country_code] || b.country || '', email: o.email || '' };
+}
+
+export async function openInvoice(orderId) {
+  Object.assign(inv, { order: orderId, d: null, buyer: null, busy: true, error: null });
+  show();
+  try {
+    inv.d = await data.invoice(orderId);
+    inv.buyer = inv.d.invoice?.buyer ? { ...inv.d.invoice.buyer } : buyerFromOrder(inv.d.order);
+  } catch (e) { inv.error = e.message || 'Fakturu se nepodařilo načíst.'; }
+  inv.busy = false; set({});
+}
+const show = () => set({ modal: { type: 'custom', html } });
+
+function sheet(d, b, number) {
+  const o = d.order, s = d.seller || {}, cur = o.currency;
+  const rows = (o.lines || []).filter(l => l.qty > 0).map(l => { const total = l.qty * l.unit - (l.discount || 0);
+    return `<tr><td>${esc(l.title)}${l.variant ? ' – ' + esc(l.variant) : ''}</td><td class="n">${l.qty}</td><td class="n">${money(l.unit, cur)}</td><td class="n">${l.discount ? '−' + money(l.discount, cur) : ''}</td><td class="n">${money(total, cur)}</td></tr>`; });
+  for (const sh of o.shipping_lines || []) rows.push(`<tr><td>${esc(String(sh.title || 'Doprava').replace(/\s*\(.*\)\s*$/, ''))}</td><td class="n">1</td><td class="n">${money(sh.amount, cur)}</td><td></td><td class="n">${money(sh.amount, cur)}</td></tr>`);
+  const pay = o.paid ? `Uhrazeno ${(o.gateways || []).some(g => /shopify_payments|card|stripe/i.test(g)) ? 'platební kartou online ' : ''}dne ${day(o.paid_at)}.` : 'K úhradě při převzetí (dobírka).';
+  const addr = x => [x.address1, x.address2, [x.zip, x.city].filter(Boolean).join(' '), x.country].filter(Boolean).map(esc).join('<br>');
+  return `<article class="inv-sheet" data-el="faktura-list">
+    <header class="inv-head"><div><div class="inv-brand">${esc(s.web || 'nechsenakreslit.cz')}</div><div class="inv-muted">${esc(s.email || '')}</div></div>
+      <div class="inv-title"><h1>Faktura</h1><div>${number ? 'č. ' + esc(number) : '<span class="inv-muted">číslo se přidělí při vystavení</span>'}</div></div></header>
+    <section class="inv-parties">
+      <div><h2>Dodavatel</h2><p><b>${esc(s.name || '')}</b><br>${(s.address || []).map(esc).join('<br>')}<br>IČO: ${esc(s.ico || '')}${s.dic ? '<br>DIČ: ' + esc(s.dic) : ''}</p>
+        <p class="inv-muted">${esc(s.vat_note || '')}. ${esc(s.register || '')}.</p>${s.bank ? `<p>Účet: ${esc(s.bank)}</p>` : ''}</div>
+      <div><h2>Odběratel</h2><p><b>${esc(b.company || b.name || '')}</b>${b.company && b.name ? '<br>' + esc(b.name) : ''}<br>${addr(b)}${b.ico ? '<br>IČO: ' + esc(b.ico) : ''}${b.dic ? '<br>DIČ: ' + esc(b.dic) : ''}${b.email ? '<br>' + esc(b.email) : ''}</p></div>
+    </section>
+    <dl class="inv-meta"><div><dt>Datum vystavení</dt><dd>${day(d.invoice?.issued_at || new Date())}</dd></div><div><dt>Datum úhrady</dt><dd>${o.paid ? day(o.paid_at) : '—'}</dd></div>
+      <div><dt>Variabilní symbol</dt><dd>${esc(number || '—')}</dd></div><div><dt>Objednávka</dt><dd>${esc(o.order_name || '')}</dd></div></dl>
+    <table class="inv-lines"><thead><tr><th>Položka</th><th class="n">Ks</th><th class="n">Cena/ks</th><th class="n">Sleva</th><th class="n">Celkem</th></tr></thead><tbody>${rows.join('')}</tbody></table>
+    <div class="inv-total"><span>${o.paid ? 'Celkem (uhrazeno)' : 'Celkem k úhradě'}</span><b>${money(o.total, cur)}</b></div>
+    <p class="inv-pay">${esc(pay)} ${o.paid ? 'Neplaťte, faktura je již uhrazena.' : ''}</p>
+    <p class="inv-muted">Dodavatel není plátcem DPH.</p>
+  </article>`;
+}
+
+function html() {
+  const close = `<button type="button" class="btn btn-icon btn-quiet" data-act="modal-cancel" aria-label="Zavřít fakturu" data-autofocus>${icon('x')}</button>`;
+  const head = t => `<div class="inv-bar"><h2 class="grow">${t}</h2>${close}</div>`;
+  if (inv.busy && !inv.d) return `<div class="layer-back" data-act="modal-cancel"></div><div class="inv-dialog" role="dialog" aria-modal="true" aria-label="Faktura" data-layer>${head('Faktura')}<div class="skeleton sk-block"></div></div>`;
+  if (inv.error && !inv.d) return `<div class="layer-back" data-act="modal-cancel"></div><div class="inv-dialog" role="dialog" aria-modal="true" aria-label="Faktura" data-layer>${head('Faktura')}<div class="note warn">${icon('alert', 18)}<p>${esc(inv.error)}</p></div></div>`;
+  const d = inv.d, b = inv.buyer, number = d.invoice?.number || null;
+  return `<div class="layer-back" data-act="modal-cancel"></div>
+  <div class="inv-dialog" role="dialog" aria-modal="true" aria-label="Faktura ${esc(d.order.order_name || '')}" data-el="faktura" data-layer>
+    ${head(`Faktura ${esc(d.order.order_name || '')}${number ? ' · ' + esc(number) : ''}`)}
+    <div class="inv-wrap">
+      <form class="inv-form" data-submit="o-inv-issue" data-el="faktura-odberatel">
+        <p class="section-title">Odběratel</p>
+        ${d.order.refunded ? `<div class="note warn">${icon('alert', 18)}<p>Objednávka má vrácení peněz nebo storno. Faktura ukazuje původní částky.</p></div>` : ''}
+        <div class="inv-fields">${FIELDS.map(([k, l]) => `<label class="label">${l}<input class="input" data-input="o-inv" data-f="${k}" data-k="inv-${k}" value="${esc(b[k] || '')}" maxlength="200"></label>`).join('')}</div>
+        <p class="muted small">${number ? `Vystaveno ${day(d.invoice.issued_at)}. Změna odběratele přepíše tuto fakturu, číslo zůstává.` : 'Číslo faktury se přidělí při vystavení (řada 2026 0001, 0002, …). Zákazníkovi nic neodejde.'}</p>
+        <div class="row wrap-row"><span class="grow"></span><button class="btn btn-primary" ${inv.busy ? 'disabled' : ''}>${icon('download', 18)}${inv.busy ? 'Ukládám…' : number ? 'Uložit a stáhnout PDF' : 'Vystavit a stáhnout PDF'}</button></div>
+      </form>
+      <div class="inv-preview">${sheet(d, b, number)}</div>
+    </div>
+  </div>`;
+}
+
+export const invoiceActs = {
+  'o-inv': el => { if (inv.buyer) { inv.buyer[el.dataset.f] = el.value; set({}); } },
+  'o-inv-issue': async () => {
+    if (inv.busy || !inv.d) return;
+    if (!String(inv.buyer.company || inv.buyer.name || '').trim()) return toast('Doplňte firmu nebo jméno odběratele.', { tone: 'warn', ico: 'alert' });
+    inv.busy = true; set({});
+    try {
+      inv.d = await data.invoiceIssue(inv.order, inv.buyer);
+      inv.buyer = { ...inv.d.invoice.buyer };
+      inv.busy = false; set({});
+      printInvoice();
+    } catch (e) { inv.busy = false; set({}); toast(({ BUYER_NAME_REQUIRED: 'Doplňte firmu nebo jméno odběratele.', ORDER_DATA_NOT_FOUND: 'K objednávce nejsou data ze Shopify.' })[e.message] || e.message || 'Fakturu se nepodařilo vystavit.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
+  },
+};
+
+// Print only the invoice sheet (css/faktura.css @media print); the PDF file name follows the page title.
+function printInvoice() {
+  const n = inv.d?.invoice?.number, title = document.title;
+  requestAnimationFrame(() => {
+    document.title = 'Faktura ' + (n || '') + ' ' + (inv.d?.order?.order_name || '');
+    document.body.classList.add('printing-invoice');
+    const done = () => { document.body.classList.remove('printing-invoice'); document.title = title; removeEventListener('afterprint', done); };
+    addEventListener('afterprint', done);
+    window.print();
+    setTimeout(done, 1000);
+  });
+}
