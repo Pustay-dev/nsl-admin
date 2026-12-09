@@ -11,6 +11,7 @@ import varkaLive from './screens/varka-live.js';
 import objednavky, { detail as orderDetail } from './screens/objednavky.js';
 import inbox from './screens/inbox.js';
 import zakaznici from './screens/zakaznici.js';
+import zakazniciLive from './screens/zakaznici-live.js';
 import finance from './screens/finance.js';
 import financeLive from './screens/finance-live.js';
 import provoz from './screens/provoz.js';
@@ -25,7 +26,7 @@ import { peek } from './remote.js';
 import { available as tuzkaOn } from './tuzka.js';
 import { profitPill } from './profit-pill.js';
 
-const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka };
+const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka };
 // In live modes the counts come from the live overview; sample counts would lie.
 const liveInbox = () => { const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
 const NAV = [

@@ -426,3 +426,13 @@ export const failureCases = (source, code) => rpc('admin_ops_failure_cases', { p
 export const failureAcks = () => rpc('admin_ops_failure_acks');
 export const failureAck = (key, lastAt, note = null, undo = false) => rpc('admin_ops_failure_ack', { p_key: key, p_last_at: lastAt, p_note: note, p_undo: undo });
 export const syncRetry = id => rpc('admin_shopify_sync_retry', { p_id: id });
+// Zákazníci: every session (gallery), with or without an order. Same RPCs as the old admin's Customers view.
+export const sessions = ({ q = '', filter = 'all', sort = 'recent', offset = 0, limit = 50 } = {}) =>
+  rpc('admin_sessions', { p_search: q || null, p_filter: filter, p_limit: limit, p_offset: offset, p_sort: sort });
+export async function sessionDetail(id) {
+  const [d, all] = await Promise.all([rpc('admin_session', { p_id: id }), items().catch(() => [])]);
+  const names = new Map((all || []).map(i => [String(i.shopify_order_id), i.order_name]));
+  for (const o of d?.orders || []) o.order_name = names.get(String(o.shopify_order_id)) || null;
+  return d;
+}
+export const sessionRefs = id => rpc('admin_session_references', { p_id: id });

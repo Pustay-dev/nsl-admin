@@ -1,0 +1,132 @@
+// Zákazníci (live): every gallery session, with or without an order, newest activity first. Same data as the old admin's
+// Customers view (admin_sessions / admin_session). The first page refreshes every 20 s while the screen is open, new
+// sessions get a "Nová" badge. Row = drawer with the gallery, orders, cart, uploaded photos and contact.
+import { ui, set, drawer, toast } from '../ui.js';
+import { esc, num, count, ago, NB } from '../format.js';
+import { icon } from '../icons.js';
+import { data } from '../data/index.js';
+import { use, reload } from '../remote.js';
+import { openOrder, go } from '../router.js';
+import { discuss } from '../tuzka.js';
+import { lightbox } from './objednavky.js';
+import { stavBadge, tShort } from '../live.js';
+
+const FILTERS = [['all', 'Všichni'], ['generated', 'S portréty'], ['carts', 'S košíkem'], ['orders', 'Objednali'], ['contacts', 'S e-mailem'], ['failed', 'S chybou']];
+const SORTS = [['recent', 'Naposledy aktivní'], ['hot', 'Nejžhavější'], ['value', 'Hodnota'], ['newest', 'Nejnovější']];
+const PAGE = 50, POLL = 20_000;
+const T = iso => (iso ? Date.parse(iso) : 0);
+const S = (ui.f.zl ||= { q: '', filter: 'all', sort: 'recent', rows: null, total: 0, more: false, status: 'idle', error: '', at: 0, seen: null, fresh: new Set(), th: {}, gen: 0 });
+let qT = 0;
+
+async function load(append = false) {
+  const gen = ++S.gen;
+  if (!S.rows) S.status = 'loading';
+  try {
+    const offset = append ? S.rows.length : 0;
+    const r = await data.sessions({ q: S.q.trim(), filter: S.filter, sort: S.sort, offset, limit: append ? PAGE : Math.max(PAGE, S.rows && S.keepAll ? S.rows.length : PAGE) });
+    if (gen !== S.gen) return;
+    const rows = r?.rows || [];
+    if (append) S.rows = S.rows.concat(rows.filter(x => !S.rows.some(y => y.id === x.id)));
+    else {
+      if (S.seen) for (const x of rows) if (!S.seen.has(x.id)) S.fresh.add(x.id);
+      S.rows = rows;
+    }
+    S.seen = new Set([...(S.seen || []), ...S.rows.map(x => x.id)]);
+    S.more = rows.length >= (append ? PAGE : PAGE); S.total = r?.total || 0; S.status = 'ok'; S.error = ''; S.at = Date.now();
+    thumbs();
+  } catch (e) { if (gen === S.gen) { S.status = S.rows ? 'ok' : 'error'; S.error = e.message || 'Nepodařilo se načíst.'; S.at = Date.now(); } }
+  set({});
+}
+function thumbs() {
+  if (!data.signed) return;
+  for (const x of S.rows || []) if (x.thumb && S.th[x.id] === undefined) {
+    S.th[x.id] = null;
+    data.signed(x.thumb).then(u => { S.th[x.id] = u || ''; set({}); }).catch(() => { S.th[x.id] = ''; });
+  }
+}
+// Live refresh: only while Zákazníci is on screen and the tab is visible; a search in progress is left alone.
+if (!window.__zlPoll) {
+  window.__zlPoll = setInterval(() => {
+    if (!/^#\/zakaznici/.test(location.hash) || document.hidden || S.status === 'loading') return;
+    if (Date.now() - S.at >= POLL - 500) { S.keepAll = true; load(false); }
+  }, 5000);
+}
+const who = x => x.email || x.label || x.ref || String(x.id).slice(0, 8);
+const kc = v => (v ? num(Math.round(Number(v))) + NB + 'Kč' : '');
+
+function row(x) {
+  const u = S.th[x.id], isNew = S.fresh.has(x.id);
+  return `<tr class="click${isNew ? ' is-new' : ''}" data-act="nav" data-arg="#/zakaznici/${esc(x.id)}" data-el="relace-${esc(String(x.id).slice(0, 8))}">
+    <td class="zl-th">${u ? `<img src="${esc(u)}" alt="" loading="lazy">` : `<span class="zl-ph">${icon('people', 16)}</span>`}</td>
+    <td><div class="zl-who"><b class="trunc">${esc(who(x))}</b>${isNew ? '<span class="badge lilac">Nová</span>' : ''}${x.restricted ? '<span class="badge bad">Omezená</span>' : ''}</div>
+      <span class="muted tiny">${x.email ? esc(x.ref || '') : 'bez e-mailu'}${x.failed ? ` · <span class="bad-t">${x.failed}${NB}chyb</span>` : ''}</span></td>
+    <td class="r hide-sm">${x.generations || '<span class="muted">–</span>'}</td>
+    <td class="r">${x.orders ? `<b>${x.orders}</b>` : '<span class="muted">–</span>'}</td>
+    <td class="r hide-sm">${x.cart ? `${x.cart}${NB}ks · ${kc(x.cart_value)}` : '<span class="muted">–</span>'}</td>
+    <td class="hide-sm muted small">${x.last_at ? ago(T(x.last_at)) : '—'}</td></tr>`;
+}
+
+function detail(id) {
+  const r = use('sess:' + id, () => data.sessionDetail(id));
+  const close = '#/zakaznici';
+  if (r.status === 'loading') return drawer({ el: 'detail-relace', label: 'Zákazník', title: '<h2>Načítám…</h2>', body: '<div class="skeleton sk-block"></div>', close });
+  if (r.status === 'error') return drawer({ el: 'detail-relace', label: 'Zákazník', title: '<h2>Nepodařilo se načíst</h2>', body: `<p class="muted">${esc(r.error?.message || '')}</p>`, close });
+  const d = r.data, s = d.session || {}, c = d.contact, imgs = d.images || [], ords = d.orders || [], jobs = d.jobs || [], cart = d.cart?.items || [];
+  const ordered = new Set(ords.map(o => o.image_id));
+  const name = c?.email || s.admin_label || s.internal_reference || String(id).slice(0, 8);
+  for (const i of imgs) { const p = i.thumb || i.preview; if (p && S.th['i:' + i.id] === undefined) { S.th['i:' + i.id] = null; data.signed?.(p).then(u => { S.th['i:' + i.id] = u || ''; set({}); }); } }
+  const byOrder = new Map(); for (const o of ords) { const k = o.shopify_order_id || 'bez'; if (!byOrder.has(k)) byOrder.set(k, []); byOrder.get(k).push(o); }
+  const failed = jobs.filter(j => j.status === 'failed' || j.status === 'needs_review');
+  const refs = S.refsOpen === id ? use('refs:' + id, () => data.sessionRefs(id)) : null;
+  if (refs?.data) for (const p of refs.data) if (S.th['r:' + p.path] === undefined) { S.th['r:' + p.path] = null; data.signed?.(p.path, 'references').then(u => { S.th['r:' + p.path] = u || ''; set({}); }); }
+  const body = `
+    <div class="row"><span class="av lg cust">${icon('people', 22)}</span><div class="grow"><p class="ink2">${c?.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>${c.verified ? ' <span class="badge ok">ověřený</span>' : ''}${c.marketing ? ' <span class="badge neutral">souhlas s marketingem</span>' : ''}` : 'Bez e-mailu'}</p>
+      <p class="muted small">${esc(s.internal_reference || '')} · první návštěva ${tShort(s.created_at)} · naposledy ${ago(T(s.last_seen_at || s.updated_at))}</p></div></div>
+    <div class="mini-stats"><div><span class="mini-v">${imgs.length}</span><span class="muted small">portrétů</span></div><div><span class="mini-v">${byOrder.size}</span><span class="muted small">${byOrder.size === 1 ? 'objednávka' : byOrder.size > 1 && byOrder.size < 5 ? 'objednávky' : 'objednávek'}</span></div><div><span class="mini-v">${(d.uploads || []).length}</span><span class="muted small">nahrání fotek</span></div>${failed.length ? `<div><span class="mini-v bad-t">${failed.length}</span><span class="muted small">chyb generování</span></div>` : ''}</div>
+    ${byOrder.size ? `<div><p class="section-title">Objednávky</p><div class="list">${[...byOrder.entries()].map(([k, os]) => `<button type="button" class="list-row" data-act="zl-order" data-arg="${esc(k)}"><span class="grow"><b>${esc(os[0].order_name || (k === 'bez' ? 'Bez objednávky' : '#' + String(k).slice(-6)))}</b><span class="muted tiny block">${count(os.length, 'portrét', 'portréty', 'portrétů')} · ${tShort(os[0].at)}${os.some(o => o.test) ? ' · test' : ''}</span></span>${stavBadge(os[0].production)}</button>`).join('')}</div></div>` : ''}
+    ${cart.length ? `<div><p class="section-title">Košík · ${ago(T(d.cart.at))}</p><ul class="checklog sec-list">${cart.map(i => `<li><span class="grow small">${esc(i.title || i.product_title || 'Položka')}${i.variant_title ? ' · ' + esc(i.variant_title) : ''}</span><span class="small tnum">${i.quantity || 1}× ${kc((i.price || 0) / 100)}</span></li>`).join('')}</ul></div>` : ''}
+    <div><p class="section-title">Galerie (${imgs.length})</p>${imgs.length ? `<div class="zl-gal">${imgs.map(i => { const u = S.th['i:' + i.id];
+      return `<button type="button" class="zl-img" data-act="zl-img" data-arg="${esc(i.id)}" title="${esc((i.style || '') + ' · ' + tShort(i.at))}">${u ? `<img src="${esc(u)}" alt="" loading="lazy">` : '<span class="skeleton"></span>'}${ordered.has(i.id) ? '<span class="badge ok zl-flag">Objednáno</span>' : i.selected ? '<span class="badge lilac zl-flag">Vybráno</span>' : ''}</button>`; }).join('')}</div>` : '<p class="muted small">Zatím žádný portrét.</p>'}</div>
+    <div><p class="section-title">Nahrané fotky</p>${!refs ? `<button type="button" class="btn btn-sm" data-act="zl-refs" data-arg="${esc(id)}">${icon('eye', 16)}Zobrazit fotky zákazníka</button>` : refs.status === 'loading' ? '<p class="muted small">Načítám…</p>' : refs.data?.length ? `<div class="zl-gal">${refs.data.map(p => { const u = S.th['r:' + p.path]; return `<button type="button" class="zl-img" data-act="zl-ref" data-arg="${esc(p.path)}">${u ? `<img src="${esc(u)}" alt="" loading="lazy">` : '<span class="skeleton"></span>'}</button>`; }).join('')}</div>` : '<p class="muted small">Žádné fotky.</p>'}</div>
+    ${failed.length ? `<div><p class="section-title">Chyby generování</p><ul class="checklog sec-list">${failed.slice(0, 8).map(j => `<li><span class="grow small">${esc(j.error || j.status)}${j.style ? ' · ' + esc(j.style) : ''}</span><span class="muted tiny">${tShort(j.at)}</span></li>`).join('')}</ul></div>` : ''}`;
+  const foot = `<button type="button" class="btn btn-primary" data-act="zl-ask" data-arg="${esc(id)}">${icon('spark', 18)}Zeptat se Tužky</button>${c?.email ? `<button type="button" class="btn" data-act="zl-inbox" data-arg="${esc(c.email)}">${icon('chat', 18)}Zprávy v Inboxu</button>` : ''}`;
+  return drawer({ el: 'detail-relace', label: name, title: `<h2 class="trunc">${esc(name)}</h2>`, body, foot, close });
+}
+
+export default {
+  title: () => 'Zákazníci',
+  render() {
+    if (S.status === 'idle') queueMicrotask(() => load(false));
+    const head = `<header class="page-head"><div class="titles"><h1>Zákazníci</h1><p class="lede">${S.total ? `${count(S.total, 'relace', 'relace', 'relací')} celkem (každý, kdo si otevřel galerii). ` : ''}Nové přibývají samy každých 20${NB}s.</p></div>
+      <div class="actions"><button type="button" class="btn" data-act="zl-reload">${icon('refresh', 18)}Obnovit</button></div></header>`;
+    const tools = `<div class="toolbar"><label class="search"><span class="sr">Hledat zákazníky</span>${icon('search', 18)}<input class="input" data-search data-input="zl-q" data-k="zl-q" value="${esc(S.q)}" placeholder="E-mail, reference nebo id" autocomplete="off"></label>
+      <div class="seg" role="group" aria-label="Řadit podle">${SORTS.map(([k, l]) => `<button type="button" aria-pressed="${S.sort === k}" data-act="zl-sort" data-arg="${k}">${l}</button>`).join('')}</div></div>
+      <div class="chips status-chips" role="group" aria-label="Zobrazit">${FILTERS.map(([k, l]) => `<button type="button" class="chip" aria-pressed="${S.filter === k}" data-act="zl-filter" data-arg="${k}">${l}</button>`).join('')}</div>`;
+    let list;
+    if (S.status === 'loading' && !S.rows) list = '<div class="skeleton sk-block"></div>';
+    else if (S.status === 'error' && !S.rows) list = `<p class="muted">${esc(S.error)}</p><button type="button" class="btn" data-act="zl-reload">Zkusit znovu</button>`;
+    else if (!S.rows?.length) list = '<p class="muted">Nikdo takový.</p>';
+    else list = `<div class="table-wrap"><table class="table zl-table"><thead><tr><th></th><th>Zákazník</th><th class="r hide-sm">Portréty</th><th class="r">Objednávky</th><th class="r hide-sm">Košík</th><th class="hide-sm">Naposledy</th></tr></thead><tbody>${S.rows.map(row).join('')}</tbody></table></div>
+      ${S.more ? `<div class="more-row"><button type="button" class="btn" data-act="zl-more">Načíst dalších ${PAGE}</button></div>` : ''}`;
+    return `<div class="page customers">${head}<section class="card" data-el="seznam-relaci">${tools}${S.error && S.rows ? `<p class="muted small">${esc(S.error)}</p>` : ''}${list}</section></div>`;
+  },
+  layer: ({ r }) => (r.params[0] ? detail(r.params[0]) : ''),
+  act: {
+    'zl-reload': () => { S.keepAll = false; load(false); },
+    'zl-more': () => load(true),
+    'zl-sort': el => { S.sort = el.dataset.arg; S.rows = null; S.keepAll = false; load(false); },
+    'zl-filter': el => { S.filter = el.dataset.arg; S.rows = null; S.keepAll = false; load(false); },
+    'zl-order': el => { if (el.dataset.arg !== 'bez') openOrder(el.dataset.arg); },
+    'zl-refs': el => { S.refsOpen = el.dataset.arg; set({}); },
+    'zl-img': async el => {
+      const id = location.hash.split('/')[2]?.split('?')[0], d = use('sess:' + id, () => data.sessionDetail(id)).data;
+      const i = (d?.images || []).find(x => x.id === el.dataset.arg); if (!i) return;
+      const u = await data.signed?.(i.preview || i.thumb).catch(() => null);
+      if (u) lightbox(u, 'Portrét', `${i.style || ''} · ${tShort(i.at)}`); else toast('Obrázek se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' });
+    },
+    'zl-ref': async el => { const u = await data.signed?.(el.dataset.arg, 'references').catch(() => null); if (u) lightbox(u, 'Fotka zákazníka', 'Nahraná fotka'); },
+    'zl-ask': el => discuss(`Podívej se na zákazníka (relace ${el.dataset.arg}). Co dělal, co objednal, jestli má problém a co navrhuješ.`),
+    'zl-inbox': el => { ui.q.inbox = el.dataset.arg; go('inbox'); },
+  },
+  input: { 'zl-q': el => { S.q = el.value; clearTimeout(qT); qT = setTimeout(() => { S.rows = null; S.keepAll = false; load(false); }, 300); } },
+};
