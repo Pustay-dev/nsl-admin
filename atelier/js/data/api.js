@@ -411,3 +411,11 @@ export async function tuzkaMail(ids, note = '') {
 // Várka: dnešní balíček (varka-dnes.js). Čtení: čisté objednávky + výjimky; odeslání s rozestupem 3 min v DB.
 export const batchToday = () => rpc('admin_batch_today');
 export const batchSend = (orders, force = []) => rpc('admin_batch_send', { p_orders: orders, p_force: force }).finally(() => { itemsP = null; });
+
+// Provoz: concrete cases behind a failure row. Mail to KvikTisk is only ever cancelled or confirmed, never re-sent from here.
+export const mailOutbox = (limit = 200) => rpc('admin_mail_outbox_list', { p_limit: limit });
+export const syncProblems = () => rpc('admin_shopify_sync_problems');
+export const mailResolve = (id, action, confirmation = null) => {
+  if (!['cancel', 'confirm_sent'].includes(action)) return Promise.reject(new Error('Tahle akce z Provozu nejde.'));
+  return rpc('admin_mail_outbox_resolve', { p_id: id, p_action: action, p_confirmation: confirmation });
+};
