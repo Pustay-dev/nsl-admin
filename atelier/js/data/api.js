@@ -429,9 +429,10 @@ export const syncRetry = id => rpc('admin_shopify_sync_retry', { p_id: id });
 // Zákazníci: every session (gallery), with or without an order. Same RPCs as the old admin's Customers view.
 export const sessions = ({ q = '', filter = 'all', sort = 'recent', offset = 0, limit = 50 } = {}) =>
   rpc('admin_sessions', { p_search: q || null, p_filter: filter, p_limit: limit, p_offset: offset, p_sort: sort });
+// Order names come from the shared item list only if it is already loaded (never wait 2 s for it here).
 export async function sessionDetail(id) {
-  const [d, all] = await Promise.all([rpc('admin_session', { p_id: id }), items().catch(() => [])]);
-  const names = new Map((all || []).map(i => [String(i.shopify_order_id), i.order_name]));
+  const d = await rpc('admin_session', { p_id: id });
+  const names = new Map((itemsLast || []).map(i => [String(i.shopify_order_id), i.order_name]));
   for (const o of d?.orders || []) o.order_name = names.get(String(o.shopify_order_id)) || null;
   return d;
 }
