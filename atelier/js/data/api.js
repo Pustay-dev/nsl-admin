@@ -419,3 +419,8 @@ export const mailResolve = (id, action, confirmation = null) => {
   if (!['cancel', 'confirm_sent'].includes(action)) return Promise.reject(new Error('Tahle akce z Provozu nejde.'));
   return rpc('admin_mail_outbox_resolve', { p_id: id, p_action: action, p_confirmation: confirmation });
 };
+// Needs migration 20261209020000 (admin_ops_*); until then these reject and Provoz falls back to the reads above.
+export const failureCases = (source, code) => rpc('admin_ops_failure_cases', { p_source: source, p_code: code });
+export const failureAcks = () => rpc('admin_ops_failure_acks');
+export const failureAck = (key, lastAt, note = null, undo = false) => rpc('admin_ops_failure_ack', { p_key: key, p_last_at: lastAt, p_note: note, p_undo: undo });
+export const syncRetry = id => rpc('admin_shopify_sync_retry', { p_id: id });

@@ -28,7 +28,9 @@ function loadMuted() {
   if (muted) return; muted = {};
   if (data.prefGet) data.prefGet(MUTE_KEY).then(v => { if (v && typeof v === 'object') { muted = v; set({}); } }).catch(() => {});
 }
-const isMuted = f => muted?.[fkey(f)] && T(muted[fkey(f)]) >= T(f.last_at);
+const acks = () => (data.failureAcks ? use('ops-acks', () => data.failureAcks()) : { status: 'error' });
+const teamAck = f => { const a = acks(); const x = a.status === 'ok' ? a.data?.[fkey(f)] : null; return x && T(x.last_at) >= T(f.last_at) ? x : null; };
+const isMuted = f => (muted?.[fkey(f)] && T(muted[fkey(f)]) >= T(f.last_at)) || !!teamAck(f);
 function saveMuted() {
   const keep = {}, now = Date.now();
   for (const [k, v] of Object.entries(muted)) if (now - T(v) < 30 * 864e5) keep[k] = v; // forget after 30 days
@@ -53,39 +55,59 @@ const EXPLAIN = {
 };
 const explain = f => EXPLAIN[fkey(f)] || EXPLAIN[f.source + '|' + String(f.code).split(/[ :]/)[0]] || EXPLAIN[f.source] || [f.fix || 'Bez popisu.', ''];
 const askText = f => `V Provozu vidím chybu „${f.title}“ (zdroj ${f.source}, kód ${f.code}, ${f.count}× , naposledy ${when(T(f.last_at))}). Najdi konkrétní případy, vysvětli příčinu a navrhni, co s nimi udělat. U fyzických objednávek nic neopakuj naslepo.`;
-const caseLoaders = {
-  supplier_mail: () => data.mailOutbox ? data.mailOutbox(200).then(r => (r || []).filter(m => m.status === 'needs_review' || m.status === 'failed')) : Promise.resolve(null),
-  shopify_fulfilment: () => data.syncProblems ? data.syncProblems() : Promise.resolve(null),
-};
+const SHOP = id => `https://admin.shopify.com/store/e1b5tx-eu/orders/${esc(String(id).replace(/\D/g, ''))}`;
+const shopBtns = (id, name) => id ? `<span class="row"><button type="button" class="btn btn-sm" data-act="ops-order" data-arg="${esc(id)}">${icon('arrowR', 16)}Objednávka</button><a class="btn btn-sm" href="${SHOP(id)}" target="_blank" rel="noopener" aria-label="Otevřít ${esc(name || '')} v Shopify">${icon('link', 16)}Shopify</a></span>` : '';
+const li = (b, sub, right = '') => `<li><span class="grow"><b class="small">${b}</b><span class="muted tiny block">${sub}</span></span>${right}</li>`;
+const sid = x => esc(String(x || '').slice(0, 8));
+// One loader per failure group: the DB read when the migration is live, else the older reads for mail and Shopify sync.
+function loadCases(f) {
+  const old = f.source === 'supplier_mail' ? () => data.mailOutbox(200).then(r => (r || []).filter(m => m.status === 'needs_review' || m.status === 'failed'))
+    : f.source === 'shopify_fulfilment' && data.syncProblems ? () => data.syncProblems().then(r => (r || []).map(x => ({ ...x, error: x.last_error, at: x.updated_at, legacy: true }))) : null;
+  if (f.source === 'supplier_mail') return data.mailOutbox ? old() : Promise.resolve(null);
+  if (!data.failureCases) return old ? old() : Promise.resolve(null);
+  return data.failureCases(f.source, f.code).catch(e => (old ? old() : Promise.reject(e)));
+}
+function caseRow(f, c) {
+  const at = c.at ? when(T(c.at)) : '';
+  switch (f.source) {
+    case 'supplier_mail': return li(esc(c.subject || '(bez předmětu)'), `${esc(c.status)}${c.error_code ? ' · ' + esc(c.error_code) : ''} · ${esc(c.actual_to || c.to_email || '')} · ${when(T(c.created_at))} · pokusů ${c.attempts ?? 0}`,
+      WRITES ? `<span class="row"><button type="button" class="btn btn-sm" data-act="ops-mail" data-arg="confirm_sent:${esc(c.id)}">${icon('check', 16)}Potvrdit doručení</button><button type="button" class="btn btn-sm" data-act="ops-mail" data-arg="cancel:${esc(c.id)}">Zrušit mail</button></span>` : '');
+    case 'shopify_fulfilment': return li(esc(c.order_name || c.shopify_order), `${esc(c.action)} · ${esc(c.status)} · pokusů ${c.attempts ?? 0} · ${at}${c.error ? ' · ' + esc(String(c.error).slice(0, 160)) : ''}`,
+      `<span class="row">${WRITES && c.id && !c.legacy && data.syncRetry ? `<button type="button" class="btn btn-sm" data-act="ops-sync-retry" data-arg="${esc(c.id)}">${icon('refresh', 16)}Zkusit znovu</button>` : ''}${shopBtns(c.shopify_order, c.order_name)}</span>`);
+    case 'paid': return li(esc(c.order_name || 'Objednávka bez čísla'), `${esc(c.email || '')} · ${esc(c.code || c.status)} · zaplaceno ${at}`, shopBtns(c.shopify_order, c.order_name));
+    case 'generation': return li(`Job ${sid(c.id)}${c.style ? ' · ' + esc(c.style) : ''}`, `${esc(c.status)}${c.stage ? ' · krok ' + esc(c.stage) : ''}${c.http ? ' · HTTP ' + esc(c.http) : ''} · pokus ${c.attempt ?? 1} · ${at}${c.session ? ' · relace ' + sid(c.session) : ''}`);
+    case 'provider': return li(`Job ${sid(c.job)}${c.http ? ' · HTTP ' + esc(c.http) : ''}`, `${esc(c.worker || '')} · ${at}${c.message ? ' · ' + esc(c.message) : ''}`);
+    case 'shopify_contacts': return li(esc(c.email || ''), `${esc(c.status)} · pokusů ${c.attempts ?? 0} · ${at}${c.error ? ' · ' + esc(String(c.error).slice(0, 160)) : ''}`);
+    case 'support': return li(esc(c.subject || (c.kind ? 'Akce ' + c.kind : 'Koncept')), `${esc(c.email || '')}${c.code ? ' · ' + esc(c.code) : ''} · ${at}`,
+      c.message ? `<a class="btn btn-sm" href="#/inbox/${esc(c.message)}">${icon('arrowR', 16)}Inbox</a>` : c.shopify_order ? shopBtns(c.shopify_order) : '');
+    default: return li(esc(JSON.stringify(c).slice(0, 120)), at);
+  }
+}
 function casesHtml(f) {
-  const ld = caseLoaders[f.source];
-  if (!ld) return `<p class="muted small">Konkrétní případy tu zatím nejsou. Zeptej se Tužky, dohledá je.</p>`;
-  const r = use('fail:' + f.source, ld);
+  if (f.source === 'meta' || f.source === 'n8n') return '<p class="muted small">Tady nejsou jednotlivé případy, detail je v odkazu níže.</p>';
+  const r = use('fail:' + fkey(f), () => loadCases(f));
   if (r.status === 'loading') return '<p class="muted small">Načítám případy…</p>';
-  if (r.status === 'error' || !r.data) return `<p class="muted small">${esc(r.error?.message || 'Případy se nepodařilo načíst.')}</p>`;
+  if (r.status === 'error' || !r.data) return `<p class="muted small">Konkrétní případy tu zatím nejsou. Zeptej se Tužky, dohledá je.</p>`;
   if (!r.data.length) return '<p class="muted small">Teď žádný otevřený případ (možná už je vyřešený).</p>';
-  if (f.source === 'supplier_mail') return `<ul class="checklog sec-list">${r.data.map(m => `<li data-el="mail-${esc(m.id)}"><span class="grow"><b class="small">${esc(m.subject || '(bez předmětu)')}</b>
-      <span class="muted tiny block">${esc(m.status)}${m.error_code ? ' · ' + esc(m.error_code) : ''} · ${esc(m.actual_to || m.to_email || '')} · ${when(T(m.created_at))} · pokusů ${m.attempts ?? 0}</span></span>
-      ${WRITES ? `<span class="row"><button type="button" class="btn btn-sm" data-act="ops-mail" data-arg="confirm_sent:${esc(m.id)}">${icon('check', 16)}Potvrdit doručení</button><button type="button" class="btn btn-sm" data-act="ops-mail" data-arg="cancel:${esc(m.id)}">Zrušit mail</button></span>` : ''}</li>`).join('')}</ul>
-    <p class="muted tiny">Znovu odeslat odsud nejde záměrně: hrozil by dvojí tisk.</p>`;
-  return `<ul class="checklog sec-list">${r.data.map(s => `<li><span class="grow"><b class="small">${esc(s.order_name || s.shopify_order)}</b>
-      <span class="muted tiny block">${esc(s.action)} · ${esc(s.status)} · pokusů ${s.attempts ?? 0} · ${when(T(s.updated_at))}${s.last_error ? ' · ' + esc(String(s.last_error).slice(0, 160)) : ''}</span></span>
-      <span class="row"><button type="button" class="btn btn-sm" data-act="ops-order" data-arg="${esc(s.shopify_order)}">${icon('arrowR', 16)}Objednávka</button><a class="btn btn-sm" href="https://admin.shopify.com/store/e1b5tx-eu/orders/${esc(String(s.shopify_order).replace(/\D/g, ''))}" target="_blank" rel="noopener">${icon('link', 16)}Shopify</a></span></li>`).join('')}</ul>`;
+  return `<ul class="checklog sec-list">${r.data.map(c => caseRow(f, c)).join('')}</ul>${r.data.length >= 50 ? '<p class="muted tiny">Zobrazeno 50 nejnovějších.</p>' : ''}
+    ${f.source === 'supplier_mail' ? '<p class="muted tiny">Znovu odeslat odsud nejde záměrně: hrozil by dvojí tisk.</p>' : ''}`;
 }
 function failDetail(h, key) {
   const f = (h?.failures || []).find(x => fkey(x) === key);
   if (!f) return drawer({ el: 'detail-chyby', label: 'Chyba', title: '<h2>Chyba už není v seznamu</h2>', body: '<p class="muted small">Mezitím zmizela (vyřešila se nebo je starší než sledované okno).</p>', close: '#/provoz' });
-  const [cls, label] = SEV[f.severity] || SEV.warn, [what, todo] = explain(f), m = isMuted(f);
+  const [cls, label] = SEV[f.severity] || SEV.warn, [what, todo] = explain(f), ack = teamAck(f), m = isMuted(f);
   const ext = f.link && /^https?:/.test(f.link);
   const body = `
     <div class="row"><span class="badge ${cls}">${label}</span><span class="muted small">${count(f.count, 'výskyt', 'výskyty', 'výskytů')} · naposledy ${ago(T(f.last_at))}</span></div>
     <p class="mono tiny muted">${esc(f.source)} · ${esc(f.code)}</p>
     <div><p class="section-title">Co to znamená</p><p class="ink2">${esc(what)}</p>${f.sample ? `<p class="muted small mono">${esc(f.sample)}</p>` : ''}</div>
     ${todo ? `<div><p class="section-title">Co s tím</p><p class="ink2">${esc(todo)}</p></div>` : ''}
+    ${ack ? `<p class="muted small">${icon('check', 16)} Vyřešeno: ${esc(String(ack.by).split('@')[0])}, ${when(T(ack.at))}${ack.note ? ' · ' + esc(ack.note) : ''}</p>` : ''}
     <div><p class="section-title">Případy</p>${casesHtml(f)}</div>`;
   const foot = `<button type="button" class="btn btn-primary" data-act="ops-ask" data-arg="${esc(key)}">${icon('spark', 18)}Zeptat se Tužky</button>
     ${f.link ? `<a class="btn" href="${esc(f.link)}"${ext ? ' target="_blank" rel="noopener"' : ''}>${icon(ext ? 'link' : 'arrowR', 18)}${ext ? 'Otevřít' : 'Přejít'}</a>` : ''}
-    <button type="button" class="btn" data-act="ops-mute" data-arg="${esc(key)}" title="Skryje se jen tobě, dokud nepřijde novější výskyt">${m ? 'Zrušit ztlumení' : 'Ztlumit'}</button>`;
+    ${ack ? '' : `<button type="button" class="btn" data-act="ops-mute" data-arg="${esc(key)}" title="Skryje se jen tobě, dokud nepřijde novější výskyt">${m ? 'Zrušit ztlumení' : 'Ztlumit'}</button>`}
+    ${WRITES && acks().status === 'ok' ? `<button type="button" class="btn" data-act="ops-ack" data-arg="${esc(key)}" title="Skryje se celému týmu, dokud nepřijde novější výskyt">${icon('check', 18)}${ack ? 'Vrátit mezi otevřené' : 'Vyřešeno'}</button>` : ''}`;
   return drawer({ el: 'detail-chyby', label: f.title, title: `<h2>${esc(f.title)}</h2>`, body, foot, close: '#/provoz' });
 }
 
@@ -153,7 +175,7 @@ export default {
       <section class="card" aria-labelledby="h-fail" data-el="co-failuje"><div class="card-head"><h2 id="h-fail">Co failuje a proč</h2><span class="meta">${hot.length ? count(hot.length, 'problém', 'problémy', 'problémů') : 'nic k řešení'}</span></div>
         ${hot.length ? `<div class="list">${hot.map(failRow).join('')}</div>` : '<p class="muted small">Žádná chyba, kterou by bylo potřeba řešit.</p>'}
         ${info.length ? `<details class="bot-old"><summary class="small">Běžné a informační (${info.length})</summary><div class="list">${info.map(failRow).join('')}</div></details>` : ''}
-        ${quiet.length ? `<details class="bot-old"><summary class="small">Ztlumené (${quiet.length})</summary><div class="list">${quiet.map(failRow).join('')}</div></details>` : ''}</section>
+        ${quiet.length ? `<details class="bot-old"><summary class="small">Ztlumené a vyřešené (${quiet.length})</summary><div class="list">${quiet.map(failRow).join('')}</div></details>` : ''}</section>
       <section class="card" aria-labelledby="h-svc" data-el="sluzby"><div class="card-head"><h2 id="h-svc">Služby</h2><span class="meta">${sv.length - bad.length - warn.length} z${NB}${sv.length} v${NB}pořádku</span></div>
         <div class="list svc-list">${sv.map(x => `<a class="list-row svc-line" href="#/provoz/${esc(x.service)}" data-el="sluzba-${esc(x.service)}" data-k="svl-${esc(x.service)}">
           <span class="svc-ico ${x.status}">${icon(ICO[x.service] || 'pulse', 20)}</span>
@@ -179,6 +201,19 @@ export default {
       if (isMuted(f)) { delete muted[k]; toast('Ztlumení zrušeno'); } else { muted[k] = f.last_at; toast('Ztlumeno, vrátí se při dalším výskytu'); location.hash = '#/provoz'; }
       saveMuted(); set({});
     },
+    'ops-ack': async el => {
+      const f = (peek('health')?.failures || []).find(x => fkey(x) === el.dataset.arg); if (!f) return;
+      const undo = !!teamAck(f);
+      el.disabled = true;
+      try { await data.failureAck(fkey(f), f.last_at, null, undo); reload('ops-acks'); toast(undo ? 'Vráceno mezi otevřené' : 'Vyřešeno pro celý tým, vrátí se při dalším výskytu'); if (!undo) location.hash = '#/provoz'; }
+      catch (e) { el.disabled = false; toast(e.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
+    },
+    'ops-sync-retry': async el => {
+      if (!(await confirm({ title: 'Zkusit znovu zapsat stav do Shopify?', ok: 'Zkusit znovu', cancel: 'Nechat', el: 'potvrdit-sync', body: '<p>Jen zápis stavu objednávky v Shopify (rozpracováno, předáno nebo odesláno s GLS). Zákazníkovi nic neodejde, nic se netiskne.</p>' }))) return;
+      el.disabled = true;
+      try { await data.syncRetry(Number(el.dataset.arg)); toast('Zařazeno, sync to zkusí do minuty'); reload('health'); for (const f of peek('health')?.failures || []) if (f.source === 'shopify_fulfilment') reload('fail:' + fkey(f)); }
+      catch (e) { el.disabled = false; toast(e.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
+    },
     'ops-mail': async el => {
       const [action, id] = String(el.dataset.arg).split(':');
       const ok = action === 'confirm_sent'
@@ -186,7 +221,7 @@ export default {
         : await confirm({ title: 'Zrušit mail do KvikTisku?', ok: 'Zrušit mail', cancel: 'Nerušit', el: 'zrusit-mail', body: '<p>Mail se už nebude zkoušet odeslat. Položky zůstanou v aktuálním stavu a je potřeba je předat jinak (nebo znovu zařadit z Várky).</p>' });
       if (!ok) return;
       el.disabled = true;
-      try { await data.mailResolve(id, action); toast(action === 'cancel' ? 'Mail zrušen' : 'Potvrzeno jako doručené'); reload('fail:supplier_mail'); reload('health'); }
+      try { await data.mailResolve(id, action); toast(action === 'cancel' ? 'Mail zrušen' : 'Potvrzeno jako doručené'); for (const f of peek('health')?.failures || []) if (f.source === 'supplier_mail') reload('fail:' + fkey(f)); reload('health'); }
       catch (e) { el.disabled = false; toast(e.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
     },
     'run-checks': async () => {
