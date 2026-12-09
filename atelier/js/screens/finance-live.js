@@ -19,7 +19,7 @@ const summary = () => use('finance', () => data.finance());
 function rowsOf(s, d) {
   const all = (s.days || []).map(x => {
     const revenue = n(x.revenue), ads = n(x.ads), ai = n(x.generation), prod = n(x.printing), other = n(x.subscriptions) + n(x.other) + n(x.fees);
-    return { key: x.day, t: Date.parse(x.day + 'T12:00:00'), orders: n(x.orders), revenue, refunds: n(x.refunds), ads, ai, prod, other,
+    return { gross: x.revenue_gross != null ? n(x.revenue_gross) : null, key: x.day, t: Date.parse(x.day + 'T12:00:00'), orders: n(x.orders), revenue, refunds: n(x.refunds), ads, ai, prod, other,
       adsMissing: x.ads == null && x.day < todayKey() && x.day >= (s.meta_ads_from || s.settings?.ads_start_date || '9999'), adsPending: x.ads == null && x.day >= todayKey(), adsSrc: x.ads_source,
       margin: revenue - ads - ai - prod - other };
   });
@@ -52,7 +52,7 @@ export default {
     if (r.status === 'loading') return `<div class="page finance">${head('Načítám živá čísla…')}</div>`;
     if (r.status === 'error') return `<div class="page finance">${head(esc(r.error?.message || 'Finance se nepodařilo načíst.'))}</div>`;
     const s = r.data, rows = rowsOf(s, d), today = todayKey();
-    const t = { orders: sum(rows, 'orders'), revenue: sum(rows, 'revenue'), refunds: sum(rows, 'refunds'), ads: sum(rows, 'ads'), ai: sum(rows, 'ai'), prod: sum(rows, 'prod'), other: sum(rows, 'other'), margin: sum(rows, 'margin') };
+    const t = { gross: rows.reduce((a, r) => a + (r.gross ?? r.revenue), 0), orders: sum(rows, 'orders'), revenue: sum(rows, 'revenue'), refunds: sum(rows, 'refunds'), ads: sum(rows, 'ads'), ai: sum(rows, 'ai'), prod: sum(rows, 'prod'), other: sum(rows, 'other'), margin: sum(rows, 'margin') };
     const miss = rows.filter(x => x.adsMissing).length, mPct = t.revenue ? (t.margin / t.revenue) * 100 : 0;
     const cac = t.orders ? t.ads / t.orders : 0, aov = t.orders ? t.revenue / t.orders : 0;
     const label = d ? `posledních ${d} dní` : `celou dobu od ${dateShort(Date.parse(s.from + 'T12:00:00'))}`;
@@ -60,7 +60,7 @@ export default {
     const lede = `Za ${label} zůstalo po reklamě, AI, výrobě a ostatních výdajích <b>${kc(t.margin)}</b> (${pct(mPct)} z tržeb).${miss ? ` <span class="warn-t">Chybí útrata za reklamu za ${count(miss, 'den', 'dny', 'dní')}, skutečný zisk je nižší.</span>` : ''}`;
     return `<div class="page finance">${head(lede)}
       <div class="fin-kpis">
-        ${tile('fin-trzby', 'Tržby', kc(t.revenue), `${num(t.orders)} objednávek · průměr ${kc(aov)}${t.refunds ? ` · vratky ${kc(t.refunds)}` : ''}`)}
+        ${tile('fin-trzby', 'Tržby', kc(t.revenue), `${s.vat_rate != null ? `bez DPH · s${NB}DPH ${kc(t.gross)}<br>` : ''}${num(t.orders)} objednávek · průměr ${kc(aov)}${t.refunds ? ` · vratky ${kc(t.refunds)}` : ''}`)}
         ${tile('fin-reklama', 'Reklama', kc(t.ads), miss ? `<span class="warn-t">${count(miss, 'den', 'dny', 'dní')} chybí</span>` : `${kc(cac)} na objednávku`)}
         ${tile('fin-ai', 'AI generování', kc(t.ai), 'odhad z počtu generací')}
         ${tile('fin-vyroba', 'Tisk a doprava', kc(t.prod), 'ceník KvikTisku + doprava')}
