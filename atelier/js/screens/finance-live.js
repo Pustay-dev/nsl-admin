@@ -15,6 +15,19 @@ const T = iso => (iso ? Date.parse(iso) : 0);
 const n = v => Number(v) || 0;
 
 const summary = () => use('finance', () => data.finance());
+const payoutsR = () => data.payouts ? use('finance-payouts', () => data.payouts()) : null;
+const vatNote = s => (s.vat_rate ? `bez DPH ${pct(s.vat_rate * 100)}<br>` : s.vat_rate === 0 ? `s${NB}DPH<br>` : '');
+
+function payoutsCard() {
+  const r = payoutsR(); if (!r || r.status !== 'ok' || !r.data) return '';
+  const p = r.data, snap = p.snapshot || {}, list = [...(snap.payouts || [])].sort((a, b) => T(b.issuedAt) - T(a.issuedAt));
+  const bal = (snap.balance || []).filter(b => b.currencyCode === 'CZK').reduce((a, b) => a + n(b.amount), 0);
+  const paid = list.filter(x => x.status === 'PAID' && x.net?.currencyCode === 'CZK').reduce((a, x) => a + n(x.net.amount), 0);
+  const ST = { PAID: ['', 'Vyplaceno'], IN_TRANSIT: ['lilac', 'Na cestě'], SCHEDULED: ['neutral', 'Naplánováno'], FAILED: ['bad', 'Selhalo'], CANCELED: ['neutral', 'Zrušeno'] };
+  return `<section class="card" aria-labelledby="h-pay" data-el="vyplaty-shopify"><div class="card-head"><h2 id="h-pay">Výplaty ze Shopify</h2><span class="meta">${p.error ? '<span class="warn-t">synchronizace selhala, starší data</span>' : 'synchronizace ' + ago(T(p.last_success))}</span></div>
+    <div class="mini-stats"><div><span class="mini-v">${kc(bal)}</span><span class="muted small">zůstatek ve Shopify Payments</span></div><div><span class="mini-v">${kc(paid)}</span><span class="muted small">vyplaceno na účet celkem (${list.filter(x => x.status === 'PAID').length}×)</span></div><div><span class="mini-v">${kc(list.filter(x => ['IN_TRANSIT', 'SCHEDULED'].includes(x.status)).reduce((a, x) => a + n(x.net?.amount), 0))}</span><span class="muted small">na cestě na účet</span></div></div>
+    <div class="table-wrap"><table class="table"><thead><tr><th>Datum</th><th>Stav</th><th class="r">Částka</th></tr></thead><tbody>${list.slice(0, 10).map(x => `<tr><td>${dateShort(T(x.issuedAt))}</td><td><span class="badge ${(ST[x.status] || ['neutral'])[0]}">${esc((ST[x.status] || [0, x.status])[1])}</span></td><td class="r">${kc(n(x.net?.amount))}</td></tr>`).join('')}</tbody></table></div></section>`;
+}
 
 function rowsOf(s, d) {
   const all = (s.days || []).map(x => {
@@ -32,8 +45,8 @@ function sources(s, rows) {
   const line = (ok, name, note) => `<li class="list-row"><span class="dot ${ok ? '' : ok === null ? 'warn' : 'bad'}"></span><span class="grow"><b>${name}</b><span class="muted small block">${note}</span></span></li>`;
   return `<section class="card" aria-labelledby="h-src" data-el="zdroje-financi"><div class="card-head"><h2 id="h-src">Odkud čísla jsou</h2><span class="meta">obnova 1× za minutu</span></div><ul class="list">
     ${s.revenue_source === 'shopify_report'
-      ? line(!s.sales_error, 'Tržby: report Shopify', `${s.sales_error ? 'Poslední synchronizace selhala (' + esc(s.sales_error) + '), ukazuji předchozí data. ' : ''}Čisté tržby podle dne objednávky, po slevách a vratkách, <b>bez DPH ${pct((s.vat_rate ?? .21) * 100)}</b>. Synchronizace ${ago(T(s.sales_last_success))}.`)
-      : line(s.vat_rate != null ? null : !s.payments_error, 'Tržby: Shopify platby', `${s.sales_error ? 'Report Shopify zatím nejde (' + esc(s.sales_error) + '), proto platby. ' : ''}${s.payments_error ? 'Synchronizace hlásí chybu: ' + esc(s.payments_error) : `Poslední synchronizace ${ago(T(s.payments_last_success))}. Odečtené vratky${s.vat_rate != null ? ', bez DPH' : ''}.`}`)}
+      ? line(!s.sales_error, 'Tržby: report Shopify', `${s.sales_error ? 'Poslední synchronizace selhala (' + esc(s.sales_error) + '), ukazuji předchozí data. ' : ''}Čisté tržby podle dne objednávky, po slevách a vratkách, <b>${s.vat_rate ? 'bez DPH ' + pct(s.vat_rate * 100) : 's DPH'}</b>. Synchronizace ${ago(T(s.sales_last_success))}.`)
+      : line(s.vat_rate != null ? null : !s.payments_error, 'Tržby: Shopify platby', `${s.sales_error ? 'Report Shopify zatím nejde (' + esc(s.sales_error) + '), proto platby. ' : ''}${s.payments_error ? 'Synchronizace hlásí chybu: ' + esc(s.payments_error) : `Poslední synchronizace ${ago(T(s.payments_last_success))}. Odečtené vratky${s.vat_rate ? ', bez DPH' : ''}.`}`)}
     ${s.vat_rate != null ? line(s.fees_error ? false : true, 'Poplatky Shopify Payments', s.fees_error ? 'Poplatky se nepodařilo načíst (' + esc(s.fees_error) + '), zisk je nadsazený.' : 'Odečtené podle dne transakce (ve sloupci Ostatní).') : ''}
     ${line(miss ? false : manual ? null : true, 'Reklama: Meta', `${s.meta_synced_at ? 'Data z API naposledy ' + ago(T(s.meta_synced_at)) + '.' : 'API zatím nic nedodalo.'}${manual ? ` ${count(manual, 'den', 'dny', 'dní')} z${NB}ručního zápisu.` : ''}${miss ? ` <b class="bad-t">${count(miss, 'den', 'dny', 'dní')} bez útraty</b>, zisk je proto nadsazený.` : ''} TikTok zatím není napojený.`)}
     ${line(true, 'Tisk a doprava: ceník KvikTisku', `Odhad podle ceníku × kusy + doprava ${kc(n(s.settings?.delivery_czk))} na objednávku. Faktury se zatím nepárují.`)}
@@ -60,17 +73,18 @@ export default {
     const lede = `Za ${label} zůstalo po reklamě, AI, výrobě a ostatních výdajích <b>${kc(t.margin)}</b> (${pct(mPct)} z tržeb).${miss ? ` <span class="warn-t">Chybí útrata za reklamu za ${count(miss, 'den', 'dny', 'dní')}, skutečný zisk je nižší.</span>` : ''}`;
     return `<div class="page finance">${head(lede)}
       <div class="fin-kpis">
-        ${tile('fin-trzby', 'Tržby', kc(t.revenue), `${s.vat_rate != null ? `bez DPH · s${NB}DPH ${kc(t.gross)}<br>` : ''}${num(t.orders)} objednávek · průměr ${kc(aov)}${t.refunds ? ` · vratky ${kc(t.refunds)}` : ''}`)}
+        ${tile('fin-trzby', 'Tržby', kc(t.revenue), `${vatNote(s)}${num(t.orders)} objednávek · průměr ${kc(aov)}${t.refunds ? ` · vratky ${kc(t.refunds)}` : ''}`)}
         ${tile('fin-reklama', 'Reklama', kc(t.ads), miss ? `<span class="warn-t">${count(miss, 'den', 'dny', 'dní')} chybí</span>` : `${kc(cac)} na objednávku`)}
-        ${tile('fin-ai', 'AI generování', kc(t.ai), 'odhad z počtu generací')}
+        ${tile('fin-ai', 'AI generování', kc(t.ai), `AIPA ${kc(t.orders ? t.ai / t.orders : 0)} na objednávku · odhad`)}
         ${tile('fin-vyroba', 'Tisk a doprava', kc(t.prod), 'ceník KvikTisku + doprava')}
-        ${tile('fin-marze', 'Zisk po nákladech', kc(t.margin), `${pct(mPct)} z tržeb${s.vat_rate != null ? ' bez DPH' : ''}${t.other ? ` · poplatky a ostatní ${kc(t.other)}` : ''}`, 'is-accent')}
+        ${tile('fin-marze', 'Zisk po nákladech', kc(t.margin), `${pct(mPct)} z tržeb${s.vat_rate ? ' bez DPH' : ''}${t.other ? ` · poplatky a ostatní ${kc(t.other)}` : ''}`, 'is-accent')}
       </div>
       <section class="card" aria-labelledby="h-chart"><div class="card-head"><h2 id="h-chart">Po dnech</h2><span class="meta">najetím zobrazíte detail dne</span></div>${chart(rows.map(x => ({ ...x, prod: x.prod + x.other })), today)}</section>
       <section class="card" aria-labelledby="h-tab" data-el="tabulka-financi"><div class="card-head"><h2 id="h-tab">Přehled</h2><span class="meta">živě ze Shopify a databáze · dnešní řádek je průběžný</span></div>
         <div class="table-wrap"><table class="table"><thead><tr><th>Den</th><th class="r">Obj.</th><th class="r">Tržby</th><th class="r">Reklama</th><th class="r">AI</th><th class="r hide-sm">Tisk</th><th class="r hide-sm">Ostatní</th><th class="r">Zisk</th></tr></thead>
         <tbody>${[...rows].reverse().map(x => `<tr ${x.key === today ? 'class="is-today"' : ''}><td>${x.key === today ? '<b>Dnes</b> <span class="badge lilac">zatím</span>' : `${esc(weekday(x.t).slice(0, 2))} ${dateShort(x.t)}`}</td><td class="r">${x.orders}</td><td class="r">${kc(x.revenue)}</td><td class="r ${x.adsMissing ? 'warn-t' : ''}" ${x.adsMissing ? 'title="Útrata za reklamu chybí (Meta)"' : x.adsSrc === 'manual_checkpoint' ? 'title="Z ručního zápisu"' : ''}>${x.adsMissing ? 'chybí' : x.adsPending ? '—' : kc(x.ads)}</td><td class="r">${kc(x.ai)}</td><td class="r hide-sm">${kc(x.prod)}</td><td class="r hide-sm">${kc(x.other)}</td><td class="r ${x.margin < 0 ? 'neg' : ''}">${kc(x.margin)}</td></tr>`).join('')}</tbody>
         <tfoot><tr><td>Celkem</td><td class="r">${num(t.orders)}</td><td class="r">${kc(t.revenue)}</td><td class="r">${kc(t.ads)}</td><td class="r">${kc(t.ai)}</td><td class="r hide-sm">${kc(t.prod)}</td><td class="r hide-sm">${kc(t.other)}</td><td class="r">${kc(t.margin)}</td></tr></tfoot></table></div></section>
+      ${payoutsCard()}
       ${sources(s, rows)}
     </div>`;
   },

@@ -353,6 +353,7 @@ export const directorDecide = (id, fingerprint, approve) => rpc('admin_director_
 
 // Finance: live daily revenue and costs (Shopify transactions, print price list, AI per submission, Meta or manual ad spend).
 // The same guarded RPC the old admin's Finance planning reads. Read only.
+export const payouts = () => rpc('admin_finance_shopify_payouts'); // Shopify Payments balance + payouts to the bank
 export async function finance() {
   try { return await rpc('admin_finance_summary_v3'); } // Shopify report, without VAT, fees subtracted
   catch (e) { if (/PGRST202|Could not find the function|NOT_DEPLOYED/.test(String(e?.message) + e?.code)) return rpc('admin_finance_summary_v2'); throw e; }
