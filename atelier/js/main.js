@@ -23,6 +23,7 @@ import { mode, data } from './data/index.js';
 import { CONNECTED, LIVE } from './config.js';
 import { peek } from './remote.js';
 import { available as tuzkaOn } from './tuzka.js';
+import { profitPill } from './profit-pill.js';
 
 const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka };
 // In live modes the counts come from the live overview; sample counts would lie.
@@ -167,7 +168,7 @@ function render() {
   const scrolls = {}; document.querySelectorAll('[data-scroll]').forEach(el => { scrolls[el.dataset.scroll] = el.scrollTop; });
 
   app.className = '';
-  app.innerHTML = shell(r, scr.render(ctx));
+  app.innerHTML = shell(r, scr.render(ctx)) + profitPill();
   const m = ui.modal;
   const layerHtml = m ? (m.type === 'confirm' ? confirmHtml(m) : m.type === 'palette' ? paletteHtml() : m.type === 'help' ? helpHtml() : m.type === 'more' ? moreHtml() : m.html?.() || '')
     : r.o && r.id !== 'objednavky' ? orderDetail(r.o, '#/' + r.path) : scr.layer?.(ctx) || '';

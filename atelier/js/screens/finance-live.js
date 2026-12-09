@@ -29,7 +29,7 @@ function payoutsCard() {
     <div class="table-wrap"><table class="table"><thead><tr><th>Datum</th><th>Stav</th><th class="r">Částka</th></tr></thead><tbody>${list.slice(0, 10).map(x => `<tr><td>${dateShort(T(x.issuedAt))}</td><td><span class="badge ${(ST[x.status] || ['neutral'])[0]}">${esc((ST[x.status] || [0, x.status])[1])}</span></td><td class="r">${kc(n(x.net?.amount))}</td></tr>`).join('')}</tbody></table></div></section>`;
 }
 
-function rowsOf(s, d) {
+export function rowsOf(s, d) {
   const all = (s.days || []).map(x => {
     const revenue = n(x.revenue), ads = n(x.ads), ai = n(x.generation), prod = n(x.printing), other = n(x.subscriptions) + n(x.other) + n(x.fees);
     return { gross: x.revenue_gross != null ? n(x.revenue_gross) : null, key: x.day, t: Date.parse(x.day + 'T12:00:00'), orders: n(x.orders), revenue, refunds: n(x.refunds), ads, ai, prod, other,
