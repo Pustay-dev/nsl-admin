@@ -11,6 +11,7 @@ import { LIVE, OLD_ADMIN_URL } from '../config.js';
 import { MSG, MSG_OPEN, msgBadge, DRAFT, KAT, AKCE, AKCE_STAV, tShort, STAV } from '../live.js';
 const PROD = Object.fromEntries(Object.entries(STAV).map(([k, v]) => [k, v[0]]));
 import { KROK } from './tuzka.js';
+import * as IB from '../inbox-hromadne.js';
 import O, { detail as orderDetail, lightbox } from './objednavky.js';
 
 const VIEWS = [['open', 'Nevyřízené'], ['answered', 'Odpovězené'], ['all', 'Vše']];
@@ -237,9 +238,10 @@ export default {
   render({ r }) {
     const res = use('inbox', data.inbox), all = res.data, cur = r.params[0];
     const head = lede => `<header class="page-head"><div class="titles"><h1>Inbox</h1><p class="lede">${lede}</p></div>
-      <div class="actions"><span class="muted small">${LIVE ? 'Živá data' : 'Ukázková data'}${WRITES ? '' : ' · jen čtení'}</span><button type="button" class="btn" data-act="in-reload" ${res.busy ? 'disabled' : ''}>${icon('refresh', 18)}Obnovit</button></div></header>`;
+      <div class="actions"><span class="muted small">${LIVE ? 'Živá data' : 'Ukázková data'}${WRITES ? '' : ' · jen čtení'}</span>${(all || []).some(m => m.stav === 'awaiting_approval' && m.koncept?.stav === 'pending') ? `<button type="button" class="btn btn-primary" data-act="ib-on" data-el="hromadna-kontrola">${icon('check', 18)}Hromadná kontrola</button>` : ''}<button type="button" class="btn" data-act="in-reload" ${res.busy ? 'disabled' : ''}>${icon('refresh', 18)}Obnovit</button></div></header>`;
     if (!all) return `<div class="page inbox">${head(res.status === 'error' ? 'Zprávy se nepodařilo načíst.' : 'Načítám zprávy…')}
       <section class="card">${res.status === 'error' ? empty({ art: artSearch(), title: 'Data nejsou k dispozici', text: res.error?.message || '', action: '<button type="button" class="btn" data-act="in-reload">Zkusit znovu</button>' }) : '<div class="skeleton sk-block"></div>'}</section></div>`;
+    if (IB.isOn()) return IB.render(all);
     const { ms, html } = list(all, cur);
     const cs = conversations(all), wait = cs.filter(c => c.open.length && c.stav === 'awaiting_approval').length, rev = cs.filter(c => c.open.length && c.stav === 'needs_review').length, n = cs.filter(c => c.open.length).length, unread = cs.filter(c => c.open.length && convUnread(c)).length;
     const lede = (n ? [wait && `<b>${count(wait, 'konverzace čeká', 'konverzace čekají', 'konverzací čeká')}</b> na schválení odpovědi`, rev && `<b>${count(rev, 'konverzace potřebuje', 'konverzace potřebují', 'konverzací potřebuje')}</b> ruční kontrolu`, n - wait - rev > 0 && `${count(n - wait - rev, 'nová', 'nové', 'nových')} zpracovává Tužka`].filter(Boolean).join(', ') + '.' : 'Všem zákazníkům je odpovězeno.') + (unread ? ` Z${NB}nevyřízených ${count(unread, 'je nepřečtená', 'jsou nepřečtené', 'je nepřečtených')}.` : '');
@@ -258,6 +260,7 @@ export default {
   layer: ({ r }) => (r.params[1] === 'o' && r.params[2] ? orderDetail(r.params[2], '#/inbox/' + r.params[0]) : ''),
   escape: r => { if (r.params[1] !== 'o') return false; location.hash = '#/inbox/' + r.params[0]; return true; },
   act: {
+    ...IB.act,
     ...Object.fromEntries(Object.entries(O.act).filter(([k]) => /^(o-print|o-addr|o-cancel|o-inv|sm-|discuss)/.test(k))),
     view: el => { ui.f.inbox = el.dataset.arg; set({}); },
     'in-reload': () => { reload('inbox'); reload('message'); },
@@ -323,7 +326,9 @@ export default {
     },
   },
   after() { document.querySelectorAll('.inbox textarea[data-autosize]').forEach(grow); },
+  keys(e) { IB.keys(e); },
   input: {
+    ...IB.input,
     'o-addr': O.input['o-addr'], 'o-cancel': O.input['o-cancel'], 'o-inv': O.input['o-inv'], sm: O.input.sm,
     q: el => { ui.q.inbox = el.value; set({}); },
     'nw-subj': el => { const f = nw()[el.dataset.arg]; if (f) { const had = !!f.subject.trim(); f.subject = el.value; if (had !== !!el.value.trim()) set({}); } },

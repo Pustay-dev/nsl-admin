@@ -1,0 +1,9 @@
+/* Inbox: hromadná kontrola */
+.ib-strip { display: flex; gap: var(--s-2); overflow-x: auto; padding-bottom: var(--s-2); margin-bottom: var(--s-4); }
+.ib-strip .chip { flex: none; }
+.ib-strip .chip.is-current { background: var(--ink); color: #fff; }
+.ib-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: var(--s-4); align-items: start; }
+.ib-msg, .ib-draft { display: flex; flex-direction: column; gap: var(--s-3); }
+.ib-text { white-space: normal; line-height: 1.55; max-height: 60vh; overflow: auto; }
+.ib-draft .textarea { min-height: 220px; }
+@media (max-width: 900px) { .ib-grid { grid-template-columns: 1fr; } }
