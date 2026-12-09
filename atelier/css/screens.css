@@ -42,7 +42,18 @@ tr.flash td { animation: flash 1.6s var(--ease); }
 .cap-main .cap-bar { margin: 2px 0 0; }
 .cap-amt { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
 .cap-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); margin-top: var(--s-3); }
-.cap-form [name=note], .cap-form .row { grid-column: 1 / -1; }
+.cap-form .cap-full { grid-column: 1 / -1; }
+.cap-members { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.cap-member > .cap-row { display: flex; align-items: center; width: 100%; text-align: left; background: none; border: 0; font: inherit; color: inherit; padding: var(--s-2) 6px; border-radius: 12px; cursor: pointer; }
+.cap-member > .cap-row:hover { background: var(--mist); }
+.cap-chev { flex: none; color: var(--ink-3); display: inline-flex; transition: transform var(--t) var(--ease); }
+.cap-chev.is-open { transform: rotate(90deg); }
+.cap-entries { list-style: none; margin: 0 0 var(--s-2); padding: 0 6px 0 44px; display: flex; flex-direction: column; }
+.cap-entry { display: flex; align-items: center; gap: var(--s-2); padding: 6px 0; border-top: 1px solid var(--line); }
+.cap-entry .cap-form { flex: 1; margin: 0; }
+.cap-date { flex: none; min-width: 44px; }
+.cap-tools { display: inline-flex; gap: 2px; flex: none; }
+.cap-add { margin-top: var(--s-3); }
 .a-ops { grid-column: span 12; }
 
 .hero {

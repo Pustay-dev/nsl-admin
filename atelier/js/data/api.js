@@ -356,6 +356,9 @@ export const directorDecide = (id, fingerprint, approve) => rpc('admin_director_
 export const capital = () => rpc('admin_capital_list'); // Kapitál týmu: kdo kolik vložil (vidí všichni)
 export const tasksGet = () => rpc('admin_team_tasks_get'); // Týmový focus: sdílený seznam úkolů { tasks, revision }
 export const tasksSave = (tasks, revision) => rpc('admin_team_tasks_save', { p_tasks: tasks, p_revision: revision });
+export const capitalEntries = () => rpc('admin_capital_entries'); // Kapitál týmu: výdaje členů po záznamech
+export const capitalEntrySave = (id, date, amount, title, name) => rpc('admin_capital_entry_save', { p_id: id, p_date: date, p_amount: amount, p_title: title, p_name: name });
+export const capitalEntryVoid = id => rpc('admin_capital_entry_void', { p_id: id });
 export const capitalSave = (name, amount, note, revision) => rpc('admin_capital_save', { p_name: name, p_amount: amount, p_note: note, p_revision: revision });
 export const payouts = () => rpc('admin_finance_shopify_payouts'); // Shopify Payments balance + payouts to the bank
 export async function finance() {
