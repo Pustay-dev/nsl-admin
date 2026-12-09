@@ -85,7 +85,7 @@ function focusCard() {
       <div class="who" role="group" aria-label="Kdo na úkolu dělá">${store.TEAM.map(m => `<button type="button" class="av-toggle" data-act="task-who" data-arg="${m.id}" aria-pressed="${nf.includes(m.id)}" title="${esc(m.name)}"><span class="av ${m.tone}">${m.name[0]}</span></button>`).join('')}</div>
       <button class="btn btn-icon btn-soft" aria-label="Přidat úkol">${icon('plus', 18)}</button>
     </form>
-    ${LIVE ? '<p class="muted tiny">Úkoly se ukládají jen v tomto prohlížeči.</p>' : ''}
+    ${LIVE && !WRITES ? '<p class="muted tiny">Úkoly se ukládají jen v tomto prohlížeči.</p>' : ''}
     ${done.length ? `<details class="done-list"><summary>${icon('chevR', 16)}Hotové (${done.length})</summary><ul class="tasks">${done.map(row).join('')}</ul></details>` : ''}
   </section>`;
 }

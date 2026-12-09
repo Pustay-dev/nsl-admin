@@ -25,6 +25,7 @@ import { CONNECTED, LIVE } from './config.js';
 import { peek } from './remote.js';
 import { available as tuzkaOn } from './tuzka.js';
 import { profitPill } from './profit-pill.js';
+import { startTasksSync } from './tasks-sync.js';
 
 const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka };
 // In live modes the counts come from the live overview; sample counts would lie.
@@ -304,5 +305,6 @@ document.addEventListener('keydown', e => {
 document.addEventListener('error', e => { if (e.target instanceof HTMLImageElement) e.target.classList.add('img-failed'); }, true);
 
 authInit();
+startTasksSync();
 render();
 renderToasts();

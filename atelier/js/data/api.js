@@ -354,6 +354,8 @@ export const directorDecide = (id, fingerprint, approve) => rpc('admin_director_
 // Finance: live daily revenue and costs (Shopify transactions, print price list, AI per submission, Meta or manual ad spend).
 // The same guarded RPC the old admin's Finance planning reads. Read only.
 export const capital = () => rpc('admin_capital_list'); // Kapitál týmu: kdo kolik vložil (vidí všichni)
+export const tasksGet = () => rpc('admin_team_tasks_get'); // Týmový focus: sdílený seznam úkolů { tasks, revision }
+export const tasksSave = (tasks, revision) => rpc('admin_team_tasks_save', { p_tasks: tasks, p_revision: revision });
 export const capitalSave = (name, amount, note, revision) => rpc('admin_capital_save', { p_name: name, p_amount: amount, p_note: note, p_revision: revision });
 export const payouts = () => rpc('admin_finance_shopify_payouts'); // Shopify Payments balance + payouts to the bank
 export async function finance() {
