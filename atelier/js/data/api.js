@@ -34,6 +34,11 @@ async function sb() {
 
 const MESSAGES = {
   ADMIN_MFA_REQUIRED: 'Je potřeba druhý faktor.',
+  PAYOUT_OVER_SHARE: 'Výplata by přesáhla váš podíl na zisku.',
+  PAYOUT_NAME_MISSING: 'Nejdřív si v Kapitálu týmu zapište jméno.',
+  PAYOUT_AMOUNT_INVALID: 'Částka musí být kladné číslo.',
+  PAYOUT_DATE_INVALID: 'Datum nesmí být v budoucnosti.',
+  PAYOUT_NOT_FOUND: 'Výplata už neexistuje nebo není vaše.',
   MFA_REQUIRED: 'Je potřeba druhý faktor.',
   ADMIN_ACCESS_REQUIRED: 'Tento účet nemá přístup do adminu.',
   ADMIN_SIGN_IN_REQUIRED: 'Přihlášení vypršelo. Přihlaste se znovu.',
@@ -457,3 +462,9 @@ export const sessionRefs = id => rpc('admin_session_references', { p_id: id });
 // (admin_customer_photos; safety = only photos whose generation the provider refused). Cursor = last row's { at, id }.
 export const wall = (src, before, limit = 60) => rpc('admin_wall', { p_source: src, p_before_at: before?.at ?? null, p_before_id: before?.id ?? null, p_limit: limit });
 export const customerPhotos = (safety, before, limit = 40) => rpc('admin_customer_photos', { p_safety: !!safety, p_before_at: before?.at ?? null, p_before_id: before?.id ?? null, p_limit: limit });
+// Kapitál týmu: záznam za sebe nebo za Firmu (company), smazání vlastního nebo Firmy; výplaty členům s limitem podílu.
+export const teamEntrySave = (id, date, amount, title, name, kind, company) => rpc('admin_team_entry_save', { p_id: id, p_date: date, p_amount: amount, p_title: title, p_name: name, p_kind: kind || 'capital', p_company: !!company });
+export const teamEntryVoid = id => rpc('admin_team_entry_void', { p_id: id });
+export const teamPayouts = () => rpc('admin_team_payouts');
+export const teamPayoutSave = (date, amount, note) => rpc('admin_team_payout_save', { p_date: date, p_amount: amount, p_note: note });
+export const teamPayoutVoid = id => rpc('admin_team_payout_void', { p_id: id });

@@ -60,6 +60,18 @@ tr.flash td { animation: flash 1.6s var(--ease); }
 .cap-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--lilac-600); margin-right: 5px; vertical-align: 1px; font-style: normal; }
 .cap-line { white-space: nowrap; color: var(--ink-2); }
 .cap-tag { height: 18px; padding: 0 6px; margin-left: 4px; font-size: 11px; }
+.proj-bar { display: flex; height: 14px; background: var(--mist-2); margin: var(--s-2) 0 var(--s-3); }
+.proj-bar span { border-radius: 0; flex: none; }
+.pj-ads { background: var(--info-dot) !important; } .pj-prod { background: var(--lilac-600) !important; } .pj-ai { background: var(--lilac-300) !important; }
+.pj-other { background: var(--line-2) !important; } .pj-team { background: var(--warn-dot) !important; } .pj-profit { background: var(--ok-dot) !important; }
+.proj-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-13); }
+.proj-legend li { display: flex; align-items: center; gap: 6px; } .proj-legend b { margin-left: auto; } .proj-legend .tiny { min-width: 44px; text-align: right; }
+.proj-legend .proj-profit { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; font-weight: 600; }
+.av.cap-co { background: var(--warn-soft); color: var(--warn); }
+.pay-members { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.pay-member { display: flex; align-items: center; gap: var(--s-3); } .pay-member .cap-bar { display: block; margin: 4px 0 0; }
+.pay-member .cap-bar span { background: var(--ok-dot); }
+.pay-hist { margin-top: var(--s-3); } .pay-hist summary { cursor: pointer; color: var(--ink-2); } .pay-rows { padding-left: 0; margin-top: var(--s-2); }
 .a-ops { grid-column: span 12; }
 
 .hero {
