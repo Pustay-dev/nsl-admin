@@ -57,7 +57,7 @@ export const drawer = ({ el, title, sub = '', body, foot = '', close, label }) =
   <aside class="drawer" role="dialog" aria-modal="true" aria-label="${esc(label || title)}" data-el="${esc(el)}" data-layer>
     <div class="drawer-head"><div class="grow">${title}${sub ? `<div class="sub">${sub}</div>` : ''}</div>
       <a class="btn btn-icon btn-quiet" href="${esc(close)}" aria-label="Zavřít detail" data-autofocus>${icon('x')}</a></div>
-    <div class="drawer-body">${body}</div>
+    <div class="drawer-body" data-scroll="${esc(el + location.hash)}">${body}</div>
     ${foot ? `<div class="drawer-foot">${foot}</div>` : ''}
   </aside>`;
 

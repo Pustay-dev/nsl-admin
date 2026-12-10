@@ -4,25 +4,31 @@ import { ui, set, onUi, toast, undoToast, dismiss, settle, confirmHtml, renderTo
 import { esc, czTypo, norm } from './format.js';
 import { icon } from './icons.js';
 import { logo } from './art.js';
-import { route as routeOf, go } from './router.js';
+import { route as routeOf, go, openOrder } from './router.js';
 import dnes from './screens/dnes.js';
 import varka from './screens/varka.js';
 import varkaLive from './screens/varka-live.js';
-import objednavky from './screens/objednavky.js';
+import objednavky, { detail as orderDetail } from './screens/objednavky.js';
 import inbox from './screens/inbox.js';
 import zakaznici from './screens/zakaznici.js';
+import zakazniciLive from './screens/zakaznici-live.js';
 import finance from './screens/finance.js';
+import financeLive from './screens/finance-live.js';
 import provoz from './screens/provoz.js';
+import provozLive, { healthBad } from './screens/provoz-live.js';
 import styly from './screens/styly.js';
 import tuzka from './screens/tuzka.js';
+import zed from './screens/zed.js';
 import { gateHtml } from './screens/prihlaseni.js';
 import { auth, init as authInit, signIn, verifyTotp, signOut } from './auth.js';
 import { mode, data } from './data/index.js';
 import { CONNECTED, LIVE } from './config.js';
-import { peek } from './remote.js';
+import { peek, beginRender } from './remote.js';
 import { available as tuzkaOn } from './tuzka.js';
+import { profitPill } from './profit-pill.js';
+import { startTasksSync } from './tasks-sync.js';
 
-const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici, finance, provoz, styly, tuzka };
+const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed };
 // In live modes the counts come from the live overview; sample counts would lie.
 const liveInbox = () => { const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
 const NAV = [
@@ -35,10 +41,11 @@ const NAV = [
     { id: 'objednavky', label: 'Objednávky', icon: 'box', key: 'o' },
     { id: 'inbox', label: 'Inbox', icon: 'chat', key: 'i', count: () => (LIVE ? liveInbox() : store.unreadCount()) },
     { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' },
+    { id: 'zed', label: 'Zeď', icon: 'grid', key: 'w' },
   ] },
   { group: 'Studio', items: [
     { id: 'finance', label: 'Finance', icon: 'coins', key: 'f' },
-    { id: 'provoz', label: 'Provoz', icon: 'pulse', key: 'p', dot: () => !LIVE && store.get().services.some(s => s.status !== 'ok') },
+    { id: 'provoz', label: 'Provoz', icon: 'pulse', key: 'p', dot: () => (data.health ? healthBad() : !LIVE && store.get().services.some(s => s.status !== 'ok')) },
     { id: 'styly', label: 'Styly', icon: 'palette', key: 's' },
   ] },
 ];
@@ -82,13 +89,13 @@ function commands() {
     { g: 'Akce', label: 'Zeptat se Tužky', ico: 'spark', run: () => { go('tuzka'); setTimeout(() => document.querySelector('[data-k="tz-q"]')?.focus(), 30); } },
     { g: 'Akce', label: 'Zkontrolovat várku', ico: 'stack', hint: LIVE ? String(peek('overview')?.vyroba?.awaiting_qc ?? '') : store.batchQueue().length + ' čeká', run: () => go('varka') },
     { g: 'Akce', label: 'Přidat úkol do týmového focusu', ico: 'plus', run: () => { go('dnes'); setTimeout(() => document.querySelector('[data-k="task-new"]')?.focus(), 30); } },
-    { g: 'Akce', label: 'Zkontrolovat všechny služby', ico: 'refresh', run: () => { go('provoz'); provoz.act['run-checks'](); } },
-    { g: 'Akce', label: 'Stáhnout finance jako CSV', ico: 'download', run: () => { go('finance'); finance.act.csv(); } },
+    { g: 'Akce', label: 'Zkontrolovat všechny služby', ico: 'refresh', run: () => { go('provoz'); SCREENS.provoz.act['run-checks'](); } },
+    { g: 'Akce', label: 'Stáhnout finance jako CSV', ico: 'download', run: () => { go('finance'); SCREENS.finance.act.csv(); } },
     { g: 'Akce', label: 'Klávesové zkratky', ico: 'keyboard', hint: '?', run: () => set({ modal: { type: 'help' } }) },
     { g: 'Akce', label: 'Obnovit ukázková data', ico: 'refresh', run: () => { store.resetDemo(); toast('Ukázková data obnovena', { ico: 'refresh' }); go('dnes'); } },
   );
   if (LIVE) {
-    (peek('orders') || []).forEach(o => cmd.push({ g: 'Objednávky', label: o.cislo || '#' + o.id, ico: 'box', hint: '', run: () => go('objednavky/' + o.id) }));
+    (peek('orders') || []).forEach(o => cmd.push({ g: 'Objednávky', label: o.cislo || '#' + o.id, ico: 'box', hint: '', run: () => openOrder(o.id) }));
     (peek('inbox') || []).forEach(m => cmd.push({ g: 'Zprávy', label: (m.predmet || '(bez předmětu)') + ' · ' + (m.od || ''), ico: 'chat', hint: '', run: () => go('inbox/' + m.id) }));
     return cmd;
   }
@@ -146,7 +153,8 @@ const moreHtml = () => `<div class="layer-back" data-act="modal-cancel"></div>
 
 // ---------- render ----------
 const app = document.getElementById('app'), layer = document.getElementById('layer');
-let lastLayerKey = '', returnFocus = null, lastRoute = '';
+let lastLayerKey = '', lastBaseKey = '', returnFocus = null, lastRoute = '';
+const SCROLLS = {}; // inner scroll positions survive a panel hidden under a picture or re-rendered
 
 function render() {
   if (auth.step !== 'ok') { // api mode, not signed in yet
@@ -162,24 +170,29 @@ function render() {
   const ctx = { s: store.get(), r, ui, go };
   // remember focus + inner scroll
   const a = document.activeElement, fk = a?.dataset?.k, sel = a && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
-  const scrolls = {}; document.querySelectorAll('[data-scroll]').forEach(el => { scrolls[el.dataset.scroll] = el.scrollTop; });
+  document.querySelectorAll('[data-scroll]').forEach(el => { SCROLLS[el.dataset.scroll] = el.scrollTop; });
 
   app.className = '';
-  app.innerHTML = shell(r, scr.render(ctx));
+  beginRender(); // what this render uses = what background refresh keeps fresh
+  app.innerHTML = shell(r, scr.render(ctx)) + profitPill();
   const m = ui.modal;
-  const layerHtml = m ? (m.type === 'confirm' ? confirmHtml(m) : m.type === 'palette' ? paletteHtml() : m.type === 'help' ? helpHtml() : m.type === 'more' ? moreHtml() : m.html?.() || '')
-    : scr.layer?.(ctx) || '';
-  layer.innerHTML = layerHtml;
+  const base = !m || m.over ? (r.o && r.id !== 'objednavky' ? orderDetail(r.o, '#/' + r.path) : scr.layer?.(ctx) || '') : '';
+  const baseKey = base ? 'd:' + r.id + '/' + r.params.join('/') + (r.o ? '?o=' + r.o : '') : '';
+  const layerHtml = base + (m ? (m.type === 'confirm' ? confirmHtml(m) : m.type === 'palette' ? paletteHtml() : m.type === 'help' ? helpHtml() : m.type === 'more' ? moreHtml() : m.html?.() || '') : '');
+  // Same panel re-rendered (data arrived, a picture got signed): no slide-in replay, and no DOM swap if nothing changed.
+  const nextKey = m ? 'm:' + m.type : baseKey;
+  if (layer._html !== layerHtml) { layer.classList.toggle('calm', !!baseKey && baseKey === lastBaseKey); layer.classList.toggle('calm-m', !!m && nextKey === lastLayerKey); layer.innerHTML = layerHtml; layer._html = layerHtml; }
+  lastBaseKey = baseKey;
   document.body.style.overflow = layerHtml ? 'hidden' : '';
   for (const el of document.querySelectorAll('[data-css]')) for (const decl of el.dataset.css.split(';')) { const i = decl.indexOf(':'); if (i > 0) el.style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim()); } // CSP-safe inline styles
   czTypo(app); czTypo(layer);
   document.title = (scr.title?.(ctx) || 'Studio') + ' · nechsenakreslit.cz Ateliér';
 
-  document.querySelectorAll('[data-scroll]').forEach(el => { if (scrolls[el.dataset.scroll] != null) el.scrollTop = scrolls[el.dataset.scroll]; });
-  const layerKey = m ? 'm:' + m.type : layerHtml ? 'd:' + r.id + '/' + r.params.join('/') : '';
+  document.querySelectorAll('[data-scroll]').forEach(el => { const v = SCROLLS[el.dataset.scroll]; if (v != null && el.scrollTop !== v) el.scrollTop = v; });
+  const layerKey = m ? 'm:' + m.type : layerHtml ? 'd:' + r.id + '/' + r.params.join('/') + (r.o ? '?o=' + r.o : '') : '';
   if (layerKey && layerKey !== lastLayerKey) {
     if (!lastLayerKey) returnFocus = fk || returnFocus;
-    (layer.querySelector('[data-autofocus]') || layer.querySelector('button,a,input,textarea'))?.focus({ preventScroll: true });
+    ([...layer.querySelectorAll('[data-autofocus]')].pop() || layer.querySelector('button,a,input,textarea'))?.focus({ preventScroll: true }); // topmost layer wins
   } else if (fk) {
     const el = document.querySelector(`[data-k="${CSS.escape(fk)}"]`);
     if (el) { el.focus({ preventScroll: true }); if (sel && 'setSelectionRange' in el) try { el.setSelectionRange(sel[0], sel[1]); } catch { /* not a text input */ } }
@@ -200,7 +213,7 @@ addEventListener('hashchange', () => { if (ui.modal && ui.modal.type !== 'confir
 
 // ---------- events ----------
 const GLOBAL = {
-  nav: el => go(el.dataset.arg.replace(/^#\//, '')),
+  nav: el => { const m = el.dataset.arg.match(/^#\/objednavky\/#?([0-9]{1,20})$/); if (m && route().id !== 'objednavky') return openOrder(m[1]); go(el.dataset.arg.replace(/^#\//, '')); },
   palette: () => set({ modal: { type: 'palette', q: '', sel: 0 } }),
   help: () => set({ modal: { type: 'help' } }),
   more: () => set({ modal: { type: 'more' } }),
@@ -213,9 +226,18 @@ const GLOBAL = {
   'auth-out': () => signOut(),
   'pal-run': el => { const c = paletteResults()[Number(el.dataset.arg)]; set({ modal: null }); c?.run(); },
 };
+// Order panel over any screen: its buttons and forms come from Objednávky.
+const ORDER_ACT = /^(o-print|o-addr|o-cancel|o-inv|sm-|discuss$)/;
+// Any link to an order detail opens the panel over the current screen instead of switching to Objednávky.
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="#/objednavky/"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+  const m = a.getAttribute('href').match(/^#\/objednavky\/#?([0-9]{1,20})$/); if (!m || route().id === 'objednavky') return;
+  e.preventDefault(); e.stopImmediatePropagation(); openOrder(m[1]);
+}, true);
 function dispatch(name, el, e) {
   const scr = SCREENS[route().id];
-  const fn = GLOBAL[name] || scr.act?.[name] || Object.values(SCREENS).find(x => x.act?.[name] && x.shared?.includes(name))?.act[name];
+  const fn = GLOBAL[name] || scr.act?.[name] || Object.values(SCREENS).find(x => x.act?.[name] && x.shared?.includes(name))?.act[name]
+    || (route().o && ORDER_ACT.test(name) ? objednavky.act[name] : null);
   if (fn) { fn(el, e); return true; }
   return false;
 }
@@ -229,7 +251,7 @@ document.addEventListener('change', e => { const el = e.target.closest('[data-ch
 document.addEventListener('input', e => {
   const el = e.target.closest('[data-input]'); if (!el) return;
   if (el.dataset.input === 'pal-q') { ui.modal.q = el.value; ui.modal.sel = 0; schedule(); return; }
-  const scr = SCREENS[route().id]; scr.input?.[el.dataset.input]?.(el, e);
+  const r = route(), scr = SCREENS[r.id]; (scr.input?.[el.dataset.input] || (r.o ? objednavky.input[el.dataset.input] : null))?.(el, e);
 });
 document.addEventListener('submit', e => { const f = e.target.closest('[data-submit]'); if (f) { e.preventDefault(); dispatch(f.dataset.submit, f, e); } });
 
@@ -265,6 +287,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (ui.modal) { e.preventDefault(); GLOBAL['modal-cancel'](); return; }
     const r = route(), scr = SCREENS[r.id];
+    if (r.o && r.id !== 'objednavky') { e.preventDefault(); location.hash = '#/' + r.path; return; }
     if (scr.escape?.(r)) { e.preventDefault(); return; }
     if (r.params.length && scr.layer) { e.preventDefault(); go(r.id); return; }
   }
@@ -285,5 +308,6 @@ document.addEventListener('keydown', e => {
 document.addEventListener('error', e => { if (e.target instanceof HTMLImageElement) e.target.classList.add('img-failed'); }, true);
 
 authInit();
+startTasksSync();
 render();
 renderToasts();

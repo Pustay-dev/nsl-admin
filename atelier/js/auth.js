@@ -6,8 +6,11 @@ import { clear } from './remote.js';
 export const auth = { step: mode === 'api' ? 'checking' : 'ok', who: null, error: '', busy: false };
 
 async function resolve() {
-  try { const r = await data.session(); auth.step = r.step; auth.who = r.who || null; }
-  catch (e) { auth.step = 'login'; auth.error = e.message === 'LIB_LOAD_FAILED' ? 'Nepodařilo se načíst přihlašovací knihovnu.' : 'Nepodařilo se ověřit přihlášení. Zkuste to znovu.'; }
+  try {
+    const r = await Promise.race([data.session(), new Promise((_, rej) => setTimeout(() => rej(new Error('AUTH_TIMEOUT')), 15000))]);
+    auth.step = r.step; auth.who = r.who || null;
+  }
+  catch (e) { auth.step = 'login'; auth.error = e.message === 'LIB_LOAD_FAILED' ? 'Nepodařilo se načíst přihlašovací knihovnu.' : e.message === 'AUTH_TIMEOUT' ? 'Ověření přihlášení trvá moc dlouho. Zavřete ostatní karty adminu a obnovte stránku.' : 'Nepodařilo se ověřit přihlášení. Zkuste to znovu.'; }
   refresh();
 }
 async function run(fn) {

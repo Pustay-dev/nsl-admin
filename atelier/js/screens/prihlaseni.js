@@ -24,5 +24,5 @@ const STEPS = {
 export const gateHtml = () => `<main class="gate" data-el="prihlaseni"><div class="card gate-card">
     <div class="gate-brand">${logo()}<span class="brand-name">nechsenakreslit.cz</span></div>
     <h1>Přihlášení do Ateliéru</h1>${(STEPS[auth.step] || STEPS.login)()}
-    <p class="muted tiny">Živá data. Stejný účet a druhý faktor jako v současném adminu. <a class="link" href="?data=mock">Otevřít ukázková data</a></p>
+    <p class="muted tiny">Živá data. Stejný účet a druhý faktor jako v současném adminu.</p>
   </div></main>`;

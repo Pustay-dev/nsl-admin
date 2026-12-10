@@ -21,7 +21,9 @@ export const BALICEK = {
 export function vyber(all) {
   const set = new Set(BALICEK.objednavky), cut = new Date(BALICEK.pred).getTime();
   return all.filter(i => set.has(i.order_name) && i.production === 'awaiting_qc' && i.payment === 'paid' && i.test === false
-    && !i.hold && i.has_file && new Date(i.at).getTime() < cut);
+    && !i.hold && i.has_file && new Date(i.at).getTime() < cut
+    // Jen původní tiskový soubor: vyměněný (vráceno do výroby, ruční nahrání) po kontrole 7. 12. nikdo neviděl → ruční kontrola.
+    && Number(i.revision) === 1);
 }
 
 // Projde položky jednu po druhé. Chyba u jedné položky nezastaví ostatní; vše se vrátí v přehledu.

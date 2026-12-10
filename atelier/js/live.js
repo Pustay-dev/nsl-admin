@@ -49,6 +49,7 @@ export function attention(o) {
   if (p.new) out.push({ sev: '', ico: 'mail', title: `${count(p.new, 'nová zpráva', 'nové zprávy', 'nových zpráv')} bez konceptu`, sub: 'Tužka je zpracuje do minuty.', href: '#/inbox', ask: null });
   if (o.gls_k_parovani) out.push({ sev: 'warn', ico: 'truck', title: `${count(o.gls_k_parovani, 'číslo GLS čeká', 'čísla GLS čekají', 'čísel GLS čeká')} na ruční spárování`, sub: 'Tiskárna poslala číslo, které nesedí na žádnou objednávku.', href: '#/objednavky', ask: 'Která čísla GLS se nespárovala s objednávkou?' });
   if (o.shopify_sync_chyby) out.push({ sev: 'bad', ico: 'bag', title: count(o.shopify_sync_chyby, 'zápis do Shopify selhal', 'zápisy do Shopify selhaly', 'zápisů do Shopify selhalo'), sub: 'Zákazník nevidí správný stav objednávky.', href: '#/objednavky', ask: 'Které synchronizace do Shopify selhaly a proč?' });
-  if (o.holdy) out.push({ sev: '', ico: 'pause', title: `${count(o.holdy, 'objednávka pozastavena', 'objednávky pozastaveny', 'objednávek pozastaveno')} kvůli stornu nebo vrácení`, sub: 'Nepůjdou do tisku, dokud je někdo neuvolní.', href: '#/objednavky', ask: 'Které objednávky jsou pozastavené a je u nich potřeba něco rozhodnout?' });
+  // Holds from cancel/refund: hidden from the to-do list on Jakub's request (9. 12.), not a priority. Still visible in the order detail.
+  if (false && o.holdy) out.push({ sev: '', ico: 'pause', title: `${count(o.holdy, 'objednávka pozastavena', 'objednávky pozastaveny', 'objednávek pozastaveno')} kvůli stornu nebo vrácení`, sub: 'Nepůjdou do tisku, dokud je někdo neuvolní.', href: '#/objednavky', ask: 'Které objednávky jsou pozastavené a je u nich potřeba něco rozhodnout?' });
   return out;
 }

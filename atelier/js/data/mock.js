@@ -47,3 +47,11 @@ let BOT = [
 ];
 export const styleBotList = () => wait(BOT);
 export const directorDecide = async (id, _f, approve) => { BOT = BOT.map(p => p.id === id ? { ...p, status: approve ? 'applied' : 'rejected', decided_at: new Date().toISOString() } : p); return { status: approve ? 'applied' : 'rejected' }; };
+// Kapitál týmu (ukázka): výdaje členů po záznamech
+export const capitalEntries = () => wait({ me: 'ukazka@studio', has_name: true, members: [
+  { mine: true, name: 'Jakub', total: 23500, capital: 20000, expense: 3500, entries: [{ id: 'm1', date: '2026-12-09', amount: 20000, title: 'Meta', kind: 'capital' }, { id: 'm2', date: '2026-11-20', amount: 3500, title: 'Vzorky tisku', kind: 'expense' }] },
+  { mine: false, name: 'Oliver', total: 4200, capital: 0, expense: 4200, entries: [{ id: 'm3', date: '2026-12-01', amount: 4200, title: 'Doména a Shopify', kind: 'expense' }] },
+] });
+export const styleSave = async () => ({ ok: true });
+export const variantSave = async () => ({ ok: true });
+export const styleImageUpload = async () => 'https://nfurbsycuufhfgfnaiej.supabase.co/storage/v1/object/public/style-assets/mock.webp';

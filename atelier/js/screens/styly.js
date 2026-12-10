@@ -1,5 +1,6 @@
 // Styly: the live portrait-style catalogue. A style (family) belongs to one collection and has one variant per audience;
-// each variant has its own status, card image and prompt. Read-only here; editing stays in the current admin for now.
+// each variant has its own status, card image and prompt. Na webu / Skrýt and card images are edited here (styly-edit.js);
+// prompt changes go through a test (style bot) or the current admin.
 import { ui, set, drawer, empty } from '../ui.js';
 import { esc, num, pct, count, norm, dateLong } from '../format.js';
 import { icon } from '../icons.js';
@@ -8,6 +9,7 @@ import { data, mode } from '../data/index.js';
 import { use, reload } from '../remote.js';
 import { OLD_ADMIN_URL } from '../config.js';
 import { botSection, botActs } from './styly-bot.js';
+import { variantsBlock, styleToggle, editActs, canEdit } from './styly-edit.js';
 
 // Five statuses in the database, three on screen (same grouping as the current admin).
 const SHOWN = s => (s === 'live' ? 'live' : s === 'review' || s === 'draft' ? 'review' : 'hidden');
@@ -62,9 +64,6 @@ function detail(id) {
   const x = cat.data.styles.find(s => s.id === id); if (!x) return '';
   const col = cat.data.collections.find(c => c.id === x.collection), aud = Object.fromEntries(cat.data.audiences.map(a => [a.id, a.label]));
   const fix = issues(x), vs = x.variants;
-  const rows = vs.map(v => `<tr><td><div class="row cell-portrait"><span class="thumb sm">${img(v.image)}</span><span class="cell-2"><span class="trunc">${esc(v.name)}</span><span class="muted tiny">${esc(aud[v.audience] || v.audience)}</span></span></div></td>
-      <td><span class="badge ${LABEL[SHOWN(v.status)][1]}" title="${esc(RAW[v.status] || v.status)}">${esc(RAW[v.status] || v.status)}</span></td>
-      <td class="r">${num(v.generated_7d)}</td><td class="r hide-sm">${num(v.generated_total)}</td><td class="r">${num(v.orders)}</td></tr>`).join('');
   const body = `
     ${x.cover_url ? `<figure class="style-cover">${img(x.cover_url, 'Titulní obrázek stylu ' + x.name)}</figure>` : ''}
     ${x.tagline ? `<div class="note">${icon('chat', 18)}<p>${esc(x.tagline)}</p></div>` : ''}
@@ -79,10 +78,9 @@ function detail(id) {
       <div><dt>Vytvořeno</dt><dd>${dateLong(new Date(x.created_at).getTime())}</dd></div>
       <div><dt>ID</dt><dd>${esc(x.id)}</dd></div>
     </dl>
-    <div><p class="section-title">Varianty podle publika</p>
-      <div class="table-wrap"><table class="table"><thead><tr><th>Varianta</th><th>Stav</th><th class="r">7 dní</th><th class="r hide-sm">Celkem</th><th class="r">Objednávky</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="muted tiny">Portréty za 7 dní a celkem, objednávky za celou dobu. Zákazník vidí jen živé varianty živého stylu.</p></div>`;
-  const foot = `<span class="muted small">Tady jen ke čtení.</span><a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/styles/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${icon('link', 18)}Upravit v současném adminu</a>`;
+    ${variantsBlock(x, aud)}
+    ${x.base_prompt ? `<details class="var-prompt"><summary class="small">Prompt stylu (vzhled společný pro varianty)</summary><p class="tiny">${esc(x.base_prompt)}</p></details>` : ''}`;
+  const foot = `${styleToggle(x)}<a class="btn${canEdit() ? ' btn-quiet' : ' btn-primary'}" href="${OLD_ADMIN_URL}/#/styles/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${icon('link', 18)}Prompty v současném adminu</a>`;
   return drawer({ el: 'detail-stylu', label: 'Styl ' + x.name, title: `<div class="row"><h2>${esc(x.name)}</h2>${badge(x.status)}</div>`, sub: `${esc(col?.label || '')} · ${count(vs.length, 'varianta', 'varianty', 'variant')}`, body, foot, close: '#/styly' });
 }
 
@@ -129,5 +127,6 @@ export default {
     'st-reset': () => { ui.f.styles = null; ui.q.styles = ''; set({}); },
     'st-reload': () => reload('styles'),
     ...botActs,
+    ...editActs,
   },
 };
