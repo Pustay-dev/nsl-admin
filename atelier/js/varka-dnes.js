@@ -112,10 +112,14 @@ function grid(clean) {
       ${(o.items || []).map(i => img(i.id, 'vd-mini')).join('')}<span class="vd-n">${esc(String(o.name).replace('#', ''))}</span></button>`).join('')}</div>`;
 }
 
+const stale = () => D.st === 'ok' && Date.now() - D.at > ((D.d?.sending?.queued || D.d?.sending?.leased) ? 20_000 : 60_000);
+// Idle screen: unchanged data elsewhere means no re-render, so poll on a timer while the batch is on screen and the tab is visible.
+setInterval(() => { if (stale() && document.visibilityState === 'visible' && document.querySelector('[data-el="varka-dnesni"]')) { D.at = Date.now(); load(); } }, 5_000);
+
 export function render() {
   if (!available()) return '';
   if (D.st === 'idle') queueMicrotask(load);
-  else if (D.st === 'ok' && Date.now() - D.at > ((D.d?.sending?.queued || D.d?.sending?.leased) ? 20_000 : 60_000)) { D.at = Date.now(); queueMicrotask(load); }
+  else if (stale()) { D.at = Date.now(); queueMicrotask(load); }
   if (!D.d) return D.st === 'error' ? `<section class="vd-hero"><div class="grow muted">${esc(D.err)}</div><button type="button" class="vd-r" data-act="vd-reload">Zkusit znovu</button></section>` : '<section class="vd-hero"><div class="skeleton sk-block"></div></section>';
   const os = D.d.orders || [], clean = os.filter(o => o.clean), ex = os.filter(o => !o.clean);
   return `<div class="vd" data-el="varka-dnesni">${hero()}${cards(ex)}${detail(ex.find(o => o.order === D.open))}${grid(clean)}</div>`;
