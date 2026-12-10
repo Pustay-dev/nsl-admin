@@ -15,11 +15,13 @@ function pick() {
   if (typeof document !== 'undefined' && document.documentElement.dataset.host === 'artifact') return 'artifact';
   if (typeof window !== 'undefined' && window.claude && typeof window.claude.use === 'function') return 'artifact';
   try {
+    const local = /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname) || location.protocol === 'file:';
+    if (!local) { sessionStorage.removeItem('nk-studio:data'); return 'api'; } // deployed = always live with sign-in (Jakub 10. 12.: no sample data there)
     const q = new URLSearchParams(location.search).get('data');
     if (q === 'api' || q === 'mock') sessionStorage.setItem('nk-studio:data', q);
     const s = sessionStorage.getItem('nk-studio:data');
     if (s === 'api' || s === 'mock') return s;
-    return /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname) || location.protocol === 'file:' ? 'mock' : 'api'; // deployed = live with sign-in
+    return 'mock';
   } catch { return 'mock'; }
 }
 export const DATA = pick();

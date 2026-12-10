@@ -9,12 +9,23 @@ const loadLib = () => new Promise((res, rej) => {
   const s = document.createElement('script'); s.src = 'vendor/supabase.js'; s.onload = res; s.onerror = () => rej(new Error('LIB_LOAD_FAILED'));
   document.head.append(s);
 });
+// Tabs of Ateliér and the old admin share one session (storageKey). supabase-js serialises auth through a browser lock;
+// a frozen background tab can hold it forever and the sign-in check hangs on "Ověřuji přihlášení…" (10. 12.).
+// Wait for the lock at most 4 s, then go on without it.
+const lock = async (name, _timeout, fn) => {
+  if (!navigator.locks?.request) return fn();
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 4000);
+  let ran = false;
+  try { return await navigator.locks.request(name, { mode: 'exclusive', signal: ac.signal }, () => { ran = true; clearTimeout(t); return fn(); }); }
+  catch (e) { if (!ran && e?.name === 'AbortError') return fn(); throw e; }
+  finally { clearTimeout(t); }
+};
 async function sb() {
   if (!client) {
     await loadLib();
     client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: { storageKey: 'nsl-admin-auth', // same key as the current admin: on admin.pustay.cz one sign-in covers both
-         persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+         persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, lock },
       global: { headers: { 'x-client-info': 'nk-studio/1' } },
     });
   }
