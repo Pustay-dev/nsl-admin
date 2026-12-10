@@ -1,0 +1,42 @@
+/* Zeď: full-height endless grid, faint corner controls (fade when the mouse rests), dark wall for the hidden safety filter. */
+.main:has(> .zed) { padding: 0; }
+.zed { position: relative; height: 100vh; height: 100dvh; background: var(--paper); }
+.zed-scroll { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 4px; }
+.zed-g { display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); gap: 4px; }
+.zed-t { position: relative; display: block; aspect-ratio: 2 / 3; padding: 0; border: 0; border-radius: 4px; overflow: hidden; background: var(--mist-2); cursor: zoom-in; }
+.zed-t img { width: 100%; height: 100%; object-fit: cover; display: block; animation: zed-in .25s ease-out; }
+.zed-t:focus-visible { outline: 2px solid var(--lilac-600); outline-offset: 1px; }
+@keyframes zed-in { from { opacity: 0; } }
+.zed-msg { padding: var(--s-8); text-align: center; }
+.zed-msg:empty { display: none; }
+.zed-s { height: 1px; }
+
+.zed-ctl { position: absolute; right: 16px; bottom: 16px; z-index: 5; display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: var(--r-ctl);
+  background: color-mix(in srgb, var(--sheet) 92%, transparent); backdrop-filter: blur(10px); box-shadow: 0 4px 18px rgb(29 22 48 / .14); transition: opacity .4s; }
+.zed.idle .zed-ctl:not(:hover):not(:focus-within) { opacity: .12; }
+.zed-ctl .btn-icon { font-size: 16px; }
+.zed-sw { position: relative; width: 38px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: var(--mist-2); cursor: pointer; }
+.zed-sw span { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--sheet); box-shadow: 0 1px 2px rgb(29 22 48 / .25); transition: transform .2s; }
+.zed-sw[aria-checked="true"] { background: var(--ink); }
+.zed-sw[aria-checked="true"] span { transform: translateX(16px); }
+.zed-sw[hidden], .zed-new[hidden] { display: none; }
+
+.zed.dark { background: #120e1c; }
+.zed.dark .zed-t { background: #1f1830; }
+.zed.dark .zed-msg { color: rgb(255 255 255 / .6); }
+.zed.dark .zed-ctl { background: rgb(31 24 48 / .9); }
+.zed.dark .seg { background: rgb(255 255 255 / .08); }
+.zed.dark .seg button { color: rgb(255 255 255 / .7); }
+.zed.dark .seg button[aria-pressed="true"] { background: rgb(255 255 255 / .16); color: #fff; }
+
+.zed.fs { position: fixed; inset: 0; z-index: 50; height: 100vh; height: 100dvh; }
+
+.zed-lb { position: fixed; inset: 0; z-index: 60; background: rgba(14, 10, 26, .9); }
+.zed-lb[hidden] { display: none; }
+.zed-lb .lb-note { pointer-events: auto; right: 64px; }
+.zed-lb .lb-note a { color: #fff; text-decoration: underline; }
+
+@media (max-width: 640px) {
+  .zed { height: calc(100dvh - 56px - 76px - env(safe-area-inset-bottom)); }
+  .zed-ctl { left: 8px; right: 8px; bottom: 8px; flex-wrap: wrap; justify-content: center; }
+}

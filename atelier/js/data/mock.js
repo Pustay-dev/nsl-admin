@@ -27,3 +27,28 @@ export const printUrl = async () => null;
 export const signed = async () => null;
 // No Claude outside the artifact: the conversation screen explains where it works.
 export const ask = null;
+
+// Návrhář stylů: one waiting test proposal and one publish packet (illustrative, no images in mock mode).
+const BOT_NOW = Date.now();
+let BOT = [
+  { id: 'b0000000-0000-4000-8000-000000000001', created_by: 'scheduled-creative-director', status: 'review', fingerprint: 'f1',
+    created_at: new Date(BOT_NOW - 2 * 3600e3).toISOString(), expires_at: new Date(BOT_NOW + 5 * 86400e3).toISOString(), tests: [],
+    body: { phase: 'production', title: 'Návrhy stylů 8. 12.', image_calls_max: 11, estimated_cost_czk: 55, bot: { stage: 'test' },
+      summary: 'Bohyně Olympu má hodně portrétů a slabou konverzi: zkusím výraznější šaty a větší tváře. Nový styl Vánoční chalupa pro rodiny a páry. Max 11 obrázků ≈ 55 Kč (odhad).',
+      actions: [
+        { kind: 'test', label: 'Bohyně Olympu: čitelnější tváře · women', reason: 'Tváře jsou v celé postavě malé a róba splývá s pozadím.', evidence: '1 532 portrétů, 26 objednávek, konverze 1,7 % proti mediánu 2,9 %.', patch: { variant_id: 'olympian-goddess' } },
+        { kind: 'factory', label: 'Nový styl: Vánoční chalupa', reason: 'Katalog nemá útulný vánoční motiv pro rodinu, a je sezóna.', evidence: 'Rodiny a páry tvoří většinu objednávek.', patch: { family_id: 'vanocni-chalupa' } } ] } },
+  { id: 'b0000000-0000-4000-8000-000000000002', created_by: 'scheduled-creative-director', status: 'review', fingerprint: 'f2',
+    created_at: new Date(BOT_NOW - 26 * 3600e3).toISOString(), expires_at: new Date(BOT_NOW + 4 * 86400e3).toISOString(), tests: [],
+    body: { phase: 'launch', title: 'Zveřejnit vylepšené Vikingy', image_calls_max: 0, estimated_cost_czk: 0, bot: { stage: 'launch' },
+      summary: 'Test na všech 4 variantách prošel: tváře větší, rodina i pes na místě.',
+      actions: [{ kind: 'style', label: 'Vikingové: nový základní prompt', reason: 'Scéna byla přeplněná, tváře malé.', evidence: '1 170 portrétů, konverze 1,9 %.', patch: { id: 'viking' },
+        qa: { notes: 'Rodina: 4 lidé a pes, tváře čitelné. Miminko v kožešině působí přirozeně. Selfie: brýle zachované.' } }] } },
+];
+export const styleBotList = () => wait(BOT);
+export const directorDecide = async (id, _f, approve) => { BOT = BOT.map(p => p.id === id ? { ...p, status: approve ? 'applied' : 'rejected', decided_at: new Date().toISOString() } : p); return { status: approve ? 'applied' : 'rejected' }; };
+// Kapitál týmu (ukázka): výdaje členů po záznamech
+export const capitalEntries = () => wait({ me: 'ukazka@studio', has_name: true, members: [
+  { mine: true, name: 'Jakub', total: 23500, entries: [{ id: 'm1', date: '2026-12-09', amount: 20000, title: 'Meta' }, { id: 'm2', date: '2026-11-20', amount: 3500, title: 'Vzorky tisku' }] },
+  { mine: false, name: 'Oliver', total: 4200, entries: [{ id: 'm3', date: '2026-12-01', amount: 4200, title: 'Doména a Shopify' }] },
+] });

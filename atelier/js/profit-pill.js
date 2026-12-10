@@ -1,0 +1,19 @@
+// Live profit tracker: one fixed number at the top centre of every screen = 1/4 of the profit since the start (12. 10.),
+// i.e. one member's share. Same numbers as Finance (admin_finance_summary_v3, refreshed 1×/min). Read only.
+import { esc, kc, dateShort, NB } from './format.js';
+import { data } from './data/index.js';
+import { use } from './remote.js';
+import { rowsOf } from './screens/finance-live.js';
+
+const MEMBERS = 4;
+
+export function profitPill() {
+  if (!data.finance) return '';
+  const r = use('finance', () => data.finance());
+  if (r.status !== 'ok' || !r.data) return '';
+  const rows = rowsOf(r.data, 0), profit = rows.reduce((a, x) => a + x.margin, 0), share = profit / MEMBERS;
+  const miss = rows.some(x => x.adsMissing);
+  const tip = `Čtvrtina zisku od ${dateShort(Date.parse(r.data.from + 'T12:00:00'))} (zisk celkem ${kc(profit)} / ${MEMBERS}).${miss ? ' Chybí část útraty za reklamu, skutečně je méně.' : ''} Obnovuje se 1× za minutu.`;
+  return `<a class="profit-pill ${share < 0 ? 'is-neg' : ''}" href="#/finance" data-el="profit-tracker" title="${esc(tip)}" aria-label="${esc('Podíl na člena: ' + kc(share) + '. ' + tip)}">
+    <span class="pp-label">Podíl na člena</span><span class="pp-value tnum">${kc(share)}${miss ? `<sup>${NB}*</sup>` : ''}</span></a>`;
+}

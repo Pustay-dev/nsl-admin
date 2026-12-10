@@ -12,11 +12,11 @@ function totals(rows) {
   return t;
 }
 
-function chart(rows) {
+export function chart(rows, today = store.todayKey()) {
   const peak = Math.max(...rows.map(r => Math.max(r.revenue, r.ads + r.ai + r.prod))) || 1;
   const tick = [1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000].find(x => x * 4 >= peak) || Math.ceil(peak / 4 / 1e4) * 1e4;
   const max = tick * 4; // round gridlines: 5, 10, 15, 20 tis.
-  const step = rows.length > 14 ? 5 : rows.length > 7 ? 2 : 1, today = store.todayKey();
+  const step = rows.length > 31 ? 7 : rows.length > 14 ? 5 : rows.length > 7 ? 2 : 1;
   return `<div class="chart" role="img" aria-label="Tržby a náklady po dnech" data-el="graf-financi">
     <div class="chart-grid" aria-hidden="true">${[1, .75, .5, .25].map(f => `<span data-css="bottom:${f * 100}%"><em>${String(max * f / 1000).replace('.', ',')}${NB}tis.</em></span>`).join('')}</div>
     <div class="chart-cols" data-css="--n:${rows.length}">${rows.map((r, i) => {

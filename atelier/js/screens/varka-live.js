@@ -10,15 +10,20 @@ import { data, mode } from '../data/index.js';
 import { WRITES, OLD_ADMIN_URL } from '../config.js';
 import { tShort, age, MATERIAL } from '../live.js';
 import { reload } from '../remote.js';
+import { BALICEK, vyber, odeslat } from '../varka-balicek.js';
+import * as dnes from '../varka-dnes.js';
 
 const REASONS = ['Obličej neodpovídá fotce', 'Chyba v rukou, očích nebo prstech', 'Neodpovídá zvolenému stylu', 'Nízká kvalita pro tisk', 'Nesplňuje přání zákazníka'];
-const S = (ui.f.vl ||= { list: null, status: 'idle', error: null, idx: 0, busy: false, returning: false, reason: '', text: '', urls: {}, done: [] });
+const B = (ui.f.vlb ||= { all: null, run: false, n: 0, of: 0, out: null });
+const S = (ui.f.vl ||= { list: null, status: 'idle', error: null, idx: 0, busy: false, returning: false, reason: '', text: '', urls: {}, th: {}, q: '', done: [] });
+S.th ||= {}; S.q ??= '';
 const PLACE = { kind: 'person', skin: '#F2D3BD', hair: '#5B4636', hairStyle: 'short', cloth: '#B9A6F2' };
 
 async function load(force) {
   S.status = S.list ? 'refresh' : 'loading'; set({});
   try {
     const all = await data.items(force);
+    B.all = all;
     const q = all.filter(i => i.production === 'awaiting_qc' && i.payment === 'paid' && i.test === false)
       .sort((a, b) => new Date(a.at) - new Date(b.at)); // oldest first: they are closest to the Christmas cutoff
     const cur = S.list?.[S.idx]?.id;
@@ -27,22 +32,67 @@ async function load(force) {
   } catch (e) { S.status = 'error'; S.error = e.message; }
   set({});
 }
+// Cache keyed by item AND revision: a print file replaced by someone else must never show the old preview.
+const ukey = i => i.id + ':' + i.revision;
 function urls(i) {
-  if (!i || S.urls[i.id]) return S.urls[i.id] || {};
-  S.urls[i.id] = { loading: true };
+  if (!i) return {};
+  const k = ukey(i);
+  if (S.urls[k]) return S.urls[k];
+  S.urls[k] = { loading: true };
   Promise.all([i.has_file ? data.printUrl(i.id).catch(() => null) : null, i.thumb ? data.signed(i.thumb).catch(() => null) : null])
-    .then(([print, thumb]) => { S.urls[i.id] = { print, thumb }; set({}); });
-  return S.urls[i.id];
+    .then(([print, thumb]) => { S.urls[k] = { print, thumb }; set({}); });
+  return S.urls[k];
 }
 const checks = i => [[!!i.has_file, 'Tiskový soubor je uložený'], [i.payment === 'paid', 'Zaplaceno'], [!i.hold, 'Bez pozastavení'], [i.test === false, 'Ostrá objednávka']];
 const ready = i => checks(i).every(c => c[0]);
 const siblings = i => S.list.filter(x => x.shopify_order_id === i.shopify_order_id);
 
-function strip() {
-  const from = Math.max(0, Math.min(S.idx - 6, S.list.length - 24)), part = S.list.slice(from, from + 24);
-  return `<ol class="rv-strip" aria-label="Fronta ke kontrole">${part.map((i, k) => { const n = from + k, u = S.urls[i.id];
-    return `<li><button type="button" class="rv-thumb ${n === S.idx ? 'is-current' : ''}" data-act="vl-go" data-arg="${n}" aria-label="${esc(i.order_name || '')}" ${n === S.idx ? 'aria-current="true"' : ''} data-k="vlt-${n}">${u?.thumb ? `<img src="${esc(u.thumb)}" alt="">` : portrait(PLACE, 'pastel')}</button></li>`; }).join('')}
-    ${S.list.length > from + 24 ? `<li class="rv-more muted small">+${S.list.length - from - 24}</li>` : ''}</ol>`;
+// All customer previews of the queue at once (small thumbnail.jpg, signed in batches of 100), like the old admin.
+function thumbs() {
+  for (const i of S.list) if (i.thumb && !(i.id in S.th)) {
+    S.th[i.id] = null;
+    data.signed(i.thumb).then(u => { S.th[i.id] = u; scheduleSet(); }).catch(() => {});
+  }
+}
+let setT = null;
+const scheduleSet = () => { clearTimeout(setT); setT = setTimeout(() => set({}), 60); };
+// An expired signature (page open for hours) shows as a broken image: drop it and sign again, once per load.
+if (!window.__vlImgRetry) {
+  window.__vlImgRetry = true;
+  document.addEventListener('error', e => {
+    const img = e.target; if (!(img instanceof HTMLImageElement) || !img.dataset.vlId || img.dataset.retried) return;
+    const it = S.list?.find(x => x.id === img.dataset.vlId); if (!it?.thumb) return;
+    img.dataset.retried = '1'; data.forget?.(it.thumb); delete S.th[it.id]; thumbs();
+  }, true);
+}
+
+// Search: comma or space separated tokens. Numbers match the order number (exactly or by its ending: 9, 83, 299),
+// anything else matches the e-mail or the customer's name.
+const digits = v => String(v ?? '').replace(/[^0-9]/g, '');
+function matches(i, tokens) {
+  if (!tokens.length) return true;
+  const num = digits(i.order_name), mail = String(i.email || '').toLowerCase(), name = String(i.customer_name || '').toLowerCase();
+  return tokens.some(t => /^#?\d+$/.test(t) ? num.endsWith(digits(t)) : mail.includes(t) || name.includes(t));
+}
+const tokensOf = q => String(q || '').toLowerCase().split(/[,;\s]+/).map(t => t.trim()).filter(Boolean);
+const sizeLabel = i => `${MATERIAL[i.material] || i.material || ''} ${String(i.size || '').replace('x', NB + '×' + NB)}${i.size ? NB + 'cm' : ''}${i.qty > 1 ? ' · ' + i.qty + NB + 'ks' : ''}`.trim();
+
+function groups() {
+  const tokens = tokensOf(S.q), by = new Map();
+  S.list.forEach((i, n) => { if (!matches(i, tokens)) return; const k = String(i.shopify_order_id); if (!by.has(k)) by.set(k, []); by.get(k).push([i, n]); });
+  const list = [...by.values()];
+  const search = `<label class="search rv-search"><span class="sr">Hledat ve frontě</span>${icon('search', 18)}<input class="input" data-search data-input="vl-q" data-k="vl-q" value="${esc(S.q)}" placeholder="Čísla objednávek (9, 83, 299) nebo e-mail" autocomplete="off"><kbd>/</kbd></label>`;
+  const shown = list.reduce((a, g) => a + g.length, 0);
+  return `<section class="card rv-queue" data-el="fronta-objednavek">
+    <div class="row">${search}<span class="muted small">${tokens.length ? `Nalezeno ${count(list.length, 'objednávka', 'objednávky', 'objednávek')}, ${count(shown, 'portrét', 'portréty', 'portrétů')}` : `${count(list.length, 'objednávka', 'objednávky', 'objednávek')}, ${count(S.list.length, 'portrét', 'portréty', 'portrétů')}`}</span></div>
+    ${list.length ? `<div class="rv-groups">${list.map(g => { const i0 = g[0][0];
+      return `<section class="rv-group" aria-label="${esc(i0.order_name || '')}"><h3><span class="rv-num">${esc(i0.order_name || '#' + i0.shopify_order_id)}</span><span class="muted small">${esc(i0.customer_name || '')}</span></h3>
+        <ol class="rv-tiles">${g.map(([i, n]) => { const u = S.th[i.id];
+          return `<li><button type="button" class="rv-tile ${n === S.idx ? 'is-current' : ''}" data-act="vl-go" data-arg="${n}" aria-label="${esc((i.order_name || '') + ' ' + sizeLabel(i))}" ${n === S.idx ? 'aria-current="true"' : ''} data-k="vlt-${n}">
+            <span class="rv-tile-img">${u ? `<img src="${esc(u)}" alt="" loading="lazy" data-vl-id="${esc(i.id)}">` : portrait(PLACE, 'pastel')}${i.hold ? '<span class="badge warn rv-flag">Pozastaveno</span>' : i.edit_note ? '<span class="badge lilac rv-flag">Úprava</span>' : ''}</span>
+            <span class="rv-size">${esc(sizeLabel(i))}</span></button></li>`; }).join('')}</ol></section>`; }).join('')}</div>`
+      : `<p class="muted">Nic neodpovídá hledání.</p>`}
+  </section>`;
 }
 
 function itemView(i) {
@@ -60,7 +110,7 @@ function itemView(i) {
     <section class="card rv-stage" data-el="tiskovy-soubor" aria-label="Tiskový soubor">
       <figure class="rv-portrait rv-print">${u.print ? `<a href="${esc(u.print)}" target="_blank" rel="noopener" title="Otevřít v plné velikosti"><img src="${esc(u.print)}" alt="Tiskový soubor ${esc(i.order_name || '')}"></a>` : u.loading ? '<div class="skeleton sk-block"></div>' : `<div class="rv-noimg">${icon('alert', 22)}<span>${i.has_file ? 'Tiskový soubor se nepodařilo načíst.' : 'Tiskový soubor zatím není.'}</span></div>`}
         <figcaption><span class="badge lilac">${esc(i.style || 'styl neuveden')}</span></figcaption></figure>
-      ${u.thumb ? `<figure class="rv-photo"><img src="${esc(u.thumb)}" alt="Náhled, který viděl zákazník"><figcaption>Náhled zákazníka</figcaption></figure>` : ''}
+      ${(S.th[i.id] || u.thumb) ? `<figure class="rv-photo"><img src="${esc(S.th[i.id] || u.thumb)}" alt="Náhled, který viděl zákazník"><figcaption>Náhled zákazníka</figcaption></figure>` : ''}
     </section>
     <aside class="card rv-side" data-el="detail-portretu">
       <div class="rv-head"><span class="muted small">${S.idx + 1} z${NB}${S.list.length} · čeká ${age(i.at, n)}</span><h2>${esc(i.order_name || '#' + i.shopify_order_id)}</h2>
@@ -81,13 +131,29 @@ function itemView(i) {
   </div>`;
 }
 
+
+function balicek() {
+  if (!WRITES || !data.queueSupplierZip || !B.all) return '';
+  const items = vyber(B.all), orders = new Set(items.map(i => i.order_name)).size;
+  if (B.out) return `<section class="card" data-el="varka-balicek"><h2>${esc(BALICEK.nazev)}: hotovo</h2>
+    <p>Schváleno nebo zařazeno: <b>${B.out.ok.length}</b>. ZIPy odcházejí do KvikTisku automaticky, zhruba jeden každých 10 s.</p>
+    ${B.out.chyby.length ? `<div class="note warn">${icon('alert', 18)}<p><b>Nepovedlo se (${B.out.chyby.length}):</b><br>${B.out.chyby.map(esc).join('<br>')}</p></div>` : ''}</section>`;
+  if (!items.length && !B.run) return '';
+  return `<section class="card" data-el="varka-balicek"><div class="row"><div class="grow"><h2>${esc(BALICEK.nazev)} připravená k odeslání</h2>
+    <p class="ink2 small">${orders + 1} objednávek (${items.length} portrétů ke schválení + ${BALICEK.zaradit.length} dřív schválené položky #1085 a Mini #1213). Ruční případy (#1022, #1212, #1217, #1219, #1215, #1216, #1223, #1229, #1259, #1260, #1264, #1278, #1280, #1288, #1296) v balíčku nejsou.</p></div>
+    <button type="button" class="btn btn-lg btn-primary" data-act="vlb-go" ${B.run ? 'disabled' : ''}>${icon('check', 18)}${B.run ? `Odesílám ${B.n}/${B.of}…` : 'Odeslat várku do KvikTisku'}</button></div></section>`;
+}
+
 async function decide(action, note) {
   const i = S.list[S.idx]; if (!i || S.busy) return;
   S.busy = true; set({});
   try {
     await data.qcDecide(i.id, i.revision, action, note);
     S.done.push({ id: i.id, name: i.order_name, action, at: Date.now() });
-    S.list.splice(S.idx, 1); if (S.idx >= S.list.length) S.idx = Math.max(0, S.list.length - 1);
+    // Remove the decided item by id: the operator may have moved to another portrait while the request was pending.
+    const at = S.list.findIndex(x => x.id === i.id);
+    if (at >= 0) { S.list.splice(at, 1); if (at < S.idx) S.idx--; }
+    if (S.idx >= S.list.length) S.idx = Math.max(0, S.list.length - 1);
     S.returning = false; S.reason = ''; S.text = '';
     const last = !S.list.some(x => x.shopify_order_id === i.shopify_order_id);
     toast(action === 'approve' ? (last && !i.review_only ? `${i.order_name || 'Objednávka'}: schváleno, ZIP pro KvikTisk se zařadil` : `${i.order_name || 'Portrét'}: schváleno`) : `${i.order_name || 'Portrét'}: vráceno k úpravě`, { ico: action === 'approve' ? 'check' : 'return', ms: 3200 });
@@ -102,9 +168,10 @@ export default {
   title: () => 'Kontrola várky',
   render() {
     if (S.status === 'idle') queueMicrotask(() => load(false));
+    const top = dnes.render(), keysOn = !top || S.manual;
     const done = S.done.length, okN = S.done.filter(d => d.action === 'approve').length;
     const head = `<header class="page-head"><div class="titles"><a class="eyebrow back" href="#/dnes">${icon('arrowL', 16)}Dnes</a><h1>Kontrola várky</h1>
-        <p class="lede">${S.list ? (S.list.length ? `<b>${count(S.list.length, 'portrét čeká', 'portréty čekají', 'portrétů čeká')}</b>, nejstarší nahoře. ${WRITES ? 'Schvalujte klávesou <kbd>A</kbd>, vracejte <kbd>R</kbd>. Rozhodnutí se ukládá hned a nejde vrátit.' : ''}` : 'Fronta je prázdná.') : 'Načítám frontu…'}
+        <p class="lede">${S.list ? (S.list.length ? `<b>${count(S.list.length, 'portrét čeká', 'portréty čekají', 'portrétů čeká')}</b>, nejstarší nahoře. ${WRITES && keysOn ? 'Schvalujte klávesou <kbd>A</kbd>, vracejte <kbd>R</kbd>. Rozhodnutí se ukládá hned a nejde vrátit.' : ''}` : 'Fronta je prázdná.') : 'Načítám frontu…'}
         ${done ? `<span class="muted"> Tahle relace: ${okN} schváleno, ${done - okN} vráceno.</span>` : ''}</p></div>
       <div class="actions"><button type="button" class="btn" data-act="vl-reload" ${S.status === 'loading' || S.status === 'refresh' ? 'disabled' : ''}>${icon('refresh', 18)}Obnovit</button></div></header>`;
     let body;
@@ -112,13 +179,24 @@ export default {
     else if (!S.list) body = '<section class="card"><div class="skeleton sk-block"></div></section>';
     else if (!S.list.length) body = `<section class="card rv-done" data-el="fronta-prazdna">${artDone()}<h2>Všechno zkontrolováno</h2><p class="ink2">${okN ? `Schválili jste ${count(okN, 'portrét', 'portréty', 'portrétů')}. ZIPy pro KvikTisk odcházejí automaticky do pár minut.` : 'Nové portréty se tu objeví po přípravě tiskového souboru.'}</p>
         <div class="row center"><a class="btn btn-lg btn-primary" href="#/dnes">Zpět na Dnes</a><a class="btn btn-lg" href="#/objednavky/s/submitted">Zobrazit v${NB}tiskárně</a></div></section>`;
-    else body = strip() + itemView(S.list[S.idx]);
-    return `<div class="page varka">${head}${S.error && S.list ? `<div class="note warn">${icon('alert', 18)}<p>${esc(S.error)}</p></div>` : ''}${body}</div>`;
+    else if (top && !S.manual) body = `<section class="card row vl-manual" data-el="kontrola-jednotlive"><div class="grow"><h2>Kontrolovat po jednom</h2><p class="muted small">${count(S.list.length, 'portrét čeká', 'portréty čekají', 'portrétů čeká')} na ruční kontrolu. Stačí, když chceš konkrétní portrét schválit nebo vrátit mimo várku.</p></div><button type="button" class="btn" data-act="vl-manual" data-el="otevrit-kontrolu">${icon('eye', 18)}Otevřít</button></section>`;
+    else { thumbs(); body = (top ? `<div class="row vl-manual-head"><h2 class="grow">Kontrola po jednom</h2><button type="button" class="btn btn-quiet btn-sm" data-act="vl-manual">Sbalit</button></div>` : '') + groups() + itemView(S.list[S.idx]); }
+    return `<div class="page varka">${head}${top}${balicek()}${S.error && S.list ? `<div class="note warn">${icon('alert', 18)}<p>${esc(S.error)}</p></div>` : ''}${body}</div>`;
   },
   act: {
-    'vl-reload': () => { S.urls = {}; load(true); },
+    ...dnes.act,
+    'vlb-go': async () => {
+      if (B.run) return;
+      const items = vyber(B.all || []);
+      if (!(await confirm({ title: `Odeslat ${BALICEK.nazev} do KvikTisku?`, ok: 'Odeslat várku', el: 'potvrdit-varku', body: `<p>Schválí se ${items.length} portrétů a zařadí ${BALICEK.zaradit.length} dřív schválené položky. Databáze pak pošle ZIPy KvikTisku, každou objednávku jednou. Nejde vrátit.</p>` }))) return;
+      B.run = true; B.n = 0; B.of = items.length + BALICEK.zaradit.length; set({});
+      try { B.out = await odeslat(data, await data.items(true), (n, of) => { B.n = n; B.of = of; set({}); }); }
+      finally { B.run = false; reload('overview'); reload('orders'); load(true); }
+    },
+    'vl-manual': () => { S.manual = !S.manual; set({}); },
+    'vl-reload': () => { S.urls = {}; S.th = {}; load(true); },
     'vl-go': el => { const n = Number(el.dataset.arg); if (n < 0 || n >= S.list.length) return; S.idx = n; S.returning = false; S.reason = ''; S.text = ''; set({}); },
-    'vl-approve': () => { const i = S.list[S.idx]; if (!i || !ready(i) || !S.urls[i.id]?.print) return; decide('approve', ''); },
+    'vl-approve': () => { const i = S.list[S.idx]; if (!i || !ready(i) || !S.urls[ukey(i)]?.print) return; decide('approve', ''); },
     'vl-back': () => { S.returning = true; set({}); setTimeout(() => document.querySelector('[data-k="vlr-0"]')?.focus(), 0); },
     'vl-cancel': () => { S.returning = false; S.reason = ''; S.text = ''; set({}); },
     'vl-reason': el => { S.reason = REASONS[Number(el.dataset.arg)]; set({}); },
@@ -128,9 +206,15 @@ export default {
       decide('reject', S.reason + (S.text.trim() ? ' – ' + S.text.trim() : ''));
     },
   },
-  input: { 'vl-text': el => { S.text = el.value; } },
+  input: {
+    ...dnes.input,
+    'vl-text': el => { S.text = el.value; },
+    'vl-q': el => { S.q = el.value; const t = tokensOf(S.q), cur = S.list?.[S.idx];
+      if (t.length && cur && !matches(cur, t)) { const n = S.list.findIndex(i => matches(i, t)); if (n >= 0) S.idx = n; }
+      set({}); },
+  },
   keys(e) {
-    if (!S.list?.length || !WRITES) return;
+    if (!S.list?.length || !WRITES || (dnes.available?.() && !S.manual)) return;
     const k = e.key.toLowerCase();
     if (k === 'arrowright') { e.preventDefault(); this.act['vl-go']({ dataset: { arg: S.idx + 1 } }); }
     else if (k === 'arrowleft') { e.preventDefault(); this.act['vl-go']({ dataset: { arg: S.idx - 1 } }); }

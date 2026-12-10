@@ -227,3 +227,14 @@ table.table { width: 100%; border-collapse: separate; border-spacing: 0; font-si
 @keyframes slide-in { from { opacity: 0; transform: translateX(24px); } }
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Live profit tracker (fixed, top centre, every screen) */
+.profit-pill { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 40; display: inline-flex; align-items: baseline; gap: 10px;
+  padding: 8px 18px; border-radius: 99px; background: var(--ink, #1d1a2e); color: #fff; text-decoration: none; box-shadow: var(--s2, 0 6px 24px rgb(0 0 0 / .18)); }
+.profit-pill:hover { filter: brightness(1.1); }
+.profit-pill:focus-visible { outline: 3px solid var(--lilac-400, #a99bff); outline-offset: 2px; }
+.profit-pill .pp-label { font-size: 12px; opacity: .72; white-space: nowrap; }
+.profit-pill .pp-value { font-size: 18px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
+.profit-pill .pp-value sup { font-size: 11px; opacity: .7; }
+.profit-pill.is-neg .pp-value { color: #ffb3b8; }
+@media (max-width: 760px) { .profit-pill { top: auto; bottom: calc(76px + env(safe-area-inset-bottom)); padding: 6px 14px; } .profit-pill .pp-value { font-size: 16px; } }

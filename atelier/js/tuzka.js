@@ -5,8 +5,24 @@ import { refresh } from './ui.js';
 import { go } from './router.js';
 import { STAV } from './live.js';
 
-export const chat = { log: [], busy: false, draft: '' }; // log: { role: 'user'|'assistant'|'looked'|'error', text }
-export const available = () => typeof data.ask === 'function';
+// Several conversations at once: a new one never waits for (or wipes) one that is still answering.
+let seq = 0, curId = 0;
+const mk = () => ({ id: ++seq, log: [], busy: false, draft: '', title: '' }); // log: { role: 'user'|'assistant'|'looked'|'error', text }
+export const chats = [mk()];
+curId = chats[0].id;
+export const current = () => chats.find(c => c.id === curId) || chats[0];
+export const select = id => { if (chats.some(c => c.id === id)) curId = id; refresh(); };
+export function newChat() {
+  const c0 = current(); if (!c0.log.length && !c0.busy) return c0;
+  const c = mk(); chats.unshift(c); curId = c.id;
+  while (chats.length > 8) { const i = chats.findLastIndex(x => !x.busy && x.id !== curId); if (i < 0) break; chats.splice(i, 1); }
+  refresh(); return c;
+}
+export function closeChat(id) { const i = chats.findIndex(c => c.id === id); if (i < 0) return; chats.splice(i, 1); if (!chats.length) chats.push(mk()); if (curId === id) curId = chats[0].id; refresh(); }
+// The open conversation, for the screen.
+export const chat = { get log() { return current().log; }, get busy() { return current().busy; }, get draft() { return current().draft; }, set draft(v) { current().draft = v; } };
+let active = null; // the conversation a running artifact-mode tool call belongs to
+export const available = () => typeof data.ask === 'function' || typeof data.askServer === 'function';
 let cachedOverview = null;
 
 const SYSTEM = () => `Jsi Tužka, provozní asistent e-shopu nechsenakreslit.cz (AI portrét jako tištěný dárek; tisk KvikTisk, doprava GLS). Mluvíš s Jakubem, který provoz řídí, uvnitř jeho adminu Ateliér. Do 20. 12. běží režim fulfilment: priorita je spolehlivost, výroba, doručení.
@@ -19,7 +35,7 @@ Pravidla:
 - Stavy výroby položky: queued, preparing, awaiting_qc (čeká na lidskou kontrolu), ready_to_print, submitted (v tiskárně), fulfilled, blocked, cancelled. Časy v datech jsou UTC, Jakubovi je uváděj v čase Praha.
 Aktuální přehled: ${JSON.stringify(cachedOverview ? { ...cachedOverview, aktivita: undefined } : 'zatím nenačten, použij nástroj prehled')}`;
 
-const looked = text => { chat.log.push({ role: 'looked', text }); refresh(); };
+const looked = text => { (active || current()).log.push({ role: 'looked', text }); refresh(); };
 const STAVY = ['queued', 'preparing', 'awaiting_qc', 'ready_to_print', 'submitted', 'blocked'];
 const TOOLS = [
   { name: 'prehled', description: 'Čerstvý souhrn front: výroba podle stavů, zaseknuté položky, objednávky bez čísla GLS, podpora, dnešní čísla.', inputSchema: { type: 'object', properties: {} },
@@ -34,28 +50,50 @@ const TOOLS = [
     execute: async i => { looked('zpráva podpory'); return data.message(String(i?.id)); } },
 ];
 
-export async function send(text) {
+export async function send(text, c = current()) {
   text = String(text || '').trim();
-  if (!text || chat.busy) return;
-  chat.draft = '';
-  chat.log.push({ role: 'user', text });
-  if (!available()) { chat.log.push({ role: 'error', text: mode === 'mock' ? 'V ukázkovém režimu Tužka neodpovídá. Rozhovor nad živými daty běží v artifactu Ateliér.' : 'Rozhovor v tomhle režimu zatím není napojený. Běží v artifactu Ateliér.' }); refresh(); return; }
-  chat.busy = true; refresh();
+  if (!text || c.busy) return;
+  c.draft = ''; if (!c.title) c.title = text.slice(0, 40);
+  c.log.push({ role: 'user', text });
+  if (!available()) { c.log.push({ role: 'error', text: mode === 'mock' ? 'V ukázkovém režimu Tužka neodpovídá. Rozhovor nad živými daty běží v artifactu Ateliér.' : 'Rozhovor v tomhle režimu zatím není napojený. Běží v artifactu Ateliér.' }); refresh(); return; }
+  c.busy = true; refresh();
+  if (data.askServer) { // signed-in Ateliér: the server runs the tools; we only show what it looked at and what it proposes
+    try {
+      const turns = c.log.filter(m => m.role === 'user' || m.role === 'assistant').slice(-16).map(m => ({ role: m.role, content: m.text }));
+      const res = await data.askServer(turns);
+      for (const l of res.looked || []) c.log.push({ role: 'looked', text: l });
+      c.log.push({ role: 'assistant', text: (res.text || '').trim() || 'Nemám odpověď. Zkuste to říct jinak.', q: text, proposals: (res.proposals || []).map(p => ({ ...p, state: 'new' })) });
+    } catch (e) { c.log.push({ role: 'error', text: e?.message || 'Odpověď se nepovedla.' }); }
+    c.busy = false; refresh(); return;
+  }
+  active = c;
   if (!cachedOverview) cachedOverview = await data.overview().catch(() => null);
-  let turns = chat.log.filter(m => m.role === 'user' || m.role === 'assistant').slice(-16).map(m => ({ role: m.role, content: m.text }));
+  let turns = c.log.filter(m => m.role === 'user' || m.role === 'assistant').slice(-16).map(m => ({ role: m.role, content: m.text }));
   while (turns.length && turns[0].role !== 'user') turns = turns.slice(1);
   turns[0] = { role: 'user', content: SYSTEM() + '\n\n---\n\n' + turns[0].content };
   const out = { role: 'assistant', text: '', pending: true };
   try {
-    const res = await data.ask(turns, { tools: TOOLS, onText: ({ text: t }) => { if (t) { out.text = t; if (!chat.log.includes(out)) chat.log.push(out); refresh(); } } });
+    const res = await data.ask(turns, { tools: TOOLS, onText: ({ text: t }) => { if (t) { out.text = t; if (!c.log.includes(out)) c.log.push(out); refresh(); } } });
     out.text = (res?.text || out.text || '').trim() || 'Nemám odpověď. Zkuste to říct jinak.'; out.pending = false; out.q = text;
-    const i = chat.log.indexOf(out); if (i >= 0) chat.log.splice(i, 1); chat.log.push(out); // the answer always ends below the "looked" lines
+    const i = c.log.indexOf(out); if (i >= 0) c.log.splice(i, 1); c.log.push(out); // the answer always ends below the "looked" lines
   } catch (e) {
-    const i = chat.log.indexOf(out); if (i >= 0) chat.log.splice(i, 1);
-    chat.log.push({ role: 'error', text: 'Odpověď se nepovedla: ' + (e?.message || 'neznámá chyba') });
+    const i = c.log.indexOf(out); if (i >= 0) c.log.splice(i, 1);
+    c.log.push({ role: 'error', text: 'Odpověď se nepovedla: ' + (e?.message || 'neznámá chyba') });
   }
-  chat.busy = false; refresh();
+  c.busy = false; refresh();
 }
 // "Probrat" from any screen: open the conversation and ask.
-export function discuss(question) { go('tuzka'); send(question); }
-export const reset = () => { chat.log.length = 0; refresh(); };
+export function discuss(question) { go('tuzka'); send(question, newChat()); }
+export const reset = () => newChat();
+
+// Run a step Tužka proposed. Only after the person clicks; the RPC re-checks everything server-side.
+export async function execute(msgIdx, k) {
+  const m = current().log[msgIdx], p = m?.proposals?.[k]; if (!p || p.state === 'busy' || p.state === 'done') return;
+  p.state = 'busy'; p.error = ''; refresh();
+  try {
+    if (data.runStep) await data.runStep(p);
+    else throw new Error('Kroky jde provádět jen v přihlášeném Ateliéru.');
+    p.state = 'done';
+  } catch (e) { p.state = 'new'; p.error = e?.message || 'Krok se nepovedl.'; }
+  refresh();
+}
