@@ -655,3 +655,9 @@ td.neg { color: var(--bad); }
   .vd-hero { flex-wrap: wrap; } .vd-send { width: 100%; justify-content: center; }
   .vd-detail { grid-template-columns: minmax(0, 1fr); } .vd-imgs { overflow-x: auto; }
 }
+/* Finance period picker (presets + from–to) */
+.fin-period { flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
+.fin-more { width: auto; height: 38px; }
+.fin-dates { display: inline-flex; align-items: center; gap: 6px; } .fin-dates .input { width: 150px; height: 38px; }
+.fin-delta { font-size: var(--fs-12); font-weight: 600; margin-left: 6px; } .ok-t { color: var(--ok); }
+.fin-kpi.is-accent .fin-delta { color: #fff; opacity: .85; }
