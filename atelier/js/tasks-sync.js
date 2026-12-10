@@ -17,7 +17,9 @@ function merge(b, l, s) {
   const bm = new Map(b.map(t => [t.id, J(t)])), lm = new Map(l.map(t => [t.id, t])), sm = new Map(s.map(t => [t.id, t]));
   const pick = id => { const L = lm.get(id); const mine = bm.has(id) ? (!L || J(L) !== bm.get(id)) : !!L; return mine ? L || null : sm.get(id) || null; };
   const out = [], seen = new Set();
-  for (const t of [...s, ...l]) { if (seen.has(t.id)) continue; seen.add(t.id); const v = pick(t.id); if (v) out.push(v); }
+  // If I reordered (local id order differs from base), my order wins; otherwise the server's order (teammate may have reordered).
+  const ids = xs => J(xs.map(t => t.id)), reordered = ids(l.filter(t => bm.has(t.id))) !== ids(b.filter(t => lm.has(t.id)));
+  for (const t of reordered ? [...l, ...s] : [...s, ...l]) { if (seen.has(t.id)) continue; seen.add(t.id); const v = pick(t.id); if (v) out.push(v); }
   return out;
 }
 function apply(list) { if (J(clean(store.get().tasks)) === J(list)) return; applying = true; try { store.actions.replaceTasks(list); } finally { applying = false; } }

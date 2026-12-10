@@ -21,7 +21,7 @@ const parse = v => {
 };
 // What the member typed survives re-renders (data refresh every minute redraws the whole card).
 const draft = () => (ui.f.capDraft ||= {});
-document.addEventListener('input', e => { const el = e.target.closest?.('.cap-form [name]'); if (el) draft()[el.name] = el.value; });
+document.addEventListener('input', e => { const el = e.target.closest?.('.cap-form:not(.pay-form) [name]'); if (el) draft()[el.name] = el.value; });
 const open = () => (ui.f.capOpen ||= {});
 let saving = false;
 
