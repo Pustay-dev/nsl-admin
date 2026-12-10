@@ -8,9 +8,37 @@ import { data } from '../data/index.js';
 import { use } from '../remote.js';
 import { chart } from './finance.js';
 
-const PERIODS = [[7, '7 dní'], [14, '14 dní'], [30, '30 dní'], [0, 'Vše']];
-const days = () => (ui.f.finLiveDays ??= 14);
+// Period like Shopify (Jakub 10. 12.): quick presets, more in the menu, or any from–to range in the calendar.
+// Every number on the screen comes from the days inside the range; tiles also compare with the previous period of the same length.
 const todayKey = () => new Date().toLocaleDateString('sv-SE');
+const keyOf = d => d.toLocaleDateString('sv-SE');
+const addDays = (k, n) => { const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + n); return keyOf(d); };
+const span = (a, b) => Math.round((Date.parse(b + 'T12:00:00') - Date.parse(a + 'T12:00:00')) / 864e5) + 1;
+const PRESETS = {
+  today: ['Dnes', t => [t, t]],
+  yesterday: ['Včera', t => [addDays(t, -1), addDays(t, -1)]],
+  d7: ['7 dní', t => [addDays(t, -6), t]],
+  d14: ['14 dní', t => [addDays(t, -13), t]],
+  d30: ['30 dní', t => [addDays(t, -29), t]],
+  week: ['Tento týden', t => { const wd = (new Date(t + 'T12:00:00').getDay() + 6) % 7; return [addDays(t, -wd), t]; }],
+  lastweek: ['Minulý týden', t => { const wd = (new Date(t + 'T12:00:00').getDay() + 6) % 7; return [addDays(t, -wd - 7), addDays(t, -wd - 1)]; }],
+  month: ['Tento měsíc', t => [t.slice(0, 8) + '01', t]],
+  lastmonth: ['Minulý měsíc', t => { const first = t.slice(0, 8) + '01', end = addDays(first, -1); return [end.slice(0, 8) + '01', end]; }],
+  all: ['Celkově', () => [null, null]],
+};
+const QUICK = ['today', 'yesterday', 'd7', 'd30', 'month', 'all'];
+const MORE = ['d14', 'week', 'lastweek', 'lastmonth'];
+const rangeState = () => (ui.f.finRange ??= { preset: 'd14' });
+// { from, to, label, prev: [from, to] | null } for the summary s (from/to null = since the start).
+function rangeOf(s) {
+  const st = rangeState(), t = todayKey(), start = s?.from || '2026-10-12';
+  let [from, to] = st.preset === 'custom' ? [st.from, st.to] : PRESETS[st.preset]?.[1](t) || PRESETS.d14[1](t);
+  from = from || start; to = to || t; if (from > to) [from, to] = [to, from];
+  const len = span(from, to), prev = st.preset === 'all' ? null : [addDays(from, -len), addDays(from, -1)];
+  const label = st.preset === 'all' ? `celou dobu od ${dateShort(Date.parse(start + 'T12:00:00'))}` : from === to ? (from === t ? 'dnešek' : dateShort(Date.parse(from + 'T12:00:00'))) : `${dateShort(Date.parse(from + 'T12:00:00'))} – ${dateShort(Date.parse(to + 'T12:00:00'))}`;
+  return { from, to, label, prev };
+}
+const inRange = (rows, a, b) => rows.filter(x => x.key >= a && x.key <= b);
 const T = iso => (iso ? Date.parse(iso) : 0);
 const n = v => Number(v) || 0;
 
@@ -58,26 +86,32 @@ function sources(s, rows) {
 export default {
   title: () => 'Finance',
   render() {
-    const r = summary(), d = days();
+    const r = summary(), st = rangeState(), rg = rangeOf(r.data);
     const head = lede => `<header class="page-head"><div class="titles"><h1>Finance</h1><p class="lede">${lede}</p></div>
-      <div class="actions"><div class="seg" role="group" aria-label="Období" data-el="filtr-obdobi-finance">${PERIODS.map(([k, l]) => `<button type="button" aria-pressed="${d === k}" data-act="days" data-arg="${k}">${l}</button>`).join('')}</div>
+      <div class="actions fin-period" data-el="filtr-obdobi-finance"><div class="seg" role="group" aria-label="Období">${QUICK.map(k => `<button type="button" aria-pressed="${st.preset === k}" data-act="fin-preset" data-arg="${k}">${PRESETS[k][0]}</button>`).join('')}</div>
+        <select class="input fin-more" data-change="fin-more" aria-label="Další období"><option value="">${MORE.includes(st.preset) ? '' : 'Další…'}</option>${MORE.map(k => `<option value="${k}" ${st.preset === k ? 'selected' : ''}>${PRESETS[k][0]}</option>`).join('')}</select>
+        <span class="fin-dates"><input class="input" type="date" data-change="fin-from" aria-label="Od" value="${esc(rg.from)}" max="${esc(todayKey())}"><span class="muted">–</span><input class="input" type="date" data-change="fin-to" aria-label="Do" value="${esc(rg.to)}" max="${esc(todayKey())}"></span>
         <button type="button" class="btn btn-primary" data-act="csv" data-el="stahnout-csv" ${r.status === 'ok' ? '' : 'disabled'}>${icon('download', 18)}Stáhnout CSV</button></div></header>`;
     if (r.status === 'loading') return `<div class="page finance">${head('Načítám živá čísla…')}</div>`;
     if (r.status === 'error') return `<div class="page finance">${head(esc(r.error?.message || 'Finance se nepodařilo načíst.'))}</div>`;
-    const s = r.data, rows = rowsOf(s, d), today = todayKey();
+    const s = r.data, all = rowsOf(s, 0), rows = inRange(all, rg.from, rg.to), today = todayKey();
+    const prevRows = rg.prev && rg.prev[0] >= (s.from || '') ? inRange(all, rg.prev[0], rg.prev[1]) : null;
+    const pv = k => prevRows ? sum(prevRows, k) : null;
+    const delta = (cur, prev, good = 1) => { if (prev == null || !prevRows?.length) return ''; if (!prev) return ''; const ch = ((cur - prev) / Math.abs(prev)) * 100, up = ch >= 0, flat = Math.abs(ch) < 0.5;
+      return ` <span class="fin-delta ${flat ? 'muted' : (up ? 1 : -1) * good > 0 ? 'ok-t' : 'bad-t'}" title="Předchozí období: ${kc(prev)}">${flat ? '=' : up ? '↑' : '↓'}${NB}${pct(Math.abs(ch))}</span>`; };
     const t = { gross: rows.reduce((a, r) => a + (r.gross ?? r.revenue), 0), orders: sum(rows, 'orders'), revenue: sum(rows, 'revenue'), refunds: sum(rows, 'refunds'), ads: sum(rows, 'ads'), ai: sum(rows, 'ai'), prod: sum(rows, 'prod'), other: sum(rows, 'other'), margin: sum(rows, 'margin') };
     const miss = rows.filter(x => x.adsMissing).length, mPct = t.revenue ? (t.margin / t.revenue) * 100 : 0;
     const cac = t.orders ? t.ads / t.orders : 0, aov = t.orders ? t.revenue / t.orders : 0;
-    const label = d ? `posledních ${d} dní` : `celou dobu od ${dateShort(Date.parse(s.from + 'T12:00:00'))}`;
-    const tile = (el, lab, value, sub, cls = '') => `<div class="card kpi fin-kpi ${cls}" data-el="${el}"><span class="kpi-label">${lab}</span><span class="kpi-value">${value}</span><span class="kpi-sub">${sub}</span></div>`;
+    const label = rg.label;
+    const tile = (el, lab, value, sub, cls = '', dl = '') => `<div class="card kpi fin-kpi ${cls}" data-el="${el}"><span class="kpi-label">${lab}${dl}</span><span class="kpi-value">${value}</span><span class="kpi-sub">${sub}</span></div>`;
     const lede = `Za ${label} zůstalo po reklamě, AI, výrobě a ostatních výdajích <b>${kc(t.margin)}</b> (${pct(mPct)} z tržeb).${miss ? ` <span class="warn-t">Chybí útrata za reklamu za ${count(miss, 'den', 'dny', 'dní')}, skutečný zisk je nižší.</span>` : ''}`;
     return `<div class="page finance">${head(lede)}
       <div class="fin-kpis">
-        ${tile('fin-trzby', 'Tržby', kc(t.revenue), `${vatNote(s)}${num(t.orders)} objednávek · průměr ${kc(aov)}${t.refunds ? ` · vratky ${kc(t.refunds)}` : ''}`)}
-        ${tile('fin-reklama', 'Reklama', kc(t.ads), miss ? `<span class="warn-t">${count(miss, 'den', 'dny', 'dní')} chybí</span>` : `${kc(cac)} na objednávku`)}
-        ${tile('fin-ai', 'AI generování', kc(t.ai), `AIPA ${kc(t.orders ? t.ai / t.orders : 0)} na objednávku · odhad`)}
-        ${tile('fin-vyroba', 'Tisk a doprava', kc(t.prod), 'ceník KvikTisku + doprava')}
-        ${tile('fin-marze', 'Zisk po nákladech', kc(t.margin), `${pct(mPct)} z tržeb${s.vat_rate ? ' bez DPH' : ''}${t.other ? ` · poplatky a ostatní ${kc(t.other)}` : ''}`, 'is-accent')}
+        ${tile('fin-trzby', 'Tržby', kc(t.revenue), `${vatNote(s)}${num(t.orders)} objednávek · průměr ${kc(aov)}${t.refunds ? ` · vratky ${kc(t.refunds)}` : ''}`, '', delta(t.revenue, pv('revenue')))}
+        ${tile('fin-reklama', 'Reklama', kc(t.ads), miss ? `<span class="warn-t">${count(miss, 'den', 'dny', 'dní')} chybí</span>` : `${kc(cac)} na objednávku`, '', delta(t.ads, pv('ads'), -1))}
+        ${tile('fin-ai', 'AI generování', kc(t.ai), `AIPA ${kc(t.orders ? t.ai / t.orders : 0)} na objednávku · odhad`, '', delta(t.ai, pv('ai'), -1))}
+        ${tile('fin-vyroba', 'Tisk a doprava', kc(t.prod), 'ceník KvikTisku + doprava', '', delta(t.prod, pv('prod'), -1))}
+        ${tile('fin-marze', 'Zisk po nákladech', kc(t.margin), `${pct(mPct)} z tržeb${s.vat_rate ? ' bez DPH' : ''}${t.other ? ` · poplatky a ostatní ${kc(t.other)}` : ''}`, 'is-accent', delta(t.margin, pv('margin')))}
       </div>
       <section class="card" aria-labelledby="h-chart"><div class="card-head"><h2 id="h-chart">Po dnech</h2><span class="meta">najetím zobrazíte detail dne</span></div>${chart(rows.map(x => ({ ...x, prod: x.prod + x.other })), today)}</section>
       <section class="card" aria-labelledby="h-tab" data-el="tabulka-financi"><div class="card-head"><h2 id="h-tab">Přehled</h2><span class="meta">živě ze Shopify a databáze · dnešní řádek je průběžný</span></div>
@@ -89,14 +123,17 @@ export default {
     </div>`;
   },
   act: {
-    days: el => { ui.f.finLiveDays = Number(el.dataset.arg); set({}); },
+    'fin-preset': el => { ui.f.finRange = { preset: el.dataset.arg }; set({}); },
+    'fin-more': el => { if (el.value) { ui.f.finRange = { preset: el.value }; set({}); } },
+    'fin-from': el => { const rg = rangeOf(summary().data); if (el.value) { ui.f.finRange = { preset: 'custom', from: el.value, to: rg.to }; set({}); } },
+    'fin-to': el => { const rg = rangeOf(summary().data); if (el.value) { ui.f.finRange = { preset: 'custom', from: rg.from, to: el.value }; set({}); } },
     csv: () => {
       const s = summary().data; if (!s) return;
-      const rows = rowsOf(s, days());
+      const rg = rangeOf(s), rows = inRange(rowsOf(s, 0), rg.from, rg.to);
       const csv = ['den;objednavky;trzby_po_vratkach;vratky;reklama;reklama_chybi;ai;tisk_doprava;ostatni;zisk', ...rows.map(r => [r.key, r.orders, r.revenue, r.refunds, r.ads, r.adsMissing ? 1 : 0, r.ai, r.prod, r.other, r.margin].map(v => String(v).replace('.', ',')).join(';'))].join('\n');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
-      a.download = `finance-${todayKey()}-${days() || 'vse'}.csv`; document.body.appendChild(a); a.click(); a.remove();
+      a.download = `finance-${rg.from}_${rg.to}.csv`; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       toast('CSV staženo', { ico: 'download' });
     },
