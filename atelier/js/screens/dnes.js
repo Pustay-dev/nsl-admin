@@ -40,15 +40,26 @@ function heroCard(o) {
   </section>`;
 }
 
+// "Skrýt" per person (admin_user_prefs atelier.dnes.ignored = { kind: title }): the row stays hidden while its text
+// (with the count) is the same; when the count changes it comes back. Jakub 10. 12.
+const IGN_KEY = 'atelier.dnes.ignored';
+let ignored = null;
+const ignKind = it => it.href + '|' + it.ico + '|' + (it.href.includes('blocked') ? it.sub : '');
+function loadIgnored() { if (ignored) return; ignored = {}; if (data.prefGet) data.prefGet(IGN_KEY).then(v => { if (v && typeof v === 'object') { ignored = v; set({}); } }).catch(() => {}); }
+function saveIgnored() { if (data.prefSet && WRITES) data.prefSet(IGN_KEY, ignored).catch(() => toast('Skrytí se neuložilo.', { tone: 'warn', ico: 'alert' })); }
+
 function todoCard(o) {
-  const items = attention(o).filter(a => !a.href.endsWith('awaiting_qc'));
+  loadIgnored();
+  const all = attention(o).filter(a => !a.href.endsWith('awaiting_qc')), items = all.filter(it => ignored[ignKind(it)] !== it.title), hidden = all.length - items.length;
   return `<section class="card a-todo" data-el="k-vyrizeni" aria-labelledby="h-todo">
     <div class="card-head"><h2 id="h-todo">K vyřízení</h2><span class="meta">${items.length ? count(items.length, 'věc', 'věci', 'věcí') : 'nic nečeká'}</span></div>
     ${items.length ? `<ol class="flow">${items.map((it, i) => `<li class="flow-li"><a class="flow-row" href="${it.href}" data-el="ukol-${i}">
         <span class="flow-ico ${it.sev}">${icon(it.ico, 18)}</span>
         <span class="grow"><span class="flow-title">${esc(it.title)}</span><span class="flow-meta">${esc(it.sub)}</span></span></a>
-        ${it.ask ? `<button type="button" class="btn btn-sm btn-soft" data-act="discuss" data-arg="${esc(it.ask)}" title="Probrat s Tužkou">${icon('spark', 16)}Probrat</button>` : ''}</li>`).join('')}</ol>`
+        ${it.ask ? `<button type="button" class="btn btn-sm btn-soft" data-act="discuss" data-arg="${esc(it.ask)}" title="Probrat s Tužkou">${icon('spark', 16)}Probrat</button>` : ''}
+        <button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="todo-ignore" data-arg="${esc(ignKind(it))}" data-title="${esc(it.title)}" title="Skrýt, dokud se počet nezmění" aria-label="Skrýt: ${esc(it.title)}">${icon('x', 14)}</button></li>`).join('')}</ol>`
       : `<div class="empty compact">${artDone()}<h3>Hotovo</h3><p>Výroba i podpora běží bez zásahu.</p></div>`}
+    ${hidden ? `<button type="button" class="btn btn-sm btn-quiet todo-unhide" data-act="todo-unhide">${icon('eye', 14)}Zobrazit skryté (${hidden})</button>` : ''}
     ${refunds(o)}
   </section>`;
 }
@@ -157,6 +168,8 @@ export default {
     'task-toggle': el => { const t = store.get().tasks.find(x => x.id === el.dataset.arg); store.actions.toggleTask(t.id); if (!t.done) return; toast('Hotovo: ' + t.title, { undo: true }); },
     ...capitalAct,
     ...payoutAct,
+    'todo-ignore': el => { ignored[el.dataset.arg] = el.dataset.title; saveIgnored(); set({}); toast('Skryto, dokud se počet nezmění', { undo: false, ico: 'eye' }); },
+    'todo-unhide': () => { ignored = {}; saveIgnored(); set({}); },
     noop: () => {},
     'refund-cancel': el => refundAct(el, 'cancel'),
     'refund-continue': el => refundAct(el, 'continue'),
