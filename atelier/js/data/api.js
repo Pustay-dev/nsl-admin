@@ -442,3 +442,7 @@ export async function sessionDetail(id) {
   return d;
 }
 export const sessionRefs = id => rpc('admin_session_references', { p_id: id });
+// Zeď: endless grid of portraits (same admin_wall as the old admin's Wall) and of customers' uploaded photos
+// (admin_customer_photos; safety = only photos whose generation the provider refused). Cursor = last row's { at, id }.
+export const wall = (src, before, limit = 60) => rpc('admin_wall', { p_source: src, p_before_at: before?.at ?? null, p_before_id: before?.id ?? null, p_limit: limit });
+export const customerPhotos = (safety, before, limit = 40) => rpc('admin_customer_photos', { p_safety: !!safety, p_before_at: before?.at ?? null, p_before_id: before?.id ?? null, p_limit: limit });
