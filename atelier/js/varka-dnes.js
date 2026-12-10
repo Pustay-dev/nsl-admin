@@ -15,11 +15,26 @@ const D = (ui.f.vd ||= { st: 'idle', d: null, err: '', off: {}, force: {}, open:
 
 export const available = () => WRITES && !!data.batchToday;
 
+// Výběr (Přidat do várky / vyřadit čistou) se ukládá do admin_user_prefs, ať přežije refresh i odchod ze stránky (Jakub 10. 12.).
+const SEL_KEY = 'atelier.varka.vyber';
+const pick = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v === true));
+function saveSel() {
+  if (!data.prefSet || !WRITES) return;
+  clearTimeout(D.selT);
+  D.selT = setTimeout(() => data.prefSet(SEL_KEY, { force: pick(D.force), off: pick(D.off) }).catch(() => toast('Výběr várky se neuložil.', { tone: 'warn', ico: 'alert' })), 300);
+}
+
 async function load() {
   D.st = D.d ? 'refresh' : 'loading';
   try {
-    const [d, all] = await Promise.all([data.batchToday(), D.paths ? null : data.items().catch(() => [])]);
+    const [d, all, sel] = await Promise.all([data.batchToday(), D.paths ? null : data.items().catch(() => []),
+      !D.selLoaded && data.prefGet ? data.prefGet(SEL_KEY).catch(() => null) : null]);
     if (all) D.paths = Object.fromEntries(all.map(i => [i.id, i.thumb]));
+    if (!D.selLoaded) { D.selLoaded = true; if (sel && typeof sel === 'object') { D.force = { ...pick(sel.force), ...pick(D.force) }; D.off = { ...pick(sel.off), ...pick(D.off) }; } }
+    const ids = new Set((d?.orders || []).map(o => o.order)), before = JSON.stringify([pick(D.force), pick(D.off)]);
+    D.force = Object.fromEntries(Object.entries(pick(D.force)).filter(([k]) => ids.has(k)));
+    D.off = Object.fromEntries(Object.entries(pick(D.off)).filter(([k]) => ids.has(k)));
+    if (JSON.stringify([D.force, D.off]) !== before) saveSel();
     D.d = d; D.st = 'ok'; D.err = ''; D.at = Date.now();
   } catch (e) { D.st = 'error'; D.err = e.message || 'Nepodařilo se načíst.'; }
   set({});
@@ -127,8 +142,8 @@ export function render() {
 
 export const act = {
   'vd-reload': () => load(),
-  'vd-off': el => { const k = el.dataset.arg; D.off[k] = !D.off[k]; set({}); },
-  'vd-force': el => { const k = el.dataset.arg; D.force[k] = !D.force[k]; set({}); },
+  'vd-off': el => { const k = el.dataset.arg; D.off[k] = !D.off[k]; saveSel(); set({}); },
+  'vd-force': el => { const k = el.dataset.arg; D.force[k] = !D.force[k]; saveSel(); set({}); },
   'vd-open': el => { D.open = D.open === el.dataset.arg ? null : el.dataset.arg; set({}); },
   'vd-tz': async el => {
     const o = (D.d?.orders || []).find(x => x.order === el.dataset.arg); if (!o) return;
@@ -160,7 +175,7 @@ export const act = {
     try {
       const r = await data.batchSend(c.os.map(o => o.order), c.os.filter(o => !o.clean).map(o => o.order));
       const skipped = (r.orders || []).filter(x => x.status === 'skipped' || x.status === 'error');
-      D.sent0 = c.items; D.off = {}; D.force = {};
+      D.sent0 = c.items; D.off = {}; D.force = {}; saveSel();
       toast(`${count(r.queued, 'objednávka odchází', 'objednávky odcházejí', 'objednávek odchází')}${skipped.length ? `, ${skipped.length} vynecháno (${skipped.map(x => x.name).join(', ')})` : ''}`, { ico: 'send', tone: 'ok', ms: 8000 });
     } catch (e) { toast(e.message || 'Várku se nepodařilo odeslat.', { tone: 'warn', ico: 'alert', ms: 10000 }); }
     finally { D.busy = false; load(); }
