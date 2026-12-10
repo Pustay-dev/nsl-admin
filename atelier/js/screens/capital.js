@@ -6,9 +6,12 @@ import { esc, kc, pct, dayKey, dateShort, NB } from '../format.js';
 import { icon } from '../icons.js';
 import { data } from '../data/index.js';
 import { use, reload } from '../remote.js';
+import { rowsOf } from './finance-live.js';
 import { WRITES } from '../config.js';
 
 const TONES = ['lilac', 'mint', 'peach'];
+const KIND = { capital: 'Kapitál', expense: 'Výdaje' };
+const kindOf = x => x?.kind === 'expense' ? 'expense' : 'capital';
 // Accepts "2 500", "2 500 Kč", "2.500", "2500,50", "2,500.00": digits only, last , or . followed by 1–2 digits is the decimal mark.
 const parse = v => {
   const t = String(v || '').replace(/[^\d.,]/g, ''); if (!/\d/.test(t)) return NaN;
@@ -25,10 +28,11 @@ function entryForm(r, x) { // x = záznam k úpravě, jinak nový
   const today = dayKey(Date.now()), d = draft(), val = (k, def) => esc(d[k] ?? def);
   return `<form class="cap-form" data-submit="cap-save" data-el="kapital-formular"${x ? ` data-id="${esc(x.id)}"` : ''}>
       ${r.has_name ? '' : `<input class="input cap-full" name="name" data-k="cap-name" maxlength="40" placeholder="Vaše jméno" aria-label="Vaše jméno" value="${val('name', '')}" required>`}
+      <select class="input cap-full" name="kind" data-k="cap-kind" aria-label="Druh záznamu">${['capital', 'expense'].map(k => `<option value="${k}" ${val('kind', d.kind || kindOf(x)) === k ? 'selected' : ''}>${k === 'capital' ? 'Kapitál (vložené peníze)' : 'Výdaj firmy (zaplaceno ze svého)'}</option>`).join('')}</select>
       <input class="input cap-full" name="title" data-k="cap-title" maxlength="120" placeholder="Za co (např. Meta reklama)" aria-label="Název výdaje" value="${val('title', x?.title || '')}" required>
       <input class="input tnum" name="amount" data-k="cap-amount" inputmode="decimal" placeholder="Částka Kč" aria-label="Částka (Kč)" value="${val('amount', x ? String(x.amount).replace('.', ',') : '')}" required>
       <input class="input" type="date" name="date" data-k="cap-date" aria-label="Datum" value="${val('date', x?.date || today)}" max="${today}" required>
-      <div class="row cap-full"><button class="btn btn-primary btn-sm" ${saving ? 'disabled aria-busy="true"' : ''}>${icon('check', 16)}${x ? 'Uložit změnu' : 'Přidat výdaj'}</button>
+      <div class="row cap-full"><button class="btn btn-primary btn-sm" ${saving ? 'disabled aria-busy="true"' : ''}>${icon('check', 16)}${x ? 'Uložit změnu' : 'Přidat záznam'}</button>
         <button type="button" class="btn btn-sm btn-quiet" data-act="cap-cancel">Zrušit</button></div>
     </form>`;
 }
@@ -42,11 +46,15 @@ export function capitalCard() {
     const off = /PGRST202|Could not find|NOT_DEPLOYED/.test(String(r.error?.message) + r.error?.code);
     return `<section class="card a-capital" aria-labelledby="h-cap" data-el="kapital">${head('')}<p class="muted small">${off ? 'Ještě není zapnuté v databázi.' : esc(r.error?.message || 'Nepodařilo se načíst.')}</p></section>`;
   }
-  const d = r.data, members = d.members || [], total = members.reduce((a, m) => a + Number(m.total || 0), 0);
+  const d = r.data, members = (d.members || []).map(m => { const cap = m.capital != null ? Number(m.capital) : Number(m.total || 0), exp = Number(m.expense || 0); return { ...m, cap, exp }; });
+  const capSum = members.reduce((a, m) => a + m.cap, 0), expSum = members.reduce((a, m) => a + m.exp, 0), total = capSum + expSum;
+  // Bars are a share of all revenue since the start (same numbers as Finance); without finance data, of the team total.
+  const fin = data.finance ? use('finance', () => data.finance()) : null, revenue = fin?.status === 'ok' && fin.data ? rowsOf(fin.data, 0).reduce((a, x) => a + x.revenue, 0) : 0;
+  const base = revenue > 0 ? Math.max(revenue, total) : total, w = v => base ? Math.min(100, (v / base) * 100).toFixed(2) : 0;
   const ed = ui.f.capEdit; // 'new' | id záznamu | undefined
   const entry = (m, x) => ed === x.id ? `<li class="cap-entry">${entryForm(d, x)}</li>` : `<li class="cap-entry">
       <span class="muted tiny tnum cap-date">${dateShort(Date.parse(x.date + 'T12:00:00'))}</span>
-      <span class="grow small">${esc(x.title)}</span><b class="tnum small">${kc(x.amount)}</b>
+      <span class="grow small">${esc(x.title)}${kindOf(x) === 'expense' ? ' <span class="badge warn cap-tag">výdaj</span>' : ''}</span><b class="tnum small">${kc(x.amount)}</b>
       ${m.mine && WRITES ? `<span class="cap-tools"><button type="button" class="btn btn-sm btn-quiet" data-act="cap-edit" data-arg="${esc(x.id)}" aria-label="Upravit výdaj ${esc(x.title)}">Upravit</button>
         <button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="cap-void" data-arg="${esc(x.id)}" data-name="${esc(x.title)}" aria-label="Smazat výdaj ${esc(x.title)}" title="Smazat">${icon('trash', 14)}</button></span>` : ''}
     </li>`;
@@ -56,19 +64,18 @@ export function capitalCard() {
       <button type="button" class="cap-row" data-act="cap-toggle" data-arg="${esc(m.name)}" aria-expanded="${isOpen}">
         <span class="av ${TONES[i % TONES.length]}">${esc(m.name[0] || '?')}</span>
         <span class="grow cap-main"><span class="task-title"><b>${esc(m.name)}</b>${m.mine ? ' <span class="muted small">(vy)</span>' : ''}</span>
-          <span class="muted tiny">${n} ${n === 1 ? 'výdaj' : n >= 2 && n <= 4 ? 'výdaje' : 'výdajů'}</span>
-          <span class="progress thin cap-bar" aria-hidden="true"><span data-css="width:${total ? (m.total / total) * 100 : 0}%"></span></span></span>
-        <span class="cap-amt"><b class="tnum">${kc(m.total)}</b><span class="muted tiny">${total ? pct((m.total / total) * 100) : '—'}</span></span>
+          <span class="progress thin cap-bar cap-stack" aria-hidden="true"><span data-css="width:${w(m.cap)}%"></span><span class="cap-exp" data-css="width:${w(m.exp)}%"></span></span></span>
+        <span class="cap-amt"><span class="tiny cap-line"><i class="cap-dot"></i>Kapitál <b class="tnum">${kc(m.cap)}</b></span><span class="tiny cap-line"><i class="cap-dot cap-exp"></i>Výdaje <b class="tnum">${kc(m.exp)}</b></span></span>
         <span class="cap-chev ${isOpen ? 'is-open' : ''}">${icon('chevR', 16)}</span>
       </button>
-      ${isOpen ? `<ul class="cap-entries">${(m.entries || []).map(x => entry(m, x)).join('') || '<li class="muted small cap-entry">Zatím žádný výdaj.</li>'}</ul>` : ''}
+      ${isOpen ? `<ul class="cap-entries">${(m.entries || []).map(x => entry(m, x)).join('') || '<li class="muted small cap-entry">Zatím žádný záznam.</li>'}</ul>` : ''}
     </li>`;
   };
   return `<section class="card a-capital" aria-labelledby="h-cap" data-el="kapital">
-    ${head(`celkem <b>${kc(total)}</b>`)}
-    ${members.length ? `<ul class="cap-members" aria-label="Výdaje členů">${members.map(member).join('')}</ul>` : '<p class="muted small">Zatím nikdo nic nezapsal.</p>'}
-    ${WRITES ? (ed === 'new' ? entryForm(d) : `<button type="button" class="btn btn-sm btn-soft cap-add" data-act="cap-new">${icon('plus', 16)}Přidat můj výdaj</button>`) : ''}
-    <p class="muted tiny">Každý zapisuje jen své výdaje. Do zisku nevstupuje.</p>
+    ${head(revenue > 0 ? `<b>${pct((total / revenue) * 100)}</b> tržeb` : `celkem <b>${kc(total)}</b>`)}
+    ${members.length ? `<ul class="cap-members" aria-label="Kapitál a výdaje členů">${members.map(member).join('')}</ul>` : '<p class="muted small">Zatím nikdo nic nezapsal.</p>'}
+    ${WRITES ? (ed === 'new' ? entryForm(d) : `<button type="button" class="btn btn-sm btn-soft cap-add" data-act="cap-new">${icon('plus', 16)}Přidat kapitál nebo výdaj</button>`) : ''}
+    <p class="muted tiny">Celkem kapitál ${kc(capSum)} a výdaje ${kc(expSum)}.${revenue > 0 ? ` Pruh ukazuje díl ze všech tržeb (${kc(revenue)}).` : ''} Každý zapisuje jen své, do zisku nevstupuje.</p>
   </section>`;
 }
 
@@ -92,8 +99,8 @@ export const capitalAct = {
     if (!date) { form.date.focus(); return; }
     saving = true; set({});
     try {
-      await data.capitalEntrySave(id, date, amount, title, name);
-      ui.f.capEdit = undefined; ui.f.capDraft = {}; toast((id ? 'Výdaj upraven' : 'Výdaj přidán') + NB + '(' + kc(amount) + ')');
+      await data.capitalEntrySave(id, date, amount, title, name, form.elements.namedItem('kind')?.value || 'capital');
+      ui.f.capEdit = undefined; ui.f.capDraft = {}; toast((id ? 'Záznam upraven' : 'Záznam přidán') + NB + '(' + kc(amount) + ')');
     } catch (e) {
       toast(/CAPITAL_DATE/.test(String(e?.code || e?.message)) ? 'Datum nesmí být v budoucnosti.' : (e?.message || 'Uložení se nepovedlo'), { tone: 'warn', ico: 'alert' });
     } finally { saving = false; reload('capital'); }

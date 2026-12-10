@@ -54,6 +54,12 @@ tr.flash td { animation: flash 1.6s var(--ease); }
 .cap-date { flex: none; min-width: 44px; }
 .cap-tools { display: inline-flex; gap: 2px; flex: none; }
 .cap-add { margin-top: var(--s-3); }
+.cap-stack { display: flex; }
+.cap-stack span { border-radius: 0; }
+.cap-stack .cap-exp, .cap-dot.cap-exp { background: var(--warn-dot); }
+.cap-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--lilac-600); margin-right: 5px; vertical-align: 1px; font-style: normal; }
+.cap-line { white-space: nowrap; color: var(--ink-2); }
+.cap-tag { height: 18px; padding: 0 6px; margin-left: 4px; font-size: 11px; }
 .a-ops { grid-column: span 12; }
 
 .hero {
