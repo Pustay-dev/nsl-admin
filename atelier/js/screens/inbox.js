@@ -244,7 +244,8 @@ export default {
       <section class="card">${res.status === 'error' ? empty({ art: artSearch(), title: 'Data nejsou k dispozici', text: res.error?.message || '', action: '<button type="button" class="btn" data-act="in-reload">Zkusit znovu</button>' }) : '<div class="skeleton sk-block"></div>'}</section></div>`;
     if (IB.isOn()) return IB.render(all);
     // Wide screen without a selected conversation: open the one waiting longest, so everything is there at first view.
-    const first = !cur && innerWidth > 900 ? list(all, null).ms[0]?.last.id : null, open = cur || first;
+    if (cur) ui.f.inNoAuto = false; // an explicit open re-enables auto-open
+    const first = !cur && !ui.f.inNoAuto && innerWidth > 900 ? list(all, null).ms[0]?.last.id : null, open = cur || first;
     const { ms, html } = list(all, open);
     const cs = conversations(all), wait = cs.filter(c => c.open.length && c.stav === 'awaiting_approval').length, rev = cs.filter(c => c.open.length && c.stav === 'needs_review').length, n = cs.filter(c => c.open.length).length, unread = cs.filter(c => c.open.length && convUnread(c)).length;
     const lede = (n ? [wait && `<b>${count(wait, 'konverzace čeká', 'konverzace čekají', 'konverzací čeká')}</b> na schválení odpovědi`, rev && `<b>${count(rev, 'konverzace potřebuje', 'konverzace potřebují', 'konverzací potřebuje')}</b> ruční kontrolu`, n - wait - rev > 0 && `${count(n - wait - rev, 'nová', 'nové', 'nových')} zpracovává Tužka`].filter(Boolean).join(', ') + '.' : 'Všem zákazníkům je odpovězeno.') + (unread ? ` Z${NB}nevyřízených ${count(unread, 'je nepřečtená', 'jsou nepřečtené', 'je nepřečtených')}.` : '');
@@ -307,7 +308,7 @@ export default {
     'tz-step': el => { const p = tz(el.dataset.key).kroky[Number(el.dataset.arg)]; if (p) p.on = el.checked; },
     'in-gal': el => { const g = (ui.f.inGal ||= {}); g[el.dataset.arg] = !g[el.dataset.arg]; set({}); },
     'in-light': async el => { const p = el.dataset.arg; if (!p) return; const u = await data.signed(p).catch(() => null); if (u) lightbox(u, el.title || 'Portrét'); else toast('Náhled se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' }); },
-    'in-unread': el => { seenState().ids.delete(pfx(el.dataset.arg)); seenSave(); toast('Označeno jako nepřečtené', { ico: 'mail' }); location.hash = '#/inbox'; },
+    'in-unread': el => { seenState().ids.delete(pfx(el.dataset.arg)); seenSave(); toast('Označeno jako nepřečtené', { ico: 'mail' }); ui.f.inNoAuto = true; location.hash = '#/inbox'; }, // no auto-open, it would mark it read again
     'in-answered': async el => {
       const ids = el.dataset.arg.split(',').filter(Boolean);
       if (!(await confirm({ title: 'Označit jako odpovězené?', ok: 'Označit', el: 'potvrdit-odpovezene', body: '<p>Použijte, když jste zákazníkovi odpověděli jinak (telefon, vlastní mail). Neodeslaný koncept Tužky se zahodí a nic neodejde.</p>' }))) return;
