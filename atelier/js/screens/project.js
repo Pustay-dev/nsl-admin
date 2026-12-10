@@ -75,18 +75,18 @@ export function payoutsCard() {
     ${head(`podíl <b>${kc(share)}</b>`)}
     ${(d.members || []).length ? `<ul class="pay-members">${d.members.map(member).join('')}</ul>` : '<p class="muted small">Zatím nikdo nemá zapsané jméno v Kapitálu týmu.</p>'}
     ${WRITES ? (ui.f.payNew ? payForm(today) : `<button type="button" class="btn btn-sm btn-soft cap-add" data-act="pay-new">${icon('coins', 16)}Zapsat výběr</button>`) : ''}
-    ${rows.length ? `<details class="pay-hist" ${ui.f.payHist ? 'open' : ''} data-act="pay-hist"><summary class="small">Historie výplat (${rows.length})</summary><ul class="cap-entries pay-rows">${rows.map(x => `<li class="cap-entry">
+    ${rows.length ? `<div class="pay-hist"><button type="button" class="btn btn-sm btn-quiet pay-hist-btn" data-act="pay-hist" aria-expanded="${!!ui.f.payHist}"><span class="cap-chev ${ui.f.payHist ? 'is-open' : ''}">${icon('chevR', 14)}</span>Historie výběrů (${rows.length})</button>${ui.f.payHist ? `<ul class="cap-entries pay-rows">${rows.map(x => `<li class="cap-entry">
         <span class="muted tiny tnum cap-date">${dateShort(Date.parse(x.date + 'T12:00:00'))}</span>
         <span class="grow small"><b>${esc(x.name)}</b>${x.note ? ' · ' + esc(x.note) : ''}</span><b class="tnum small">${kc(x.amount)}</b>
         ${(x.mine || x.company) && WRITES ? `<button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="pay-void" data-arg="${esc(x.id)}" data-name="${esc(kc(x.amount))}" aria-label="Smazat výplatu" title="Smazat">${icon('trash', 14)}</button>` : ''}
-      </li>`).join('')}</ul></details>` : ''}
+      </li>`).join('')}</ul>` : ''}</div>` : ''}
   </section>`;
 }
 
 export const payoutAct = {
   'pay-new': () => { ui.f.payNew = true; ui.f.payDraft = {}; set({}); setTimeout(() => document.querySelector('.pay-form [name=amount]')?.focus(), 30); },
   'pay-cancel': () => { ui.f.payNew = false; ui.f.payDraft = {}; set({}); },
-  'pay-hist': el => { setTimeout(() => { ui.f.payHist = el.open; }, 0); },
+  'pay-hist': () => { ui.f.payHist = !ui.f.payHist; set({}); },
   'pay-void': async el => {
     if (!(await confirm({ title: 'Smazat výplatu?', body: `<p>Výplata ${esc(el.dataset.name)} zmizí z historie a částka se vrátí k výběru.</p>`, ok: 'Smazat', tone: 'danger', el: 'vyplata-smazat' }))) return;
     try { await data.teamPayoutVoid(el.dataset.arg); toast('Výplata smazána', { ico: 'trash' }); }
