@@ -11,7 +11,7 @@ import { use, reload } from '../remote.js';
 import { rowsOf } from './finance-live.js';
 import { WRITES } from '../config.js';
 
-const parse = v => { const t = String(v || '').replace(/[^\d.,]/g, ''); if (!/\d/.test(t)) return NaN; const m = t.match(/^(.*)[.,](\d{1,2})$/); return m ? Number(m[1].replace(/[.,]/g, '') + '.' + m[2]) : Number(t.replace(/[.,]/g, '')); };
+const parse = v => { if (/[-−–]/.test(String(v || ''))) return NaN; const t = String(v || '').replace(/[^\d.,]/g, ''); if (!/\d/.test(t)) return NaN; const m = t.match(/^(.*)[.,](\d{1,2})$/); return m ? Number(m[1].replace(/[.,]/g, '') + '.' + m[2]) : Number(t.replace(/[.,]/g, '')); };
 const draft = () => (ui.f.payDraft ||= {});
 document.addEventListener('input', e => { const el = e.target.closest?.('.pay-form [name]'); if (el) draft()[el.name] = el.value; });
 let saving = false;

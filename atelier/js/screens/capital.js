@@ -14,6 +14,7 @@ const KIND = { capital: 'Kapitál', expense: 'Výdaje' };
 const kindOf = x => x?.kind === 'expense' ? 'expense' : 'capital';
 // Accepts "2 500", "2 500 Kč", "2.500", "2500,50", "2,500.00": digits only, last , or . followed by 1–2 digits is the decimal mark.
 const parse = v => {
+  if (/[-−–]/.test(String(v || ''))) return NaN; // a minus must not silently turn into a positive amount
   const t = String(v || '').replace(/[^\d.,]/g, ''); if (!/\d/.test(t)) return NaN;
   const m = t.match(/^(.*)[.,](\d{1,2})$/);
   return m ? Number(m[1].replace(/[.,]/g, '') + '.' + m[2]) : Number(t.replace(/[.,]/g, ''));

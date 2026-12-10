@@ -4,11 +4,15 @@ import { refresh } from './ui.js';
 
 const cache = new Map();
 const MAX_AGE = 60_000;
+// Render epoch: main.js bumps it before every full render, use() stamps each resource with it. The resources stamped with
+// the current epoch are exactly what is on screen now, even if nothing re-rendered for a long time (unchanged data).
+let epoch = 0;
+export const beginRender = () => { epoch++; };
 
 export function use(key, loader) {
   let r = cache.get(key);
   if (!r) { r = { status: 'loading', data: null, error: null, at: 0, busy: false }; cache.set(key, r); }
-  r.loader = loader; r.usedAt = Date.now();
+  r.loader = loader; r.usedAt = Date.now(); r.epoch = epoch;
   if (!r.busy && (r.status === 'loading' || (r.status === 'ok' && Date.now() - r.at > MAX_AGE))) run(r, loader);
   return r;
 }
@@ -28,12 +32,12 @@ addEventListener('nk:items-fresh', () => { for (const [k, r] of cache) if (/^(or
 const same = (a, b) => { try { return JSON.stringify(a) === JSON.stringify(b); } catch { return false; } };
 // Someone is typing: a re-render would wipe what they typed, so background updates wait.
 export const typing = () => { const a = document.activeElement; return !!a && (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit)$/.test(a.type))); };
-// Background revalidation: what is on screen (used in the last 2 min) refreshes once a minute even when nobody clicks,
+// Background revalidation: what is on screen (used in the latest render) refreshes once a minute even when nobody clicks,
 // so changes made by teammates (focus, kapitál, objednávky) show up. Re-renders only when the data really changed.
 function tick() {
   if (document.visibilityState !== 'visible' || typing()) return;
   const t = Date.now();
-  for (const r of cache.values()) if (!r.busy && r.loader && r.status === 'ok' && t - r.usedAt < 120_000 && t - r.at > MAX_AGE) run(r, r.loader);
+  for (const r of cache.values()) if (!r.busy && r.loader && r.status === 'ok' && r.epoch === epoch && t - r.at > MAX_AGE) run(r, r.loader);
 }
 setInterval(tick, 15_000);
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') for (const r of cache.values()) r.at = Math.min(r.at, Date.now() - MAX_AGE - 1); tick(); });

@@ -23,7 +23,7 @@ import { gateHtml } from './screens/prihlaseni.js';
 import { auth, init as authInit, signIn, verifyTotp, signOut } from './auth.js';
 import { mode, data } from './data/index.js';
 import { CONNECTED, LIVE } from './config.js';
-import { peek } from './remote.js';
+import { peek, beginRender } from './remote.js';
 import { available as tuzkaOn } from './tuzka.js';
 import { profitPill } from './profit-pill.js';
 import { startTasksSync } from './tasks-sync.js';
@@ -173,6 +173,7 @@ function render() {
   document.querySelectorAll('[data-scroll]').forEach(el => { SCROLLS[el.dataset.scroll] = el.scrollTop; });
 
   app.className = '';
+  beginRender(); // what this render uses = what background refresh keeps fresh
   app.innerHTML = shell(r, scr.render(ctx)) + profitPill();
   const m = ui.modal;
   const base = !m || m.over ? (r.o && r.id !== 'objednavky' ? orderDetail(r.o, '#/' + r.path) : scr.layer?.(ctx) || '') : '';
