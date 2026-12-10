@@ -7,6 +7,7 @@
 import { esc, ago } from '../format.js';
 import { icon } from '../icons.js';
 import { data } from '../data/index.js';
+import { detail as customer } from './zakaznici-live.js';
 
 const COLS = [2, 3, 4, 6, 8, 12, 16];
 const PAGE = { paid: 60, all: 60, photos: 40 }, LIVE_EVERY = 8000;
@@ -26,7 +27,7 @@ const ERR = { SAFETY_REJECTED: 'Odmítnuto filtrem' };
 
 // One row shape for all sources: { id, at, cur (cursor), thumb:[path,bucket], full:[path,bucket], item, has_file, meta }
 function norm(x) {
-  if (W.src !== 'photos') return { id: x.id, at: x.at, cur: { at: x.at, id: x.id }, thumb: [x.thumb || x.preview, 'previews'], big: [x.preview || x.thumb, 'previews'], item: x.item, has_file: x.has_file };
+  if (W.src !== 'photos') return { id: x.id, at: x.at, cur: { at: x.at, id: x.id }, thumb: [x.thumb || x.preview, 'previews'], big: [x.preview || x.thumb, 'previews'], item: x.item, has_file: x.has_file, session: x.session };
   return { id: x.id, at: x.at, cur: { at: x.at, id: x.upload }, thumb: x.thumb ? [x.thumb, 'reference-thumbs'] : [x.path, 'references'], big: [x.path, 'references'], meta: x };
 }
 async function fetchPage(before, limit) {
@@ -155,12 +156,14 @@ function showLb(url, r, loading) {
   if (m) {
     if (m.safety) note.push(`<b>${esc(ERR.SAFETY_REJECTED)}</b>${m.safety_styles?.length ? ' · ' + esc(m.safety_styles.join(', ')) : ''}`);
     note.push(esc(ago(Date.parse(m.at))));
-    if (m.session) note.push(`<a href="#/zakaznici/${esc(m.session)}">${esc(m.ref || 'Zákazník')}</a>`);
   } else note.push(r.item ? (r.has_file ? 'Tiskový soubor' : 'Náhled, tiskový soubor zatím není') : 'Náhled');
   if (loading) note.push('načítám plné rozlišení…');
   W.lb.dataset.id = r.id; W.lb.hidden = false;
+  const ses = m?.session || r.session;
   W.lb.innerHTML = `<div class="lightbox zed-lb-in">${url ? `<img class="zoomable zed-lb-img" src="${esc(url)}" alt="" title="Kolečkem přiblížit, tažením posunout, dvojklik zpět">` : ''}
-    <span class="lb-note tiny">${note.join(' · ')}</span><button type="button" class="btn btn-icon lb-x" aria-label="Zavřít">${icon('x')}</button></div>`;
+    <span class="lb-note tiny">${note.join(' · ')}</span>
+    ${ses ? `<a class="btn btn-sm zed-cust" href="#/zed/z/${esc(ses)}">${icon('people', 16)}Otevřít zákazníka${m?.ref ? ' · ' + esc(m.ref) : ''}</a>` : ''}
+    <button type="button" class="btn btn-icon lb-x" aria-label="Zavřít">${icon('x')}</button></div>`;
 }
 function closeLb() { if (!W.lb) return; W.lb.hidden = true; W.lb.textContent = ''; delete W.lb.dataset.id; }
 
@@ -177,6 +180,8 @@ export default {
     else if (Date.now() - W.at > LIVE_EVERY) live();
     wake();
   },
+  // customer panel over the wall (#/zed/z/<session>); closing it comes back to the same place in the wall
+  layer: ({ r }) => (r.params[0] === 'z' && r.params[1] && data.sessionDetail ? customer(r.params[1], '#/zed') : ''),
   escape: () => { if (W.lb && !W.lb.hidden) { closeLb(); return true; } if (W.fs) { toggleFs(); return true; } return false; },
   keys: e => {
     if (!W.el?.isConnected) return;

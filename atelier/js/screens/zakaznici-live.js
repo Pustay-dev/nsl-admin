@@ -93,9 +93,9 @@ function row(x) {
     <td class="hide-sm muted small">${x.last_at ? ago(T(x.last_at)) : '—'}</td></tr>`;
 }
 
-function detail(id) {
+// close = where the panel's backdrop / × leads (Zeď opens the same panel over itself).
+export function detail(id, close = '#/zakaznici') {
   const r = use('sess:' + id, () => data.sessionDetail(id));
-  const close = '#/zakaznici';
   if (r.status === 'loading') { const x = (S.rows || []).find(y => y.id === id);
     return drawer({ el: 'detail-relace', label: 'Zákazník', title: `<h2 class="trunc">${esc(x ? who(x) : 'Načítám…')}</h2>`, body: `<div class="mini-stats"><div><span class="mini-v">${x?.generations ?? '…'}</span><span class="muted small">portrétů</span></div><div><span class="mini-v">${x?.orders ?? '…'}</span><span class="muted small">objednávek</span></div></div><p class="section-title">Galerie</p><div class="zl-gal">${'<span class="zl-img"><span class="skeleton"></span></span>'.repeat(Math.min(12, x?.generations || 6))}</div>`, close }); }
   if (r.status === 'error') return drawer({ el: 'detail-relace', label: 'Zákazník', title: '<h2>Nepodařilo se načíst</h2>', body: `<p class="muted">${esc(r.error?.message || '')}</p>`, close });
@@ -143,6 +143,8 @@ export default {
     return `<div class="page customers">${head}<section class="card${S.busy ? ' zl-busy' : ''}" data-el="seznam-relaci" aria-busy="${S.busy ? 'true' : 'false'}">${tools}${S.error && S.rows ? `<p class="muted small">${esc(S.error)}</p>` : ''}${list}</section></div>`;
   },
   layer: ({ r }) => (r.params[0] ? detail(r.params[0]) : ''),
+  // the customer panel also opens over Zeď (#/zed/z/<session>): its buttons work there too
+  shared: ['zl-order', 'zl-err-all', 'zl-gal-all', 'zl-refs', 'zl-img', 'zl-ref', 'zl-ask', 'zl-inbox'],
   after() { if (!S.jumpErr) return; const el = document.getElementById('zl-errors'); if (el) { S.jumpErr = false; el.scrollIntoView({ block: 'start' }); } },
   act: {
     'zl-reload': () => { S.keepAll = false; load(false); },
@@ -155,7 +157,7 @@ export default {
     'zl-gal-all': el => { S.galAll = el.dataset.arg; set({}); },
     'zl-refs': el => { S.refsOpen = el.dataset.arg; set({}); },
     'zl-img': async el => {
-      const id = location.hash.split('/')[2]?.split('?')[0], d = use('sess:' + id, () => data.sessionDetail(id)).data;
+      const id = location.hash.split('?')[0].split('/').pop(), d = use('sess:' + id, () => data.sessionDetail(id)).data;
       const i = (d?.images || []).find(x => x.id === el.dataset.arg); if (!i) return;
       const u = await data.signed?.(i.preview || i.thumb).catch(() => null);
       if (u) lightbox(u, 'Portrét', `${i.style || ''} · ${tShort(i.at)}`); else toast('Obrázek se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' });

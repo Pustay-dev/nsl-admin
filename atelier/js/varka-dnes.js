@@ -41,6 +41,7 @@ function label(o) {
   if (/CANCEL/.test(h)) return ['Chce zrušit', 'bad', 'Podrženo'];
   if (/SIZE/.test(h)) return ['Jiný rozměr', 'warn', 'Čeká na doplatek'];
   if (h) return ['Podrženo', 'warn', h.toLowerCase().replace(/_/g, ' ').slice(0, 24)];
+  if (o.plan?.forceable && o.plan.drop?.length) return ['Zrušený kus', 'lilac', 'Bez ' + dropTxt(o)];
   if (r.some(x => x.startsWith('stav blocked') || x.startsWith('stav queued') || x.includes('AI oprava'))) return ['Portrét v úpravě', 'lilac', 'Čeká na nový soubor'];
   if (r.includes('neúplná adresa')) return ['Chybí adresa', 'warn', 'Doplnit'];
   if (r.includes('chybí telefon')) return ['Chybí telefon', 'warn', 'Doplnit'];
@@ -50,11 +51,14 @@ function label(o) {
   if (r.includes('zákazník psal mail')) return answered ? ['Zákazník psal', 'ok', 'Odpovězeno'] : ['Zákazník psal', 'warn', 'Bez odpovědi'];
   return ['Výjimka', 'warn', r[0] || ''];
 }
-const canAdd = o => !o.clean && (o.reasons || []).every(SOFT);
+// Ruční přidání (Jakub 10. 12.): server vrací plan {forceable, blockers, drop}; drop = kusy, které se vynechají.
+const canAdd = o => !o.clean && (o.plan ? o.plan.forceable : (o.reasons || []).every(SOFT));
+const dropIds = o => new Set((o.plan?.drop || []).map(d => d.id));
+const dropTxt = o => (o.plan?.drop || []).map(d => String(d.size || '').replace('x', '×')).join(', ');
 
 function chosen() {
   const os = (D.d?.orders || []).filter(o => (o.clean && !D.off[o.order]) || (D.force[o.order] && canAdd(o)));
-  return { os, n: os.length, items: os.reduce((a, o) => a + (o.items || []).length, 0) };
+  return { os, n: os.length, items: os.reduce((a, o) => { const dr = o.clean ? new Set() : dropIds(o); return a + (o.items || []).filter(i => !dr.has(i.id)).length; }, 0) };
 }
 
 function hero() {
@@ -77,7 +81,7 @@ function cards(ex) {
     return `<article class="vd-card ${D.open === o.order ? 'is-open' : ''} ${on ? 'is-in' : ''}">
       <button type="button" class="vd-card-top" data-act="vd-open" data-arg="${esc(o.order)}">${first ? img(first.id, 'vd-th') : '<span class="vd-th vd-ph"></span>'}
         <span class="grow"><b>${esc(t)}</b><span class="muted tiny">${esc(o.name)}${(o.items || []).length > 1 ? ' · ' + o.items.length + NB + 'ks' : ''}</span></span></button>
-      <span class="vd-pill ${tone}">${esc(on ? 'Ve várce' : pill)}</span>
+      <span class="vd-pill ${on ? 'ok' : tone}" title="${esc(canAdd(o) ? (dropTxt(o) ? 'Vynechá se ' + dropTxt(o) : '') : (o.plan?.blockers || []).join(', '))}">${esc(on ? (dropTxt(o) ? 'Ve várce bez ' + dropTxt(o) : 'Ve várce') : pill)}</span>
       <div class="vd-acts">${canAdd(o) ? `<button type="button" class="vd-r ${on ? '' : 'go'}" data-act="vd-force" data-arg="${esc(o.order)}">${on ? 'Vyřadit' : 'Přidat do várky'}</button>` : ''}
         <button type="button" class="vd-r" data-act="vd-open" data-arg="${esc(o.order)}">${D.open === o.order ? 'Zavřít' : 'Detail'}</button></div></article>`; }).join('')}</div>`;
 }
@@ -146,11 +150,12 @@ export const act = {
   'vd-send': async () => {
     const c = chosen(); if (!c.n || D.busy) return;
     if (!(await confirm({ title: `Odeslat ${count(c.n, 'objednávku', 'objednávky', 'objednávek')}?`, ok: 'Odeslat várku', el: 'potvrdit-varku',
-      body: `<p>${count(c.items, 'portrét', 'portréty', 'portrétů')} → KvikTisk, po jedné objednávce každé 3${NB}min (asi ${c.n * 3}${NB}min). Nejde vrátit.</p>` }))) return;
+      body: `<p>${count(c.items, 'portrét', 'portréty', 'portrétů')} → KvikTisk, po jedné objednávce každé 3${NB}min (asi ${c.n * 3}${NB}min). Nejde vrátit.</p>`
+        + c.os.filter(o => !o.clean && D.force[o.order] && dropTxt(o)).map(o => `<p class="muted">${esc(o.name)}: vynechá se ${esc(dropTxt(o))}</p>`).join('') }))) return;
     D.busy = true; set({});
     try {
       const r = await data.batchSend(c.os.map(o => o.order), c.os.filter(o => !o.clean).map(o => o.order));
-      const skipped = (r.orders || []).filter(x => x.status === 'skipped');
+      const skipped = (r.orders || []).filter(x => x.status === 'skipped' || x.status === 'error');
       D.sent0 = c.items; D.off = {}; D.force = {};
       toast(`${count(r.queued, 'objednávka odchází', 'objednávky odcházejí', 'objednávek odchází')}${skipped.length ? `, ${skipped.length} vynecháno (${skipped.map(x => x.name).join(', ')})` : ''}`, { ico: 'send', tone: 'ok', ms: 8000 });
     } catch (e) { toast(e.message || 'Várku se nepodařilo odeslat.', { tone: 'warn', ico: 'alert', ms: 10000 }); }

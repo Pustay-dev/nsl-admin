@@ -40,3 +40,4 @@
   .zed { height: calc(100dvh - 56px - 76px - env(safe-area-inset-bottom)); }
   .zed-ctl { left: 8px; right: 8px; bottom: 8px; flex-wrap: wrap; justify-content: center; }
 }
+.zed-lb .zed-cust { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); pointer-events: auto; gap: 6px; }

@@ -9,17 +9,25 @@ import { use, reload } from '../remote.js';
 import { WRITES } from '../config.js';
 
 const TONES = ['lilac', 'mint', 'peach'];
-const parse = v => Number(String(v || '').replace(/\s| /g, '').replace(',', '.'));
+// Accepts "2 500", "2 500 Kč", "2.500", "2500,50", "2,500.00": digits only, last , or . followed by 1–2 digits is the decimal mark.
+const parse = v => {
+  const t = String(v || '').replace(/[^\d.,]/g, ''); if (!/\d/.test(t)) return NaN;
+  const m = t.match(/^(.*)[.,](\d{1,2})$/);
+  return m ? Number(m[1].replace(/[.,]/g, '') + '.' + m[2]) : Number(t.replace(/[.,]/g, ''));
+};
+// What the member typed survives re-renders (data refresh every minute redraws the whole card).
+const draft = () => (ui.f.capDraft ||= {});
+document.addEventListener('input', e => { const el = e.target.closest?.('.cap-form [name]'); if (el) draft()[el.name] = el.value; });
 const open = () => (ui.f.capOpen ||= {});
 let saving = false;
 
 function entryForm(r, x) { // x = záznam k úpravě, jinak nový
-  const today = dayKey(Date.now());
+  const today = dayKey(Date.now()), d = draft(), val = (k, def) => esc(d[k] ?? def);
   return `<form class="cap-form" data-submit="cap-save" data-el="kapital-formular"${x ? ` data-id="${esc(x.id)}"` : ''}>
-      ${r.has_name ? '' : '<input class="input cap-full" name="name" data-k="cap-name" maxlength="40" placeholder="Vaše jméno" aria-label="Vaše jméno" required>'}
-      <input class="input cap-full" name="title" data-k="cap-title" maxlength="120" placeholder="Za co (např. Meta reklama)" aria-label="Název výdaje" value="${esc(x?.title || '')}" required>
-      <input class="input tnum" name="amount" data-k="cap-amount" inputmode="decimal" placeholder="Částka Kč" aria-label="Částka (Kč)" value="${x ? String(x.amount).replace('.', ',') : ''}" required>
-      <input class="input" type="date" name="date" data-k="cap-date" aria-label="Datum" value="${esc(x?.date || today)}" max="${today}" required>
+      ${r.has_name ? '' : `<input class="input cap-full" name="name" data-k="cap-name" maxlength="40" placeholder="Vaše jméno" aria-label="Vaše jméno" value="${val('name', '')}" required>`}
+      <input class="input cap-full" name="title" data-k="cap-title" maxlength="120" placeholder="Za co (např. Meta reklama)" aria-label="Název výdaje" value="${val('title', x?.title || '')}" required>
+      <input class="input tnum" name="amount" data-k="cap-amount" inputmode="decimal" placeholder="Částka Kč" aria-label="Částka (Kč)" value="${val('amount', x ? String(x.amount).replace('.', ',') : '')}" required>
+      <input class="input" type="date" name="date" data-k="cap-date" aria-label="Datum" value="${val('date', x?.date || today)}" max="${today}" required>
       <div class="row cap-full"><button class="btn btn-primary btn-sm" ${saving ? 'disabled aria-busy="true"' : ''}>${icon('check', 16)}${x ? 'Uložit změnu' : 'Přidat výdaj'}</button>
         <button type="button" class="btn btn-sm btn-quiet" data-act="cap-cancel">Zrušit</button></div>
     </form>`;
@@ -66,9 +74,9 @@ export function capitalCard() {
 
 export const capitalAct = {
   'cap-toggle': el => { const o = open(), k = el.dataset.arg; o[k] = !o[k]; set({}); },
-  'cap-new': () => { ui.f.capEdit = 'new'; set({}); setTimeout(() => document.querySelector('.cap-form [name=name], .cap-form [name=title]')?.focus(), 30); },
-  'cap-edit': el => { ui.f.capEdit = el.dataset.arg; set({}); setTimeout(() => document.querySelector('.cap-form [name=title]')?.focus(), 30); },
-  'cap-cancel': () => { ui.f.capEdit = undefined; set({}); },
+  'cap-new': () => { ui.f.capEdit = 'new'; ui.f.capDraft = {}; set({}); setTimeout(() => document.querySelector('.cap-form [name=name], .cap-form [name=title]')?.focus(), 30); },
+  'cap-edit': el => { ui.f.capEdit = el.dataset.arg; ui.f.capDraft = {}; set({}); setTimeout(() => document.querySelector('.cap-form [name=title]')?.focus(), 30); },
+  'cap-cancel': () => { ui.f.capEdit = undefined; ui.f.capDraft = {}; set({}); },
   'cap-void': async el => {
     const ok = await confirm({ title: 'Smazat výdaj?', body: `<p>${esc(el.dataset.name)} zmizí z vašeho součtu.</p>`, ok: 'Smazat', tone: 'danger', el: 'kapital-smazat' });
     if (!ok) return;
@@ -80,12 +88,12 @@ export const capitalAct = {
     const id = form.dataset.id || null, title = form.title.value.trim(), amount = parse(form.amount.value), date = form.date.value, nameEl = form.elements.namedItem('name'), name = nameEl ? nameEl.value.trim() || null : null; // form.name is the form's own name attribute when the input is absent
     if (nameEl && !name) { nameEl.focus(); return; }
     if (!title) { form.title.focus(); return; }
-    if (!Number.isFinite(amount) || amount <= 0) { toast('Částka musí být kladné číslo, např. 2' + NB + '500', { tone: 'warn', ico: 'alert' }); form.amount.focus(); return; }
+    if (!Number.isFinite(amount) || amount <= 0) { toast('Částka musí být kladné číslo, např. 2' + NB + '500' + (form.amount.value ? ' (zadáno: „' + form.amount.value + '“)' : ''), { tone: 'warn', ico: 'alert' }); form.amount.focus(); return; }
     if (!date) { form.date.focus(); return; }
     saving = true; set({});
     try {
       await data.capitalEntrySave(id, date, amount, title, name);
-      ui.f.capEdit = undefined; toast((id ? 'Výdaj upraven' : 'Výdaj přidán') + NB + '(' + kc(amount) + ')');
+      ui.f.capEdit = undefined; ui.f.capDraft = {}; toast((id ? 'Výdaj upraven' : 'Výdaj přidán') + NB + '(' + kc(amount) + ')');
     } catch (e) {
       toast(/CAPITAL_DATE/.test(String(e?.code || e?.message)) ? 'Datum nesmí být v budoucnosti.' : (e?.message || 'Uložení se nepovedlo'), { tone: 'warn', ico: 'alert' });
     } finally { saving = false; reload('capital'); }
