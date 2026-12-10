@@ -77,8 +77,8 @@ export const capitalAct = {
     finally { reload('capital'); }
   },
   'cap-save': async form => {
-    const id = form.dataset.id || null, title = form.title.value.trim(), amount = parse(form.amount.value), date = form.date.value, name = form.name?.value.trim() || null;
-    if (form.name && !name) { form.name.focus(); return; }
+    const id = form.dataset.id || null, title = form.title.value.trim(), amount = parse(form.amount.value), date = form.date.value, nameEl = form.elements.namedItem('name'), name = nameEl ? nameEl.value.trim() || null : null; // form.name is the form's own name attribute when the input is absent
+    if (nameEl && !name) { nameEl.focus(); return; }
     if (!title) { form.title.focus(); return; }
     if (!Number.isFinite(amount) || amount <= 0) { toast('Částka musí být kladné číslo, např. 2' + NB + '500', { tone: 'warn', ico: 'alert' }); form.amount.focus(); return; }
     if (!date) { form.date.focus(); return; }
