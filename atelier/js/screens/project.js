@@ -42,10 +42,11 @@ export function projectCard() {
 function payForm(today) {
   const d = draft(), val = (k, def) => esc(d[k] ?? def);
   return `<form class="cap-form pay-form" data-submit="pay-save" data-el="vyplata-formular">
+      <select class="input cap-full" name="who" data-k="pay-who" aria-label="Za koho">${[['me', 'Výběr pro mě'], ['firma', 'Výběr za Firmu']].map(([k, l]) => `<option value="${k}" ${val('who', 'me') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <input class="input tnum" name="amount" data-k="pay-amount" inputmode="decimal" placeholder="Částka Kč" aria-label="Částka (Kč)" value="${val('amount', '')}" required>
       <input class="input" type="date" name="date" data-k="pay-date" aria-label="Datum" value="${val('date', today)}" max="${today}" required>
       <input class="input cap-full" name="note" data-k="pay-note" maxlength="200" placeholder="Poznámka (nepovinné)" aria-label="Poznámka" value="${val('note', '')}">
-      <div class="row cap-full"><button class="btn btn-primary btn-sm" ${saving ? 'disabled aria-busy="true"' : ''}>${icon('check', 16)}Zapsat výplatu</button>
+      <div class="row cap-full"><button class="btn btn-primary btn-sm" ${saving ? 'disabled aria-busy="true"' : ''}>${icon('check', 16)}Zapsat výběr</button>
         <button type="button" class="btn btn-sm btn-quiet" data-act="pay-cancel">Zrušit</button></div>
     </form>`;
 }
@@ -67,11 +68,11 @@ export function payoutsCard() {
   return `<section class="card a-payouts" aria-labelledby="h-pay" data-el="vyplaty">
     ${head(`podíl <b>${kc(share)}</b>`)}
     ${(d.members || []).length ? `<ul class="pay-members">${d.members.map(member).join('')}</ul>` : '<p class="muted small">Zatím nikdo nemá zapsané jméno v Kapitálu týmu.</p>'}
-    ${WRITES ? (ui.f.payNew ? payForm(today) : `<button type="button" class="btn btn-sm btn-soft cap-add" data-act="pay-new">${icon('coins', 16)}Zapsat výplatu</button>`) : ''}
+    ${WRITES ? (ui.f.payNew ? payForm(today) : `<button type="button" class="btn btn-sm btn-soft cap-add" data-act="pay-new">${icon('coins', 16)}Zapsat výběr</button>`) : ''}
     ${rows.length ? `<details class="pay-hist" ${ui.f.payHist ? 'open' : ''} data-act="pay-hist"><summary class="small">Historie výplat (${rows.length})</summary><ul class="cap-entries pay-rows">${rows.map(x => `<li class="cap-entry">
         <span class="muted tiny tnum cap-date">${dateShort(Date.parse(x.date + 'T12:00:00'))}</span>
         <span class="grow small"><b>${esc(x.name)}</b>${x.note ? ' · ' + esc(x.note) : ''}</span><b class="tnum small">${kc(x.amount)}</b>
-        ${x.mine && WRITES ? `<button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="pay-void" data-arg="${esc(x.id)}" data-name="${esc(kc(x.amount))}" aria-label="Smazat výplatu" title="Smazat">${icon('trash', 14)}</button>` : ''}
+        ${(x.mine || x.company) && WRITES ? `<button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="pay-void" data-arg="${esc(x.id)}" data-name="${esc(kc(x.amount))}" aria-label="Smazat výplatu" title="Smazat">${icon('trash', 14)}</button>` : ''}
       </li>`).join('')}</ul></details>` : ''}
   </section>`;
 }
@@ -81,17 +82,17 @@ export const payoutAct = {
   'pay-cancel': () => { ui.f.payNew = false; ui.f.payDraft = {}; set({}); },
   'pay-hist': el => { setTimeout(() => { ui.f.payHist = el.open; }, 0); },
   'pay-void': async el => {
-    if (!(await confirm({ title: 'Smazat výplatu?', body: `<p>Výplata ${esc(el.dataset.name)} zmizí z historie a částka se vám vrátí k výběru.</p>`, ok: 'Smazat', tone: 'danger', el: 'vyplata-smazat' }))) return;
+    if (!(await confirm({ title: 'Smazat výplatu?', body: `<p>Výplata ${esc(el.dataset.name)} zmizí z historie a částka se vrátí k výběru.</p>`, ok: 'Smazat', tone: 'danger', el: 'vyplata-smazat' }))) return;
     try { await data.teamPayoutVoid(el.dataset.arg); toast('Výplata smazána', { ico: 'trash' }); }
     catch (e) { toast(e?.message || 'Smazání se nepovedlo', { tone: 'warn', ico: 'alert' }); }
     finally { reload('payouts'); }
   },
   'pay-save': async form => {
-    const amount = parse(form.amount.value), date = form.date.value, note = form.note.value.trim() || null;
+    const amount = parse(form.amount.value), date = form.date.value, note = form.note.value.trim() || null, company = form.elements.namedItem('who')?.value === 'firma';
     if (!Number.isFinite(amount) || amount <= 0) { toast('Částka musí být kladné číslo, např. 2' + NB + '500', { tone: 'warn', ico: 'alert' }); form.amount.focus(); return; }
     if (!date) { form.date.focus(); return; }
     saving = true; set({});
-    try { await data.teamPayoutSave(date, amount, note); ui.f.payNew = false; ui.f.payDraft = {}; toast('Výplata zapsána' + NB + '(' + kc(amount) + ')', { ico: 'coins' }); }
+    try { await data.teamPayoutSave(date, amount, note, company); ui.f.payNew = false; ui.f.payDraft = {}; toast((company ? 'Výběr Firmy zapsán' : 'Výběr zapsán') + NB + '(' + kc(amount) + ')', { ico: 'coins' }); }
     catch (e) { toast(e?.message || 'Zápis se nepovedl', { tone: 'warn', ico: 'alert' }); }
     finally { saving = false; reload('payouts'); }
   },
