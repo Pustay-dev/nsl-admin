@@ -466,5 +466,5 @@ export const customerPhotos = (safety, before, limit = 40) => rpc('admin_custome
 export const teamEntrySave = (id, date, amount, title, name, kind, company) => rpc('admin_team_entry_save', { p_id: id, p_date: date, p_amount: amount, p_title: title, p_name: name, p_kind: kind || 'capital', p_company: !!company });
 export const teamEntryVoid = id => rpc('admin_team_entry_void', { p_id: id });
 export const teamPayouts = () => rpc('admin_team_payouts');
-export const teamPayoutSave = (date, amount, note) => rpc('admin_team_payout_save', { p_date: date, p_amount: amount, p_note: note });
+export const teamPayoutSave = (date, amount, note, company) => rpc('admin_team_payout_record', { p_date: date, p_amount: amount, p_note: note, p_company: !!company });
 export const teamPayoutVoid = id => rpc('admin_team_payout_void', { p_id: id });
