@@ -24,11 +24,11 @@ document.addEventListener('input', e => { const el = e.target.closest?.('.cap-fo
 const open = () => (ui.f.capOpen ||= {});
 let saving = false;
 
-function entryForm(r, x) { // x = záznam k úpravě, jinak nový
+function entryForm(r, x, company = false) { // x = záznam k úpravě, jinak nový; company = výdaj Firmy
   const today = dayKey(Date.now()), d = draft(), val = (k, def) => esc(d[k] ?? def);
-  return `<form class="cap-form" data-submit="cap-save" data-el="kapital-formular"${x ? ` data-id="${esc(x.id)}"` : ''}>
-      ${r.has_name ? '' : `<input class="input cap-full" name="name" data-k="cap-name" maxlength="40" placeholder="Vaše jméno" aria-label="Vaše jméno" value="${val('name', '')}" required>`}
-      <select class="input cap-full" name="kind" data-k="cap-kind" aria-label="Druh záznamu">${['capital', 'expense'].map(k => `<option value="${k}" ${val('kind', d.kind || kindOf(x)) === k ? 'selected' : ''}>${k === 'capital' ? 'Kapitál (vložené peníze)' : 'Výdaj firmy (zaplaceno ze svého)'}</option>`).join('')}</select>
+  return `<form class="cap-form" data-submit="cap-save" data-el="kapital-formular"${x ? ` data-id="${esc(x.id)}"` : ''}${company ? ' data-company="1"' : ''}>
+      ${r.has_name || company ? '' : `<input class="input cap-full" name="name" data-k="cap-name" maxlength="40" placeholder="Vaše jméno" aria-label="Vaše jméno" value="${val('name', '')}" required>`}
+      ${company ? '' : `<select class="input cap-full" name="kind" data-k="cap-kind" aria-label="Druh záznamu">${['capital', 'expense'].map(k => `<option value="${k}" ${val('kind', d.kind || kindOf(x)) === k ? 'selected' : ''}>${k === 'capital' ? 'Kapitál (vložené peníze)' : 'Výdaj firmy (zaplaceno ze svého)'}</option>`).join('')}</select>`}
       <input class="input cap-full" name="title" data-k="cap-title" maxlength="120" placeholder="Za co (např. Meta reklama)" aria-label="Název výdaje" value="${val('title', x?.title || '')}" required>
       <input class="input tnum" name="amount" data-k="cap-amount" inputmode="decimal" placeholder="Částka Kč" aria-label="Částka (Kč)" value="${val('amount', x ? String(x.amount).replace('.', ',') : '')}" required>
       <input class="input" type="date" name="date" data-k="cap-date" aria-label="Datum" value="${val('date', x?.date || today)}" max="${today}" required>
@@ -52,23 +52,24 @@ export function capitalCard() {
   const fin = data.finance ? use('finance', () => data.finance()) : null, revenue = fin?.status === 'ok' && fin.data ? rowsOf(fin.data, 0).reduce((a, x) => a + x.revenue, 0) : 0;
   const base = revenue > 0 ? Math.max(revenue, total) : total, w = v => base ? Math.min(100, (v / base) * 100).toFixed(2) : 0;
   const ed = ui.f.capEdit; // 'new' | id záznamu | undefined
-  const entry = (m, x) => ed === x.id ? `<li class="cap-entry">${entryForm(d, x)}</li>` : `<li class="cap-entry">
+  const entry = (m, x) => ed === x.id ? `<li class="cap-entry">${entryForm(d, x, !!m.company)}</li>` : `<li class="cap-entry">
       <span class="muted tiny tnum cap-date">${dateShort(Date.parse(x.date + 'T12:00:00'))}</span>
-      <span class="grow small">${esc(x.title)}${kindOf(x) === 'expense' ? ' <span class="badge warn cap-tag">výdaj</span>' : ''}</span><b class="tnum small">${kc(x.amount)}</b>
-      ${m.mine && WRITES ? `<span class="cap-tools"><button type="button" class="btn btn-sm btn-quiet" data-act="cap-edit" data-arg="${esc(x.id)}" aria-label="Upravit výdaj ${esc(x.title)}">Upravit</button>
+      <span class="grow small">${esc(x.title)}${kindOf(x) === 'expense' && !m.company ? ' <span class="badge warn cap-tag">výdaj</span>' : ''}</span><b class="tnum small">${kc(x.amount)}</b>
+      ${(m.mine || m.company) && WRITES ? `<span class="cap-tools"><button type="button" class="btn btn-sm btn-quiet" data-act="cap-edit" data-arg="${esc(x.id)}" aria-label="Upravit výdaj ${esc(x.title)}">Upravit</button>
         <button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="cap-void" data-arg="${esc(x.id)}" data-name="${esc(x.title)}" aria-label="Smazat výdaj ${esc(x.title)}" title="Smazat">${icon('trash', 14)}</button></span>` : ''}
     </li>`;
   const member = (m, i) => {
-    const isOpen = !!open()[m.name] || (m.mine && !!ed), n = (m.entries || []).length;
+    const isOpen = !!open()[m.name] || (m.mine && !!ed && ed !== 'firma') || (m.company && (ed === 'firma' || (m.entries || []).some(x => x.id === ed)));
     return `<li class="cap-member" data-el="kapital-${i}">
       <button type="button" class="cap-row" data-act="cap-toggle" data-arg="${esc(m.name)}" aria-expanded="${isOpen}">
-        <span class="av ${TONES[i % TONES.length]}">${esc(m.name[0] || '?')}</span>
+        <span class="av ${m.company ? 'cap-co' : TONES[i % TONES.length]}">${m.company ? icon('bag', 16) : esc(m.name[0] || '?')}</span>
         <span class="grow cap-main"><span class="task-title"><b>${esc(m.name)}</b>${m.mine ? ' <span class="muted small">(vy)</span>' : ''}</span>
           <span class="progress thin cap-bar cap-stack" aria-hidden="true"><span data-css="width:${w(m.cap)}%"></span><span class="cap-exp" data-css="width:${w(m.exp)}%"></span></span></span>
-        <span class="cap-amt"><span class="tiny cap-line"><i class="cap-dot"></i>Kapitál <b class="tnum">${kc(m.cap)}</b></span><span class="tiny cap-line"><i class="cap-dot cap-exp"></i>Výdaje <b class="tnum">${kc(m.exp)}</b></span></span>
+        <span class="cap-amt">${m.company ? '' : `<span class="tiny cap-line"><i class="cap-dot"></i>Kapitál <b class="tnum">${kc(m.cap)}</b></span>`}<span class="tiny cap-line"><i class="cap-dot cap-exp"></i>Výdaje <b class="tnum">${kc(m.exp)}</b></span></span>
         <span class="cap-chev ${isOpen ? 'is-open' : ''}">${icon('chevR', 16)}</span>
       </button>
-      ${isOpen ? `<ul class="cap-entries">${(m.entries || []).map(x => entry(m, x)).join('') || '<li class="muted small cap-entry">Zatím žádný záznam.</li>'}</ul>` : ''}
+      ${isOpen ? `<ul class="cap-entries">${(m.entries || []).map(x => entry(m, x)).join('') || '<li class="muted small cap-entry">Zatím žádný záznam.</li>'}
+        ${m.company && WRITES ? `<li class="cap-entry">${ed === 'firma' ? entryForm(d, null, true) : `<button type="button" class="btn btn-sm btn-quiet" data-act="cap-new-co">${icon('plus', 14)}Přidat výdaj Firmy</button>`}</li>` : ''}</ul>` : ''}
     </li>`;
   };
   return `<section class="card a-capital" aria-labelledby="h-cap" data-el="kapital">
@@ -82,13 +83,14 @@ export const capitalAct = {
   'cap-toggle': el => { const o = open(), k = el.dataset.arg; o[k] = !o[k]; set({}); },
   'cap-new': () => { ui.f.capEdit = 'new'; ui.f.capDraft = {}; set({}); setTimeout(() => document.querySelector('.cap-form [name=name], .cap-form [name=title]')?.focus(), 30); },
   'cap-edit': el => { ui.f.capEdit = el.dataset.arg; ui.f.capDraft = {}; set({}); setTimeout(() => document.querySelector('.cap-form [name=title]')?.focus(), 30); },
+  'cap-new-co': () => { ui.f.capEdit = 'firma'; ui.f.capDraft = {}; set({}); setTimeout(() => document.querySelector('.cap-form [name=title]')?.focus(), 30); },
   'cap-cancel': () => { ui.f.capEdit = undefined; ui.f.capDraft = {}; set({}); },
   'cap-void': async el => {
-    const ok = await confirm({ title: 'Smazat výdaj?', body: `<p>${esc(el.dataset.name)} zmizí z vašeho součtu.</p>`, ok: 'Smazat', tone: 'danger', el: 'kapital-smazat' });
+    const ok = await confirm({ title: 'Smazat výdaj?', body: `<p>${esc(el.dataset.name)} zmizí ze součtu.</p>`, ok: 'Smazat', tone: 'danger', el: 'kapital-smazat' });
     if (!ok) return;
-    try { await data.capitalEntryVoid(el.dataset.arg); toast('Výdaj smazán', { ico: 'trash' }); }
+    try { await (data.teamEntryVoid || data.capitalEntryVoid)(el.dataset.arg); toast('Výdaj smazán', { ico: 'trash' }); }
     catch (e) { toast(e?.message || 'Smazání se nepovedlo', { tone: 'warn', ico: 'alert' }); }
-    finally { reload('capital'); }
+    finally { reload('capital'); reload('payouts'); }
   },
   'cap-save': async form => {
     const id = form.dataset.id || null, title = form.title.value.trim(), amount = parse(form.amount.value), date = form.date.value, nameEl = form.elements.namedItem('name'), name = nameEl ? nameEl.value.trim() || null : null; // form.name is the form's own name attribute when the input is absent
@@ -98,10 +100,12 @@ export const capitalAct = {
     if (!date) { form.date.focus(); return; }
     saving = true; set({});
     try {
-      await data.capitalEntrySave(id, date, amount, title, name, form.elements.namedItem('kind')?.value || 'capital');
+      const kind = form.elements.namedItem('kind')?.value || 'capital', company = !!form.dataset.company;
+      if (data.teamEntrySave) await data.teamEntrySave(id, date, amount, title, name, company ? 'expense' : kind, company);
+      else await data.capitalEntrySave(id, date, amount, title, name, kind);
       ui.f.capEdit = undefined; ui.f.capDraft = {}; toast((id ? 'Záznam upraven' : 'Záznam přidán') + NB + '(' + kc(amount) + ')');
     } catch (e) {
       toast(/CAPITAL_DATE/.test(String(e?.code || e?.message)) ? 'Datum nesmí být v budoucnosti.' : (e?.message || 'Uložení se nepovedlo'), { tone: 'warn', ico: 'alert' });
-    } finally { saving = false; reload('capital'); }
+    } finally { saving = false; reload('capital'); reload('payouts'); }
   },
 };
