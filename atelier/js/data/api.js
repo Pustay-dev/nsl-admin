@@ -34,7 +34,7 @@ async function sb() {
 
 const MESSAGES = {
   ADMIN_MFA_REQUIRED: 'Je potřeba druhý faktor.',
-  PAYOUT_OVER_SHARE: 'Výplata by přesáhla váš podíl na zisku.',
+  PAYOUT_OVER_SHARE: 'Výběr by přesáhl poskytnutý kapitál a podíl na zisku dohromady.',
   PAYOUT_NAME_MISSING: 'Nejdřív si v Kapitálu týmu zapište jméno.',
   PAYOUT_AMOUNT_INVALID: 'Částka musí být kladné číslo.',
   PAYOUT_DATE_INVALID: 'Datum nesmí být v budoucnosti.',

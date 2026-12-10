@@ -1,7 +1,8 @@
 // Kapitál projektu + Výplaty (Dnes, pravý sloupec). Kapitál projektu = jeden pruh všech tržeb od startu: reklama, tisk a doprava,
 // AI, ostatní (poplatky, předplatná) a výdaje z Kapitálu týmu (členové i Firma); zbytek je zisk. Čísla jako Finance (rowsOf).
 // Výplaty: každý zapíše svou výplatu, historie je vidět všem. Do pruhu nevstupují, jen snižují, kolik má člen ještě k výběru.
-// Limit (součet výplat ≤ podíl) hlídá DB v admin_team_payout_save; podíl = (zisk − výdaje) / 4 z private.team_share().
+// Limit (součet výběrů ≤ poskytnutý kapitál + podíl) hlídá DB v admin_team_payout_record; podíl = (zisk − výdaje) / 4 z private.team_share().
+// Výběr se nejdřív odečte od kapitálu (vrácení), pak od podílu.
 import { ui, set, toast, confirm } from '../ui.js';
 import { esc, kc, pct, dayKey, dateShort, NB } from '../format.js';
 import { icon } from '../icons.js';
@@ -61,10 +62,15 @@ export function payoutsCard() {
     return `<section class="card a-payouts" aria-labelledby="h-pay" data-el="vyplaty">${head('')}<p class="muted small">${off ? 'Ještě není zapnuté v databázi.' : esc(r.error?.message || 'Nepodařilo se načíst.')}</p></section>`;
   }
   const d = r.data, share = Number(d.share || 0), today = dayKey(Date.now()), rows = d.rows || [];
-  const member = m => { const paid = Number(m.paid || 0), left = share - paid;
+  // Výběr jde nejdřív z poskytnutého kapitálu (vrácení), pak z podílu na zisku. Záznamy kapitálu se tím nemění.
+  const member = m => {
+    const paid = Number(m.paid || 0), cap = Number(m.capital || 0), total = cap + share;
+    const capLeft = Math.max(cap - paid, 0), shareLeft = Math.max(share - Math.max(paid - cap, 0), 0), w = v => total > 0 ? Math.min(100, (v / total) * 100).toFixed(2) : 0;
     return `<li class="pay-member"><span class="grow"><b>${esc(m.name)}</b>${m.mine ? ' <span class="muted small">(vy)</span>' : m.company ? ' <span class="muted small">(zůstává ve firmě)</span>' : ''}
-        <span class="progress thin cap-bar" aria-hidden="true"><span data-css="width:${share > 0 ? Math.min(100, (paid / share) * 100).toFixed(2) : 0}%"></span></span></span>
-      <span class="cap-amt"><span class="tiny cap-line">vybráno <b class="tnum">${kc(paid)}</b></span><span class="tiny cap-line muted">zbývá ${kc(Math.max(left, 0))}</span></span></li>`; };
+        <span class="progress thin cap-bar pay-stack" aria-hidden="true"><span class="pay-paid" data-css="width:${w(Math.min(paid, total))}%"></span><span class="pay-cap" data-css="width:${w(capLeft)}%"></span><span class="pay-share" data-css="width:${w(shareLeft)}%"></span></span>
+        <span class="muted tiny">vybráno ${kc(paid)}</span></span>
+      <span class="cap-amt">${cap ? `<span class="tiny cap-line"><i class="cap-dot"></i>kapitál <b class="tnum">${kc(capLeft)}</b></span>` : ''}<span class="tiny cap-line"><i class="cap-dot pj-profit"></i>podíl <b class="tnum">${kc(shareLeft)}</b></span>
+        <span class="tiny cap-line">k výběru <b class="tnum">${kc(capLeft + shareLeft)}</b></span></span></li>`; };
   return `<section class="card a-payouts" aria-labelledby="h-pay" data-el="vyplaty">
     ${head(`podíl <b>${kc(share)}</b>`)}
     ${(d.members || []).length ? `<ul class="pay-members">${d.members.map(member).join('')}</ul>` : '<p class="muted small">Zatím nikdo nemá zapsané jméno v Kapitálu týmu.</p>'}

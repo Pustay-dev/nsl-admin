@@ -70,7 +70,8 @@ tr.flash td { animation: flash 1.6s var(--ease); }
 .av.cap-co { background: var(--warn-soft); color: var(--warn); }
 .pay-members { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
 .pay-member { display: flex; align-items: center; gap: var(--s-3); } .pay-member .cap-bar { display: block; margin: 4px 0 0; }
-.pay-member .cap-bar span { background: var(--ok-dot); }
+.pay-member .cap-bar.pay-stack { display: flex; } .pay-stack span { border-radius: 0; flex: none; }
+.pay-stack .pay-paid { background: var(--ink-3); } .pay-stack .pay-cap { background: var(--lilac-600); } .pay-stack .pay-share { background: var(--ok-dot); }
 .pay-hist { margin-top: var(--s-3); } .pay-hist summary { cursor: pointer; color: var(--ink-2); } .pay-rows { padding-left: 0; margin-top: var(--s-2); }
 .a-ops { grid-column: span 12; }
 
