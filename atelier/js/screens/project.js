@@ -61,7 +61,7 @@ export function payoutsCard() {
   }
   const d = r.data, share = Number(d.share || 0), today = dayKey(Date.now()), rows = d.rows || [];
   const member = m => { const paid = Number(m.paid || 0), left = share - paid;
-    return `<li class="pay-member"><span class="grow"><b>${esc(m.name)}</b>${m.mine ? ' <span class="muted small">(vy)</span>' : ''}
+    return `<li class="pay-member"><span class="grow"><b>${esc(m.name)}</b>${m.mine ? ' <span class="muted small">(vy)</span>' : m.company ? ' <span class="muted small">(zůstává ve firmě)</span>' : ''}
         <span class="progress thin cap-bar" aria-hidden="true"><span data-css="width:${share > 0 ? Math.min(100, (paid / share) * 100).toFixed(2) : 0}%"></span></span></span>
       <span class="cap-amt"><span class="tiny cap-line">vybráno <b class="tnum">${kc(paid)}</b></span><span class="tiny cap-line muted">zbývá ${kc(Math.max(left, 0))}</span></span></li>`; };
   return `<section class="card a-payouts" aria-labelledby="h-pay" data-el="vyplaty">
