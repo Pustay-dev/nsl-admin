@@ -75,7 +75,6 @@ export function capitalCard() {
     ${head(revenue > 0 ? `<b>${pct((total / revenue) * 100)}</b> tržeb` : `celkem <b>${kc(total)}</b>`)}
     ${members.length ? `<ul class="cap-members" aria-label="Kapitál a výdaje členů">${members.map(member).join('')}</ul>` : '<p class="muted small">Zatím nikdo nic nezapsal.</p>'}
     ${WRITES ? (ed === 'new' ? entryForm(d) : `<button type="button" class="btn btn-sm btn-soft cap-add" data-act="cap-new">${icon('plus', 16)}Přidat kapitál nebo výdaj</button>`) : ''}
-    <p class="muted tiny">Celkem kapitál ${kc(capSum)} a výdaje ${kc(expSum)}.${revenue > 0 ? ` Pruh ukazuje díl ze všech tržeb (${kc(revenue)}).` : ''} Každý zapisuje jen své, do zisku nevstupuje.</p>
   </section>`;
 }
 
