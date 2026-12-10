@@ -40,14 +40,14 @@ export function projectCard() {
   </section>`;
 }
 
-function payForm(today) {
+function payForm(today, x) { // x = výběr k úpravě
   const d = draft(), val = (k, def) => esc(d[k] ?? def);
-  return `<form class="cap-form pay-form" data-submit="pay-save" data-el="vyplata-formular">
-      <select class="input cap-full" name="who" data-k="pay-who" aria-label="Za koho">${[['me', 'Výběr pro mě'], ['firma', 'Výběr za Firmu']].map(([k, l]) => `<option value="${k}" ${val('who', 'me') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <input class="input tnum" name="amount" data-k="pay-amount" inputmode="decimal" placeholder="Částka Kč" aria-label="Částka (Kč)" value="${val('amount', '')}" required>
-      <input class="input" type="date" name="date" data-k="pay-date" aria-label="Datum" value="${val('date', today)}" max="${today}" required>
-      <input class="input cap-full" name="note" data-k="pay-note" maxlength="200" placeholder="Poznámka (nepovinné)" aria-label="Poznámka" value="${val('note', '')}">
-      <div class="row cap-full"><button class="btn btn-primary btn-sm" ${saving ? 'disabled aria-busy="true"' : ''}>${icon('check', 16)}Zapsat výběr</button>
+  return `<form class="cap-form pay-form" data-submit="pay-save" data-el="vyplata-formular"${x ? ` data-id="${esc(x.id)}"` : ''}>
+      ${x ? '' : `<select class="input cap-full" name="who" data-k="pay-who" aria-label="Za koho">${[['me', 'Výběr pro mě'], ['firma', 'Výběr za Firmu']].map(([k, l]) => `<option value="${k}" ${val('who', 'me') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
+      <input class="input tnum" name="amount" data-k="pay-amount" inputmode="decimal" placeholder="Částka Kč" aria-label="Částka (Kč)" value="${val('amount', x ? String(x.amount).replace('.', ',') : '')}" required>
+      <input class="input" type="date" name="date" data-k="pay-date" aria-label="Datum" value="${val('date', x?.date || today)}" max="${today}" required>
+      <input class="input cap-full" name="note" data-k="pay-note" maxlength="200" placeholder="Poznámka (nepovinné)" aria-label="Poznámka" value="${val('note', x?.note || '')}">
+      <div class="row cap-full"><button class="btn btn-primary btn-sm" ${saving ? 'disabled aria-busy="true"' : ''}>${icon('check', 16)}${x ? 'Uložit změnu' : 'Zapsat výběr'}</button>
         <button type="button" class="btn btn-sm btn-quiet" data-act="pay-cancel">Zrušit</button></div>
     </form>`;
 }
@@ -69,15 +69,16 @@ export function payoutsCard() {
     return `<li class="pay-member"><span class="grow"><b>${esc(m.name)}</b>${m.mine ? ' <span class="muted small">(vy)</span>' : m.company ? ' <span class="muted small">(zůstává ve firmě)</span>' : ''}
         <span class="progress thin cap-bar pay-stack" aria-hidden="true"><span class="pay-paid" data-css="width:${w(Math.min(paid, total))}%"></span><span class="pay-cap" data-css="width:${w(capLeft)}%"></span><span class="pay-share" data-css="width:${w(shareLeft)}%"></span></span>
         <span class="muted tiny">vybráno ${kc(paid)}</span></span>
-      <span class="cap-amt">${cap ? `<span class="tiny cap-line"><i class="cap-dot"></i>kapitál <b class="tnum">${kc(capLeft)}</b></span>` : ''}<span class="tiny cap-line"><i class="cap-dot pj-profit"></i>podíl <b class="tnum">${kc(shareLeft)}</b></span>
+      <span class="cap-amt">${cap ? `<span class="tiny cap-line"><i class="cap-dot cap-exp"></i>kapitál <b class="tnum">${kc(capLeft)}</b></span>` : ''}<span class="tiny cap-line"><i class="cap-dot pj-profit"></i>podíl <b class="tnum">${kc(shareLeft)}</b></span>
         <span class="tiny cap-line">k výběru <b class="tnum">${kc(capLeft + shareLeft)}</b></span></span></li>`; };
   return `<section class="card a-payouts" aria-labelledby="h-pay" data-el="vyplaty">
     ${head(`podíl <b>${kc(share)}</b>`)}
     ${(d.members || []).length ? `<ul class="pay-members">${d.members.map(member).join('')}</ul>` : '<p class="muted small">Zatím nikdo nemá zapsané jméno v Kapitálu týmu.</p>'}
     ${WRITES ? (ui.f.payNew ? payForm(today) : `<button type="button" class="btn btn-sm btn-soft cap-add" data-act="pay-new">${icon('coins', 16)}Zapsat výběr</button>`) : ''}
-    ${rows.length ? `<div class="pay-hist"><button type="button" class="btn btn-sm btn-quiet pay-hist-btn" data-act="pay-hist" aria-expanded="${!!ui.f.payHist}"><span class="cap-chev ${ui.f.payHist ? 'is-open' : ''}">${icon('chevR', 14)}</span>Historie výběrů (${rows.length})</button>${ui.f.payHist ? `<ul class="cap-entries pay-rows">${rows.map(x => `<li class="cap-entry">
+    ${rows.length ? `<div class="pay-hist"><button type="button" class="btn btn-sm btn-quiet pay-hist-btn" data-act="pay-hist" aria-expanded="${!!ui.f.payHist}"><span class="cap-chev ${ui.f.payHist ? 'is-open' : ''}">${icon('chevR', 14)}</span>Historie výběrů (${rows.length})</button>${ui.f.payHist ? `<ul class="cap-entries pay-rows">${rows.map(x => ui.f.payEdit === x.id ? `<li class="cap-entry">${payForm(today, x)}</li>` : `<li class="cap-entry">
         <span class="muted tiny tnum cap-date">${dateShort(Date.parse(x.date + 'T12:00:00'))}</span>
         <span class="grow small"><b>${esc(x.name)}</b>${x.note ? ' · ' + esc(x.note) : ''}</span><b class="tnum small">${kc(x.amount)}</b>
+        ${(x.mine || x.company) && WRITES && data.teamPayoutUpdate ? `<button type="button" class="btn btn-sm btn-quiet" data-act="pay-edit" data-arg="${esc(x.id)}">Upravit</button>` : ''}
         ${(x.mine || x.company) && WRITES ? `<button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="pay-void" data-arg="${esc(x.id)}" data-name="${esc(kc(x.amount))}" aria-label="Smazat výplatu" title="Smazat">${icon('trash', 14)}</button>` : ''}
       </li>`).join('')}</ul>` : ''}</div>` : ''}
   </section>`;
@@ -85,7 +86,8 @@ export function payoutsCard() {
 
 export const payoutAct = {
   'pay-new': () => { ui.f.payNew = true; ui.f.payDraft = {}; set({}); setTimeout(() => document.querySelector('.pay-form [name=amount]')?.focus(), 30); },
-  'pay-cancel': () => { ui.f.payNew = false; ui.f.payDraft = {}; set({}); },
+  'pay-cancel': () => { ui.f.payNew = false; ui.f.payEdit = undefined; ui.f.payDraft = {}; set({}); },
+  'pay-edit': el => { ui.f.payEdit = el.dataset.arg; ui.f.payNew = false; ui.f.payDraft = {}; set({}); setTimeout(() => document.querySelector('.pay-form [name=amount]')?.focus(), 30); },
   'pay-hist': () => { ui.f.payHist = !ui.f.payHist; set({}); },
   'pay-void': async el => {
     if (!(await confirm({ title: 'Smazat výplatu?', body: `<p>Výplata ${esc(el.dataset.name)} zmizí z historie a částka se vrátí k výběru.</p>`, ok: 'Smazat', tone: 'danger', el: 'vyplata-smazat' }))) return;
@@ -98,7 +100,9 @@ export const payoutAct = {
     if (!Number.isFinite(amount) || amount <= 0) { toast('Částka musí být kladné číslo, např. 2' + NB + '500', { tone: 'warn', ico: 'alert' }); form.amount.focus(); return; }
     if (!date) { form.date.focus(); return; }
     saving = true; set({});
-    try { await data.teamPayoutSave(date, amount, note, company); ui.f.payNew = false; ui.f.payDraft = {}; toast((company ? 'Výběr Firmy zapsán' : 'Výběr zapsán') + NB + '(' + kc(amount) + ')', { ico: 'coins' }); }
+    const id = form.dataset.id || null;
+    try { if (id) await data.teamPayoutUpdate(id, date, amount, note); else await data.teamPayoutSave(date, amount, note, company);
+      ui.f.payNew = false; ui.f.payEdit = undefined; ui.f.payDraft = {}; toast((id ? 'Výběr upraven' : company ? 'Výběr Firmy zapsán' : 'Výběr zapsán') + NB + '(' + kc(amount) + ')', { ico: 'coins' }); }
     catch (e) { toast(e?.message || 'Zápis se nepovedl', { tone: 'warn', ico: 'alert' }); }
     finally { saving = false; reload('payouts'); }
   },

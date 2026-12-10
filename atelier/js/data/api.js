@@ -468,3 +468,4 @@ export const teamEntryVoid = id => rpc('admin_team_entry_void', { p_id: id });
 export const teamPayouts = () => rpc('admin_team_payouts');
 export const teamPayoutSave = (date, amount, note, company) => rpc('admin_team_payout_record', { p_date: date, p_amount: amount, p_note: note, p_company: !!company });
 export const teamPayoutVoid = id => rpc('admin_team_payout_void', { p_id: id });
+export const teamPayoutUpdate = (id, date, amount, note) => rpc('admin_team_payout_update', { p_id: id, p_date: date, p_amount: amount, p_note: note });
