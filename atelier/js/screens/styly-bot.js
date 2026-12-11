@@ -10,7 +10,7 @@ import { use, reload } from '../remote.js';
 
 const BOT = 'scheduled-creative-director';
 const busy = new Set();
-const STAGE = { test: 'Návrh: otestovat', 'test-new': 'Nové styly: otestovat', launch: 'Hotovo: zveřejnit', 'launch-new': 'Nové styly: zveřejnit' };
+const STAGE = { test: 'Krok 1 ze 2: otestovat', 'test-new': 'Krok 1 ze 2: otestovat nový styl', launch: 'Krok 2 ze 2: zveřejnit', 'launch-new': 'Krok 2 ze 2: zveřejnit nový styl' };
 const TEST = { queued: 'čeká', dispatched: 'běží', done: 'hotovo', failed: 'selhal', needs_review: 'nejasné' };
 const when = t => `${dateLong(new Date(t).getTime())} ${new Date(t).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}`;
 
@@ -18,6 +18,9 @@ function shot(path) {
   const r = use('sbimg:' + path, () => data.signed(path, 'prompt-tests'));
   return r.data ? `<a href="${esc(r.data)}" target="_blank" rel="noopener" class="bot-shot"><img src="${esc(r.data)}" alt="Testovací portrét" loading="lazy"></a>` : '<span class="bot-shot is-empty"></span>';
 }
+
+// approved tests the bot has not reviewed yet (it checks every 15 min); shown with the open ones so nothing looks lost
+const running = p => p.status === 'applied' && p.body?.phase === 'production' && !p.bot && Date.now() - new Date(p.decided_at).getTime() < 2 * 864e5;
 
 function proposal(p) {
   const b = p.body || {}, stage = b.bot?.stage || b.phase, open = p.status === 'review' && new Date(p.expires_at) > new Date();
@@ -31,7 +34,9 @@ function proposal(p) {
       ${a.qa?.notes ? `<p class="muted tiny">Kontrola bota: ${esc(a.qa.notes)}</p>` : ''}</li>`;
   }).join('');
   const verdict = p.bot?.note ? `<div class="note">${icon('eye', 18)}<p><b>Bot po testu:</b> ${esc(p.bot.note)}</p></div>` : '';
-  const state = open ? '' : `<span class="badge ${p.status === 'applied' ? 'ok' : 'neutral'}">${p.status === 'applied' ? 'schváleno ' + esc(when(p.decided_at)) : p.status === 'rejected' ? 'zamítnuto' : 'ignorováno'}</span>`;
+  const testing = running(p);
+  const state = open ? '' : testing ? '<span class="badge warn">testuje se, bot výsledky zkontroluje (do ~20 min)</span>'
+    : `<span class="badge ${p.status === 'applied' ? 'ok' : 'neutral'}">${p.status === 'applied' ? 'schváleno ' + esc(when(p.decided_at)) : p.status === 'rejected' ? 'zamítnuto' : 'ignorováno'}</span>`;
   const foot = open ? `<div class="actions">
       <button type="button" class="btn" data-act="sb-decide" data-arg="${esc(p.id)}" data-v="no" ${busy.has(p.id) ? 'disabled' : ''}>Zamítnout</button>
       <button type="button" class="btn btn-primary" data-act="sb-decide" data-arg="${esc(p.id)}" data-v="yes" ${busy.has(p.id) ? 'disabled' : ''}>${paid ? `Otestovat (≈ ${kc(price)})` : 'Zveřejnit'}</button></div>` : '';
@@ -46,11 +51,12 @@ export function botSection() {
   if (r.status !== 'ok') return `<section class="card" data-el="navrhar-stylu"><div class="card-head"><h2>Návrhář stylů</h2></div><p class="muted small">${r.status === 'error' ? esc(r.error?.message || 'Návrhy se nepodařilo načíst.') : 'Načítám návrhy…'}</p></section>`;
   const mine = (r.data || []).filter(p => p.created_by === BOT);
   const open = mine.filter(p => p.status === 'review' && new Date(p.expires_at) > new Date());
-  const recent = mine.filter(p => !open.includes(p)).slice(0, 15);
+  const busyNow = mine.filter(running);
+  const recent = mine.filter(p => !open.includes(p) && !busyNow.includes(p)).slice(0, 15);
   return `<section class="card" data-el="navrhar-stylu">
     <div class="card-head"><h2>Návrhář stylů</h2><span class="meta">${open.length ? open.length + ' čeká na vás' : 'nic nečeká'}</span></div>
-    <p class="muted small">Bot každý den v 7:00 navrhne vylepšení slabých stylů a nové styly. Když návrh necháte bez kliknutí, ráno ho nahradí nový a starý se přesune do Starých návrhů. Otestovat = placené testy na 3 testovacích fotkách. Po testu bot sám zkontroluje obrázky a pošle balík k zveřejnění. Bez vašeho kliknutí se nic nestane.</p>
-    ${open.map(proposal).join('') || ''}${recent.length ? `<details class="bot-old"><summary class="small">Staré návrhy (${recent.length})</summary>${recent.map(proposal).join('')}</details>` : ''}
+    <p class="muted small">Bot každý den v 7:00 navrhne vylepšení slabých stylů a nové styly. Vždy jen 2 kliky: Otestovat (placené testy na 3 testovacích fotkách), pak Zveřejnit, které bot připraví, když testy projdou. Když návrh necháte bez kliknutí, ráno ho nahradí nový. Bez vašeho kliknutí se nic nezveřejní ani nezaplatí.</p>
+    ${open.map(proposal).join('')}${busyNow.map(proposal).join('')}${recent.length ? `<details class="bot-old"><summary class="small">Staré návrhy (${recent.length})</summary>${recent.map(proposal).join('')}</details>` : ''}
   </section>`;
 }
 

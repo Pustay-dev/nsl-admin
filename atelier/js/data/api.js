@@ -69,6 +69,8 @@ const MESSAGES = {
   NOT_DEPLOYED_RPC: 'Tahle akce ještě není v databázi zapnutá (čeká na schválení).',
   DIRECTOR_SOURCE_CHANGED: 'Styl se mezitím změnil. Návrh je zastaralý, bot pošle nový.',
   DIRECTOR_EXPIRED: 'Návrh vypršel. Bot pošle nový.',
+  EDIT_CONFLICT: 'Styl mezitím upravil někdo jiný. Načtěte stránku znovu.',
+  AUDIENCE_TAKEN: 'Tohle publikum už styl má.',
   DIRECTOR_ALREADY_DECIDED: 'O návrhu už někdo rozhodl.',
   DIRECTOR_WORKFLOW_CHANGED: 'Generování se mezitím změnilo (model nebo funkce). Návrh je zastaralý.',
   DIRECTOR_COMPLETED_TEST_REQUIRED: 'Chybí dokončený test pro některou variantu. Nic se nezměnilo.',
@@ -366,6 +368,15 @@ export async function styleBotList() {
   catch (e) { if (/PGRST202|Could not find the function|NOT_DEPLOYED/.test(String(e?.message) + e?.code)) return rpc('admin_director_list'); throw e; }
 }
 export const directorDecide = (id, fingerprint, approve) => rpc('admin_director_decide', { p_id: id, p_fingerprint: fingerprint, p_approve: approve });
+// Styly editor: same guarded RPCs as the current admin (role editor). Card images go to the public style-assets bucket.
+export const styleSave = p => rpc('admin_style_save', { p });
+export const variantSave = p => rpc('admin_variant_save', { p });
+export async function styleImageUpload(blob, variantId) {
+  const c = await sb(), path = `atelier/${variantId}/${Date.now()}.webp`;
+  const { error } = await c.storage.from('style-assets').upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
+  if (error) throw new Error('Nahrání se nepovedlo: ' + error.message);
+  return c.storage.from('style-assets').getPublicUrl(path).data.publicUrl;
+}
 
 // Finance: live daily revenue and costs (Shopify transactions, print price list, AI per submission, Meta or manual ad spend).
 // The same guarded RPC the old admin's Finance planning reads. Read only.
