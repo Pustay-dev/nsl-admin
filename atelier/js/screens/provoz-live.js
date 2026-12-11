@@ -23,10 +23,13 @@ let checking = false;
 // "Ztlumit" is per person (admin_user_prefs): the row hides until a newer occurrence than the muted one appears.
 const MUTE_KEY = 'atelier.ops.muted';
 const fkey = f => f.source + '|' + f.code;
-let muted = null; // { key: last_at }
+let muted = null, mutedWho = null; // { key: last_at } of the signed-in account only
+const acct = () => { try { return JSON.parse(localStorage.getItem('nsl-admin-auth') || 'null')?.user?.id || ''; } catch { return ''; } };
+addEventListener('nk:signout', () => { muted = null; mutedWho = null; });
 function loadMuted() {
-  if (muted) return; muted = {};
-  if (data.prefGet) data.prefGet(MUTE_KEY).then(v => { if (v && typeof v === 'object') { muted = v; set({}); } }).catch(() => {});
+  const who = acct(); if (muted && mutedWho === who) return;
+  const mine = muted = {}; mutedWho = who;
+  if (data.prefGet) data.prefGet(MUTE_KEY).then(v => { if (muted !== mine) return; if (v && typeof v === 'object') { muted = v; set({}); } }).catch(() => {}); // a late answer for the previous account is dropped
 }
 const acks = () => (data.failureAcks ? use('ops-acks', () => data.failureAcks()) : { status: 'error' });
 const teamAck = f => { const a = acks(); const x = a.status === 'ok' ? a.data?.[fkey(f)] : null; return x && T(x.last_at) >= T(f.last_at) ? x : null; };
@@ -34,7 +37,7 @@ const isMuted = f => (muted?.[fkey(f)] && T(muted[fkey(f)]) >= T(f.last_at)) || 
 function saveMuted() {
   const keep = {}, now = Date.now();
   for (const [k, v] of Object.entries(muted)) if (now - T(v) < 30 * 864e5) keep[k] = v; // forget after 30 days
-  muted = keep; if (data.prefSet && WRITES) data.prefSet(MUTE_KEY, keep).catch(() => toast('Ztlumení se neuložilo.', { tone: 'warn', ico: 'alert' }));
+  muted = keep; if (data.prefSet && WRITES && mutedWho === acct()) data.prefSet(MUTE_KEY, keep).catch(() => toast('Ztlumení se neuložilo.', { tone: 'warn', ico: 'alert' }));
 }
 // Longer explanation and what a person can do, per source (or source|code prefix). Physical orders never get a blind retry.
 const EXPLAIN = {

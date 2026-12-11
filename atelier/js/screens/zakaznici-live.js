@@ -21,12 +21,17 @@ let qT = 0, flushT = 0;
 const soon = () => { if (!flushT) flushT = setTimeout(() => { flushT = 0; set({}); }, 120); };
 // A signed picture is dropped straight into its placeholder (no repaint of the list or the open panel, so scrolling
 // stays smooth); only when the placeholder is not on screen yet does the next render pick it up.
-const sign = (key, path, bucket) => { if (!path || S.th[key] !== undefined || !data.signed) return; S.th[key] = null;
-  data.signed(path, bucket).then(u => { S.th[key] = u || ''; if (!u) return;
+// A failed signing is not cached for good: it may be tried again after 30 s, at most 3 times (Obnovit starts over).
+const fails = {};
+const failed = key => { delete S.th[key]; const f = fails[key] ||= { n: 0, at: 0 }; f.n++; f.at = Date.now(); };
+const sign = (key, path, bucket) => { if (!path || S.th[key] !== undefined || !data.signed) return;
+  const f = fails[key]; if (f && (f.n >= 3 || Date.now() - f.at < 30e3)) return;
+  S.th[key] = null;
+  data.signed(path, bucket).then(u => { if (!u) { failed(key); return; } S.th[key] = u; delete fails[key];
     const ph = document.querySelectorAll(`[data-sig="${CSS.escape(key)}"]`);
     if (!ph.length) { soon(); return; }
     ph.forEach(el => { const img = document.createElement('img'); img.src = u; img.alt = ''; img.decoding = 'async'; el.replaceWith(img); });
-  }, () => { S.th[key] = ''; }); };
+  }, () => failed(key)); };
 
 async function load(append = false) {
   if (append && S.busy) return; // a filter/sort/search replacement is pending: its first page must win
@@ -38,7 +43,7 @@ async function load(append = false) {
     if (gen !== S.gen) return;
     const rows = r?.rows || [];
     const sig = a => a.map(x => x.id + x.last_at + x.generations + x.orders + x.cart + (x.safety || 0)).join('|');
-    if (!append && !S.busy && S.rows && sig(rows) === sig(S.rows.slice(0, rows.length)) && rows.length === S.rows.length) { S.at = Date.now(); return; } // nothing new: no repaint
+    if (!append && !S.busy && S.rows && sig(rows) === sig(S.rows.slice(0, rows.length)) && rows.length === S.rows.length) { S.at = Date.now(); thumbs(); return; } // nothing new: no repaint (only failed pictures get another try)
     if (append) S.rows = S.rows.concat(rows.filter(x => !S.rows.some(y => y.id === x.id)));
     else {
       if (S.seen && !S.busy) for (const x of rows) if (!S.seen.has(x.id)) S.fresh.add(x.id);
@@ -148,7 +153,7 @@ export default {
   shared: ['zl-order', 'zl-err-all', 'zl-gal-all', 'zl-refs', 'zl-img', 'zl-ref', 'zl-ask', 'zl-inbox'],
   after() { if (!S.jumpErr) return; const el = document.getElementById('zl-errors'); if (el) { S.jumpErr = false; el.scrollIntoView({ block: 'start' }); } },
   act: {
-    'zl-reload': () => { S.keepAll = false; load(false); },
+    'zl-reload': () => { S.keepAll = false; for (const k of Object.keys(fails)) delete fails[k]; load(false); },
     'zl-more': () => load(true),
     'zl-sort': el => { S.sort = el.dataset.arg; S.busy = true; S.fresh.clear(); S.keepAll = false; set({}); load(false); },
     'zl-filter': el => { S.filter = el.dataset.arg; S.busy = true; S.fresh.clear(); S.keepAll = false; set({}); load(false); },
