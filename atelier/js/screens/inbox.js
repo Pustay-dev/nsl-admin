@@ -14,6 +14,7 @@ const akceCastka = a => { const v = a.parametry?.amount_czk ?? a.parametry?.amou
 const PROD = Object.fromEntries(Object.entries(STAV).map(([k, v]) => [k, v[0]]));
 import { KROK } from './tuzka.js';
 import * as IB from '../inbox-hromadne.js';
+import { toolbar, preview, rich } from '../richtext.js';
 import O, { detail as orderDetail, lightbox } from './objednavky.js';
 
 const VIEWS = [['open', 'Nevyřízené'], ['answered', 'Odpovězené'], ['all', 'Vše']];
@@ -95,7 +96,7 @@ function list(all, cur) {
 function draftHtml(k, last) {
   const tone = { pending: 'warn', needs_review: 'bad', failed: 'bad', sent: 'ok', approved: 'info', sending: 'info', rejected: 'neutral' }[k.stav] || 'neutral';
   const who = k.stav === 'sent' ? (k.auto ? 'Tužka odeslala samostatně' : `Odesláno${k.schvalil ? ', schválil ' + esc(k.schvalil) : ''}`) : 'Koncept od Tužky';
-  return `<li class="msg team ${k.stav === 'rejected' ? 'is-off' : ''}"><div class="bubble">${br(k.text || '')}</div>
+  return `<li class="msg team ${k.stav === 'rejected' ? 'is-off' : ''}"><div class="bubble">${rich(k.text || '')}</div>
       <div class="msg-meta">${who} · ${tShort(k.odeslano || k.vytvoreno)}${k.upraveno_clovekem ? ' · upraveno člověkem' : ''} <span class="badge ${tone}">${esc(DRAFT[k.stav] || k.stav)}</span></div>
       ${(k.akce || []).length ? `<div class="chips">${k.akce.map(a => `<span class="badge ${a.stav === 'done' ? 'ok' : a.stav === 'failed' || a.stav === 'needs_review' ? 'bad' : 'warn'}">${esc(AKCE[a.druh] || a.druh)}${akceCastka(a)} · ${esc(AKCE_STAV[a.stav] || a.stav)}</span>`).join('')}</div>` : ''}</li>`;
 }
@@ -116,7 +117,7 @@ function newForm(m, key = '', conv = null) {
     <button type="button" class="btn btn-primary" data-act="in-new" data-arg="${esc(m.id)}" data-k="in-new">${icon('plus', 18)}Napsat novou zprávu</button></div></div>`;
   return `<form class="composer" data-submit="in-new-send" data-arg="${esc(m.id)}" data-key="${esc(key)}" data-el="nova-zprava">
     <div class="subj-row"><span class="muted small">Předmět</span><input class="input input-sm" id="nw-subj" aria-label="Předmět" data-k="nw-subj" data-input="nw-subj" data-arg="${esc(m.id)}" value="${esc(f.subject)}" maxlength="300"></div>
-    <textarea class="textarea" id="nw-body" aria-label="Zpráva zákazníkovi na ${esc(m.email)}" data-k="nw-body" data-input="nw-body" data-arg="${esc(m.id)}" rows="4" data-autosize maxlength="8000" data-ctrl-enter placeholder="Dobrý den, …">${esc(f.body)}</textarea>
+    ${toolbar('nw-body')}<textarea class="textarea" id="nw-body" aria-label="Zpráva zákazníkovi na ${esc(m.email)}" data-k="nw-body" data-input="nw-body" data-arg="${esc(m.id)}" rows="4" data-autosize data-rt maxlength="8000" data-ctrl-enter placeholder="Dobrý den, …">${esc(f.body)}</textarea>${preview('nw-body', f.body)}
     ${conv ? tzPlan(conv) : ''}
     <div class="row wrap-row composer-foot">${(conv && tzBar(conv, '', m.id)) || '<span class="grow"></span>'}
       <button type="button" class="btn btn-quiet" data-act="in-new-x" data-arg="${esc(m.id)}">Zrušit</button>
@@ -219,7 +220,7 @@ function conversation(id, all) {
     </ol>
     ${live ? `<form class="composer" data-submit="in-approve" data-arg="${esc(liveMsg.id)}" data-draft="${esc(live.id)}" data-key="${esc(c.key)}" data-others="${esc(others.join(','))}" data-el="schvaleni-odpovedi">
       <div class="subj-row"><span class="muted small">Předmět</span><input class="input input-sm" id="in-subj" aria-label="Předmět" data-k="in-subj" data-input="in-subj" data-arg="${esc(live.id)}" value="${esc(e.subject)}" maxlength="300"></div>
-      <textarea class="textarea" id="in-body" aria-label="Odpověď zákazníkovi" data-k="in-body" data-input="in-body" data-arg="${esc(live.id)}" rows="4" maxlength="8000" data-ctrl-enter data-autosize>${esc(e.body)}</textarea>
+      ${toolbar('in-body')}<textarea class="textarea" id="in-body" aria-label="Odpověď zákazníkovi" data-k="in-body" data-input="in-body" data-arg="${esc(live.id)}" rows="4" maxlength="8000" data-ctrl-enter data-autosize data-rt>${esc(e.body)}</textarea>${preview('in-body', e.body)}
       ${(live.akce || []).filter(a => a.stav === 'proposed').length ? `<fieldset class="rv-checks"><legend class="sr">Navržené akce</legend>${live.akce.filter(a => a.stav === 'proposed').map(a => `<label class="check"><input type="checkbox" data-change="in-action" data-draft="${esc(live.id)}" data-arg="${esc(a.id)}" ${e.actions.includes(a.id) ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span>${esc(AKCE[a.druh] || a.druh)}${akceCastka(a)}</span></label>`).join('')}</fieldset>` : ''}
       ${data.supportUpload ? `<div class="att-pick">${files(e.files, live.id)}<label class="btn btn-quiet${e.busy ? ' is-busy' : ''}">${icon('plus', 18)}Přiložit obrázek<input class="sr" type="file" accept="image/*,application/pdf" multiple data-change="in-file" data-draft="${esc(live.id)}" ${e.busy || e.files.length >= 5 ? 'disabled' : ''}></label>${e.busy ? '<span class="muted small">Nahrávám…</span>' : ''}</div>` : ''}
       ${tzPlan(c)}

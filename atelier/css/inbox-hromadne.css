@@ -45,3 +45,15 @@
 .inbox .conv { position: relative; }
 @container page (min-width: 821px) and (max-width: 1100px) { .inbox .inbox-card { grid-template-columns: minmax(240px, 280px) minmax(0, 1fr); } .inbox .seg-full button { padding-left: 6px; padding-right: 6px; } }
 .inbox .conv .composer-foot > .btn-primary { margin-left: auto; }
+
+/* Formátování odpovědí (js/richtext.js): lišta nad polem, náhled pod ním, stejné značky jako v mailu */
+.rt-bar { display: flex; gap: 2px; align-items: center; margin-bottom: calc(var(--s-1) * -1); }
+.rt-btn { min-width: 32px; height: 30px; padding: 0 var(--s-2); font-size: 15px; color: var(--ink-2); }
+.rt-btn b, .rt-btn i, .rt-btn u { font-family: Georgia, 'Times New Roman', serif; font-size: 16px; line-height: 1; }
+.rt-dot { width: 14px; height: 14px; border-radius: 50%; background: #D9532F; display: inline-block; }
+.rt-hi { color: #D9532F; font-weight: 700; }
+:root[data-theme="dark"] .rt-hi { color: #F28C3B; }
+.rt-prev { border: 1px dashed var(--line); border-radius: var(--r-ctl); padding: var(--s-2) var(--s-3); display: flex; flex-direction: column; gap: 2px; }
+.rt-prev[hidden] { display: none; }
+.rt-prev-body { line-height: 1.5; max-height: 22vh; overflow: auto; overflow-wrap: anywhere; }
+.rt-prev-body a, .msg .bubble a { color: inherit; text-decoration: underline; }
