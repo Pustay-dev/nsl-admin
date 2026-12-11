@@ -6,6 +6,7 @@
 import { ui, set, toast, confirm } from '../ui.js';
 import { esc, kc, pct, dayKey, dateShort, NB } from '../format.js';
 import { icon } from '../icons.js';
+import { flap } from '../flap.js';
 import { data } from '../data/index.js';
 import { use, reload } from '../remote.js';
 import { rowsOf } from './finance-live.js';
@@ -33,10 +34,10 @@ export function projectCard() {
   ].filter(p => p.v > 0);
   const profit = revenue - parts.reduce((a, p) => a + p.v, 0), w = v => revenue > 0 ? Math.max(0, Math.min(100, (v / revenue) * 100)).toFixed(2) : 0;
   return `<section class="card a-project" aria-labelledby="h-proj" data-el="projekt">
-    ${head(`tržby <b>${kc(revenue)}</b>`)}
+    ${head(`tržby <b>${flap('pj-revenue', kc(revenue))}</b>`)}
     <span class="progress proj-bar" role="img" aria-label="${esc(parts.map(p => p.label + ' ' + kc(p.v)).join(', ') + ', zisk ' + kc(profit))}">${parts.map(p => `<span class="pj-${p.k}" data-css="width:${w(p.v)}%"></span>`).join('')}<span class="pj-profit" data-css="width:${w(Math.max(profit, 0))}%"></span></span>
-    <ul class="proj-legend">${parts.map(p => `<li><i class="cap-dot pj-${p.k}"></i>${p.label}<b class="tnum">${kc(p.v)}</b><span class="muted tiny tnum">${pct(revenue ? (p.v / revenue) * 100 : 0)}</span></li>`).join('')}
-      <li class="proj-profit"><i class="cap-dot pj-profit"></i>Zisk<b class="tnum">${kc(profit)}</b><span class="muted tiny tnum">${pct(revenue ? (profit / revenue) * 100 : 0)}</span></li></ul>
+    <ul class="proj-legend">${parts.map(p => `<li><i class="cap-dot pj-${p.k}"></i>${p.label}<b class="tnum">${flap('pj-' + p.k, kc(p.v))}</b><span class="muted tiny tnum">${pct(revenue ? (p.v / revenue) * 100 : 0)}</span></li>`).join('')}
+      <li class="proj-profit"><i class="cap-dot pj-profit"></i>Zisk<b class="tnum">${flap('pj-profit', kc(profit))}</b><span class="muted tiny tnum">${pct(revenue ? (profit / revenue) * 100 : 0)}</span></li></ul>
   </section>`;
 }
 
@@ -69,10 +70,10 @@ export function payoutsCard() {
     return `<li class="pay-member"><span class="grow"><b>${esc(m.name)}</b>${m.mine ? ' <span class="muted small">(vy)</span>' : m.company ? ' <span class="muted small">(zůstává ve firmě)</span>' : ''}
         <span class="progress thin cap-bar pay-stack" aria-hidden="true"><span class="pay-paid" data-css="width:${w(Math.min(paid, total))}%"></span><span class="pay-cap" data-css="width:${w(capLeft)}%"></span><span class="pay-share" data-css="width:${w(shareLeft)}%"></span></span>
         <span class="muted tiny">vybráno ${kc(paid)}</span></span>
-      <span class="cap-amt">${cap ? `<span class="tiny cap-line"><i class="cap-dot cap-exp"></i>kapitál <b class="tnum">${kc(capLeft)}</b></span>` : ''}<span class="tiny cap-line"><i class="cap-dot pj-profit"></i>podíl <b class="tnum">${kc(shareLeft)}</b></span>
-        <span class="tiny cap-line">k výběru <b class="tnum">${kc(capLeft + shareLeft)}</b></span></span></li>`; };
+      <span class="cap-amt">${cap ? `<span class="tiny cap-line"><i class="cap-dot cap-exp"></i>kapitál <b class="tnum">${flap('pay-cap-' + m.name, kc(capLeft))}</b></span>` : ''}<span class="tiny cap-line"><i class="cap-dot pj-profit"></i>podíl <b class="tnum">${flap('pay-share-' + m.name, kc(shareLeft))}</b></span>
+        <span class="tiny cap-line">k výběru <b class="tnum">${flap('pay-left-' + m.name, kc(capLeft + shareLeft))}</b></span></span></li>`; };
   return `<section class="card a-payouts" aria-labelledby="h-pay" data-el="vyplaty">
-    ${head(`podíl <b>${kc(share)}</b>`)}
+    ${head(`podíl <b>${flap('pay-share', kc(share))}</b>`)}
     ${(d.members || []).length ? `<ul class="pay-members">${d.members.map(member).join('')}</ul>` : '<p class="muted small">Zatím nikdo nemá zapsané jméno v Kapitálu týmu.</p>'}
     ${WRITES ? (ui.f.payNew ? payForm(today) : `<button type="button" class="btn btn-sm btn-soft cap-add" data-act="pay-new">${icon('coins', 16)}Zapsat výběr</button>`) : ''}
     ${rows.length ? `<div class="pay-hist"><button type="button" class="btn btn-sm btn-quiet pay-hist-btn" data-act="pay-hist" aria-expanded="${!!ui.f.payHist}"><span class="cap-chev ${ui.f.payHist ? 'is-open' : ''}">${icon('chevR', 14)}</span>Historie výběrů (${rows.length})</button>${ui.f.payHist ? `<ul class="cap-entries pay-rows">${rows.map(x => ui.f.payEdit === x.id ? `<li class="cap-entry">${payForm(today, x)}</li>` : `<li class="cap-entry">

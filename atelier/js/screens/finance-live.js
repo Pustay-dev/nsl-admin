@@ -4,6 +4,7 @@
 import { ui, set, toast } from '../ui.js';
 import { esc, kc, num, pct, dateShort, weekday, ago, count, NB } from '../format.js';
 import { icon } from '../icons.js';
+import { flap } from '../flap.js';
 import { data } from '../data/index.js';
 import { use } from '../remote.js';
 import { chart } from './finance.js';
@@ -103,7 +104,7 @@ export default {
     const miss = rows.filter(x => x.adsMissing).length, mPct = t.revenue ? (t.margin / t.revenue) * 100 : 0;
     const cac = t.orders ? t.ads / t.orders : 0, aov = t.orders ? t.revenue / t.orders : 0;
     const label = rg.label;
-    const tile = (el, lab, value, sub, cls = '', dl = '') => `<div class="card kpi fin-kpi ${cls}" data-el="${el}"><span class="kpi-label">${lab}${dl}</span><span class="kpi-value">${value}</span><span class="kpi-sub">${sub}</span></div>`;
+    const tile = (el, lab, value, sub, cls = '', dl = '') => `<div class="card kpi fin-kpi ${cls}" data-el="${el}"><span class="kpi-label">${lab}${dl}</span><span class="kpi-value">${flap(el, value)}</span><span class="kpi-sub">${sub}</span></div>`;
     const lede = `Za ${label} zůstalo po reklamě, AI, výrobě a ostatních výdajích <b>${kc(t.margin)}</b> (${pct(mPct)} z tržeb).${miss ? ` <span class="warn-t">Chybí útrata za reklamu za ${count(miss, 'den', 'dny', 'dní')}, skutečný zisk je nižší.</span>` : ''}`;
     return `<div class="page finance">${head(lede)}
       <div class="fin-kpis">
