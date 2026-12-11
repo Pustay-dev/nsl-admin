@@ -59,6 +59,14 @@ const navItem = (n, cur) => {
   return `<a class="nav-item" href="#/${n.id}" data-el="nav-${n.id}" title="${esc(n.label)}" ${cur === n.id ? 'aria-current="page"' : ''}>${icon(n.icon)}<span>${esc(n.label)}</span>${c ? `<span class="nav-count" aria-label="${c} čeká">${c}</span>` : dot ? '<span class="nav-dot" aria-label="Pozor"></span>' : ''}</a>`;
 };
 
+const dark = () => document.documentElement.dataset.theme === 'dark';
+function setTheme(on) {
+  if (on) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('atelier.theme', on ? 'dark' : 'light'); } catch { /* private mode */ }
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', on ? '#111113' : '#FBFAFE');
+}
+if (dark()) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#111113');
+
 function shell(r, body) {
   const me = store.member(store.ME);
   return `<div class="shell">
@@ -66,6 +74,7 @@ function shell(r, body) {
       <a class="brand" href="#/dnes" aria-label="nechsenakreslit.cz Ateliér, Dnes">${logo()}<span class="brand-text"><span class="brand-name">nechsenakreslit.cz</span><span class="brand-tag">Ateliér · interní</span></span></a>
       ${NAV.map(g => `<div class="nav-group"><div class="nav-label">${g.group}</div>${g.items.map(n => navItem(n, r.id)).join('')}</div>`).join('')}
       <div class="rail-foot">
+        <button type="button" class="theme-sw" role="switch" aria-checked="${dark()}" data-act="theme" data-el="tmavy-rezim">${icon('moon', 18)}<span>Tmavý režim</span><span class="sw-track" aria-hidden="true"></span></button>
         <button type="button" class="search-btn" data-act="palette" data-el="hledat" title="Hledat a příkazy (Ctrl K)">${icon('search', 18)}<span>Hledat</span><kbd>Ctrl K</kbd></button>
         ${mode === 'artifact' ? '<div class="me" data-el="uzivatel"><span class="av lilac">Ž</span><span><b>Živá data</b><small>jen čtení</small></span></div>'
           : mode === 'api' ? `<div class="me" data-el="uzivatel"><span class="av lilac">${esc((auth.who?.email || '?')[0].toUpperCase())}</span><span><b class="trunc">${esc((auth.who?.email || '').split('@')[0])}</b><small><button type="button" class="link" data-act="auth-out">Odhlásit</button></small></span></div>`
@@ -74,6 +83,7 @@ function shell(r, body) {
     </nav>
     <header class="topbar">${logo()}<span class="brand-name grow">nechsenakreslit.cz</span>
       <button type="button" class="btn btn-icon btn-quiet" data-act="palette" aria-label="Hledat a příkazy">${icon('search')}</button>
+      <button type="button" class="btn btn-icon btn-quiet" data-act="theme" aria-label="${dark() ? 'Světlý režim' : 'Tmavý režim'}">${icon(dark() ? 'sun' : 'moon')}</button>
       <button type="button" class="btn btn-icon btn-quiet" data-act="help" aria-label="Klávesové zkratky">${icon('keyboard')}</button></header>
     <main class="main" id="main" data-el="obsah">${LIVE && !CONNECTED.includes(r.id) ? `<div class="demo-banner" data-el="ukazkova-data">${icon('eye', 18)}<span>Tahle obrazovka zatím ukazuje <b>ukázková data</b>. Na živá data je napojeno: ${ALL.filter(n => CONNECTED.includes(n.id)).map(n => esc(n.label)).join(', ')}.</span></div>` : ''}${body}</main>
     <nav class="tabbar" aria-label="Rychlá navigace" data-el="spodni-navigace">${TABS.map(id => { const n = ALL.find(x => x.id === id), c = n.count?.() || 0; return `<a class="tab" href="#/${id}" ${r.id === id ? 'aria-current="page"' : ''}>${icon(n.icon, 22)}<span>${esc(n.label.replace('Kontrola várky', 'Várka'))}</span>${c ? `<span class="nav-count">${c}</span>` : ''}</a>`; }).join('')}
@@ -216,6 +226,7 @@ const GLOBAL = {
   nav: el => { const m = el.dataset.arg.match(/^#\/objednavky\/#?([0-9]{1,20})$/); if (m && route().id !== 'objednavky') return openOrder(m[1]); go(el.dataset.arg.replace(/^#\//, '')); },
   palette: () => set({ modal: { type: 'palette', q: '', sel: 0 } }),
   help: () => set({ modal: { type: 'help' } }),
+  theme: () => { setTheme(!dark()); set({}); },
   more: () => set({ modal: { type: 'more' } }),
   'modal-cancel': () => (ui.modal?.type === 'confirm' ? settle(false) : set({ modal: null })),
   'modal-ok': () => settle(true),

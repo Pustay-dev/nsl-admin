@@ -419,10 +419,10 @@ td.neg { color: var(--bad); }
 .skeleton.sk-block { min-height: 220px; border-radius: 16px; background: linear-gradient(100deg, var(--mist) 30%, var(--mist-2) 50%, var(--mist) 70%); background-size: 200% 100%; animation: sk 1.4s linear infinite; }
 @keyframes sk { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton.sk-block { animation: none; } }
-.flow-li { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
-.flow-li .flow-row { flex: 1; }
+.flow-li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-3); min-width: 0; }
+.flow-li .flow-row { flex: 1 1 300px; } /* narrow: text keeps the full width, buttons wrap below it */
 .flow-li .btn { flex: none; }
-@container page (max-width: 560px) { .flow-li { flex-wrap: wrap; } .flow-li .btn { margin: 0 0 var(--s-3) 52px; } }
+@media (max-width: 640px) { .flow-li .btn { margin-bottom: var(--s-3); } .flow-li .btn:first-of-type { margin-left: 52px; } }
 .qc-days { display: flex; align-items: flex-end; gap: var(--s-4); padding: var(--s-4) var(--s-5); border-radius: 20px; background: rgb(255 255 255 / .6); min-height: 150px; }
 .qc-day { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 40px; }
 .qc-day b { font: 700 var(--fs-15)/1 var(--font-display); font-variant-numeric: tabular-nums; }
