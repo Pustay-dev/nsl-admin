@@ -38,8 +38,8 @@ async function load() {
     D.force = Object.fromEntries(Object.entries(pick(D.force)).filter(([k]) => ids.has(k)));
     D.off = Object.fromEntries(Object.entries(pick(D.off)).filter(([k]) => ids.has(k)));
     if (JSON.stringify([D.force, D.off]) !== before) saveSel();
-    D.d = d; D.st = 'ok'; D.err = ''; D.at = Date.now();
-  } catch (e) { D.st = 'error'; D.err = e.message || 'Nepodařilo se načíst.'; }
+    D.d = d; D.st = 'ok'; D.err = ''; D.at = D.okAt = Date.now();
+  } catch (e) { D.st = 'error'; D.err = e.message || 'Nepodařilo se načíst.'; D.at = Date.now(); } // keeps cached data; stale() retries in 30 s
   set({});
 }
 function thumb(id) {
@@ -130,7 +130,8 @@ function grid(clean) {
       ${(o.items || []).map(i => img(i.id, 'vd-mini')).join('')}<span class="vd-n">${esc(String(o.name).replace('#', ''))}</span></button>`).join('')}</div>`;
 }
 
-const stale = () => D.st === 'ok' && Date.now() - D.at > ((D.d?.sending?.queued || D.d?.sending?.leased) ? 20_000 : 60_000);
+const stale = () => D.st === 'error' && D.d ? Date.now() - D.at > 30_000 // refresh failed: keep showing cached data, retry in 30 s
+  : D.st === 'ok' && Date.now() - D.at > ((D.d?.sending?.queued || D.d?.sending?.leased) ? 20_000 : 60_000);
 // Idle screen: unchanged data elsewhere means no re-render, so poll on a timer while the batch is on screen and the tab is visible.
 setInterval(() => { if (stale() && document.visibilityState === 'visible' && document.querySelector('[data-el="varka-dnesni"]')) { D.at = Date.now(); load(); } }, 5_000);
 
@@ -140,7 +141,8 @@ export function render() {
   else if (stale()) { D.at = Date.now(); queueMicrotask(load); }
   if (!D.d) return D.st === 'error' ? `<section class="vd-hero"><div class="grow muted">${esc(D.err)}</div><button type="button" class="vd-r" data-act="vd-reload">Zkusit znovu</button></section>` : '<section class="vd-hero"><div class="skeleton sk-block"></div></section>';
   const os = D.d.orders || [], clean = os.filter(o => o.clean), ex = os.filter(o => !o.clean);
-  return `<div class="vd" data-el="varka-dnesni">${hero()}${cards(ex)}${detail(ex.find(o => o.order === D.open))}${grid(clean)}</div>`;
+  const warn = D.st === 'error' ? `<p class="warn-t small vd-stale">${icon('alert', 14)} Obnova se nepovedla (${esc(D.err)}), ukazuji data z ${new Date(D.okAt || D.at).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}. Zkusím to znovu za chvíli.</p>` : '';
+  return `<div class="vd" data-el="varka-dnesni">${warn}${hero()}${cards(ex)}${detail(ex.find(o => o.order === D.open))}${grid(clean)}</div>`;
 }
 
 export const act = {
