@@ -480,3 +480,7 @@ export const teamPayouts = () => rpc('admin_team_payouts');
 export const teamPayoutSave = (date, amount, note, company) => rpc('admin_team_payout_record', { p_date: date, p_amount: amount, p_note: note, p_company: !!company });
 export const teamPayoutVoid = id => rpc('admin_team_payout_void', { p_id: id });
 export const teamPayoutUpdate = (id, date, amount, note) => rpc('admin_team_payout_update', { p_id: id, p_date: date, p_amount: amount, p_note: note });
+
+// Zpětná vazba: recenze zákazníků (private.portrait_creator_reviews), moderace jen interní stav.
+export const feedback = () => rpc('admin_feedback');
+export const feedbackModerate = (id, status) => rpc('admin_feedback_moderate', { p_id: id, p_status: status });
