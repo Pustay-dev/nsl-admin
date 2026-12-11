@@ -59,24 +59,24 @@ const SEEN_KEY = 'atelier.inbox.seen', LOCAL = 'nk-inbox-seen';
 let seen = null, saveT = null;
 function seenState() {
   if (seen) return seen;
-  seen = { since: Date.now() - 864e5, ids: new Set() };
-  try { const v = JSON.parse(localStorage.getItem(LOCAL) || 'null'); if (v?.since) { seen.since = Date.parse(v.since); v.ids.forEach(x => seen.ids.add(x)); } } catch { /* ignore */ }
-  if (data.prefGet) data.prefGet(SEEN_KEY).then(v => { if (v?.since) { seen.since = Math.min(seen.since, Date.parse(v.since)); (v.ids || []).forEach(x => seen.ids.add(x));
+  seen = { since: Date.now() - 864e5, ids: new Set(), force: new Set() }; // force = marked unread by hand, even if older than since
+  try { const v = JSON.parse(localStorage.getItem(LOCAL) || 'null'); if (v?.since) { seen.since = Date.parse(v.since); v.ids.forEach(x => seen.ids.add(x)); (v.force || []).forEach(x => seen.force.add(x)); } } catch { /* ignore */ }
+  if (data.prefGet) data.prefGet(SEEN_KEY).then(v => { if (v?.since) { seen.since = Math.min(seen.since, Date.parse(v.since)); (v.ids || []).forEach(x => seen.ids.add(x)); (v.force || []).forEach(x => seen.force.add(x));
     if (v.unread?.length) { v.unread.forEach(x => seen.ids.delete(x)); seenSave(); } // set from outside (e.g. support asked to re-mark): wins over this device's memory, then cleared
     set({}); } else seenSave(); }).catch(() => {});
   return seen;
 }
 const pfx = id => String(id).slice(0, 8);
-const isUnread = m => T(m.kdy) > seenState().since && !seenState().ids.has(pfx(m.id));
+const isUnread = m => { const st = seenState(), k = pfx(m.id); return st.force.has(k) || (T(m.kdy) > st.since && !st.ids.has(k)); };
 const convUnread = c => c.msgs.some(isUnread);
 function seenSave(all) {
   const st = seenState();
-  if (all) { const keep = new Set(all.filter(m => T(m.kdy) > st.since).map(m => pfx(m.id))); for (const x of st.ids) if (!keep.has(x)) st.ids.delete(x); }
-  const v = { since: new Date(st.since).toISOString(), ids: [...st.ids].slice(-1500) };
+  if (all) { const keep = new Set(all.filter(m => T(m.kdy) > st.since).map(m => pfx(m.id))); for (const x of st.ids) if (!keep.has(x)) st.ids.delete(x); const live = new Set(all.map(m => pfx(m.id))); for (const x of st.force) if (!live.has(x)) st.force.delete(x); }
+  const v = { since: new Date(st.since).toISOString(), ids: [...st.ids].slice(-1500), force: [...st.force].slice(-200) };
   try { localStorage.setItem(LOCAL, JSON.stringify(v)); } catch { /* ignore */ }
   clearTimeout(saveT); if (data.prefSet && WRITES) saveT = setTimeout(() => data.prefSet(SEEN_KEY, v).catch(() => {}), 800);
 }
-function markSeen(c, all) { const st = seenState(); let ch = false; for (const m of c.msgs) if (isUnread(m)) { st.ids.add(pfx(m.id)); ch = true; } if (ch) { seenSave(all); setTimeout(() => set({}), 0); } }
+function markSeen(c, all) { const st = seenState(); let ch = false; for (const m of c.msgs) if (isUnread(m)) { st.ids.add(pfx(m.id)); st.force.delete(pfx(m.id)); ch = true; } if (ch) { seenSave(all); setTimeout(() => set({}), 0); } }
 
 function list(all, cur) {
   const q = norm(ui.q.inbox || ''), v = view(), curC = cur ? convOf(all, cur) : null;
@@ -309,7 +309,7 @@ export default {
     'tz-step': el => { const p = tz(el.dataset.key).kroky[Number(el.dataset.arg)]; if (p) p.on = el.checked; },
     'in-gal': el => { const g = (ui.f.inGal ||= {}); g[el.dataset.arg] = !g[el.dataset.arg]; set({}); },
     'in-light': async el => { const p = el.dataset.arg; if (!p) return; const u = await data.signed(p).catch(() => null); if (u) lightbox(u, el.title || 'Portrét'); else toast('Náhled se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' }); },
-    'in-unread': el => { seenState().ids.delete(pfx(el.dataset.arg)); seenSave(); toast('Označeno jako nepřečtené', { ico: 'mail' }); ui.f.inNoAuto = true; location.hash = '#/inbox'; }, // no auto-open, it would mark it read again
+    'in-unread': el => { const st = seenState(), k = pfx(el.dataset.arg); st.ids.delete(k); st.force.add(k); seenSave(); toast('Označeno jako nepřečtené', { ico: 'mail' }); ui.f.inNoAuto = true; location.hash = '#/inbox'; }, // no auto-open, it would mark it read again
     'in-answered': async el => {
       const ids = el.dataset.arg.split(',').filter(Boolean);
       if (!(await confirm({ title: 'Označit jako odpovězené?', ok: 'Označit', el: 'potvrdit-odpovezene', body: '<p>Použijte, když jste zákazníkovi odpověděli jinak (telefon, vlastní mail). Neodeslaný koncept Tužky se zahodí a nic neodejde.</p>' }))) return;
