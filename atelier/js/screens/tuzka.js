@@ -4,7 +4,7 @@ import { ui, set, toast } from '../ui.js';
 import { esc, NB } from '../format.js';
 import { icon } from '../icons.js';
 import { artInbox } from '../art.js';
-import { chat, chats, current, select, closeChat, available, send, reset, execute } from '../tuzka.js';
+import { chat, chats, current, select, closeChat, available, send, reset, execute, restore } from '../tuzka.js';
 import { confirm } from '../ui.js';
 import { WRITES } from '../config.js';
 import { mode } from '../data/index.js';
@@ -41,11 +41,11 @@ function stick(el, changed = true) {
 export default {
   title: () => 'Tužka',
   render() {
-    const on = available(), log = chat.log;
+    restore(); const on = available(), log = chat.log;
     return `<div class="page tuzka">
       <header class="page-head"><div class="titles"><h1>Tužka</h1></div>
         <div class="actions"><button type="button" class="btn" data-act="tz-reset" ${log.length ? '' : 'disabled'}>${icon('plus', 18)}Nový rozhovor</button></div></header>
-      ${chats.length > 1 ? `<div class="chips tz-chats" role="tablist" aria-label="Rozhovory">${chats.map(c => `<span class="chip tz-chat${c.id === current().id ? ' is-on' : ''}"><button type="button" class="link" role="tab" aria-selected="${c.id === current().id}" data-act="tz-pick" data-arg="${c.id}">${c.busy ? '<span class="typing" aria-label="píše"></span>' : ''}${esc(c.title || 'Nový rozhovor')}</button>${c.busy ? '' : `<button type="button" class="btn btn-icon btn-quiet tz-x" data-act="tz-close" data-arg="${c.id}" aria-label="Zavřít rozhovor">×</button>`}</span>`).join('')}</div>` : ''}
+      ${chats.length > 1 || log.length ? `<div class="chips tz-chats" role="tablist" aria-label="Rozhovory">${chats.map(c => `<span class="chip tz-chat${c.id === current().id ? ' is-on' : ''}"><button type="button" class="link" role="tab" aria-selected="${c.id === current().id}" data-act="tz-pick" data-arg="${c.id}">${c.busy ? '<span class="typing" aria-label="píše"></span>' : ''}${esc(c.title || 'Nový rozhovor')}</button>${c.busy ? '' : `<button type="button" class="btn btn-icon btn-quiet tz-x" data-act="tz-close" data-arg="${c.id}" aria-label="Zavřít rozhovor">×</button>`}</span>`).join('')}</div>` : ''}
       ${on ? '' : `<div class="note warn">${icon('alert', 18)}<p><b>Tady Tužka neodpovídá.</b> ${mode === 'mock' ? 'V ukázkovém režimu nemá spojení s daty ani s modelem.' : 'Tady zatím není napojená.'}</p></div>`}
       <section class="card tz-card" data-el="rozhovor">
         ${log.length ? `<ol class="msgs" data-scroll="tz" data-tz-n="${log.length}" aria-label="Rozhovor" aria-live="polite">${log.map(line).join('')}${chat.busy && log.at(-1)?.role !== 'assistant' ? '<li class="looked"><span class="typing"></span><span>Tužka přemýšlí…</span></li>' : ''}</ol>`
