@@ -123,9 +123,15 @@ async function more() {
 }
 // Live: newest arrivals go on top; browsing lower keeps its place (scroll grows by the added height) and shows "↑ N nových".
 async function live() {
-  if (W.busy || !W.el?.isConnected || document.hidden || W.err || !W.rows.length) return;
+  if (W.busy || !W.el?.isConnected || document.hidden || W.err) return;
+  if (!W.rows.length && !W.end) return; // first page still loading through more()
   W.busy = true;
   try {
+    if (!W.rows.length) { // the wall started empty (e.g. nothing safety rejected yet): pick up the first arrivals
+      const pg = await fetchPage(null, PAGE[W.src]);
+      if (pg.g !== W.gen || !pg.rows.length) return;
+      add(pg.rows, 'end'); W.end = pg.rows.length < PAGE[W.src] && W.src !== 'photos'; paint(); return;
+    }
     // Page back until the new rows reach what is already on the wall (a hidden tab can miss more than one page).
     let rows = [], before = null, overlap = false;
     for (let i = 0; i < 5 && !overlap; i++) {
