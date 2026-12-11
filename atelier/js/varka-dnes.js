@@ -27,6 +27,7 @@ function saveSel() {
 
 async function load() {
   D.st = D.d ? 'refresh' : 'loading';
+  if (Date.now() - (D.thAt || 0) > 50 * 60e3) { D.th = {}; D.thAt = Date.now(); } // signed thumbnails live 1 h
   try {
     const [d, all, sel] = await Promise.all([data.batchToday(), D.paths ? null : data.items().catch(() => []),
       !D.selLoaded && data.prefGet ? data.prefGet(SEL_KEY).catch(() => null) : null]);
