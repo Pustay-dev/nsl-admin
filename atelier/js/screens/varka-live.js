@@ -63,7 +63,14 @@ if (!window.__vlImgRetry) {
   window.__vlImgRetry = true;
   document.addEventListener('error', e => {
     const img = e.target; if (!(img instanceof HTMLImageElement) || img.dataset.retried) return;
-    if (img.dataset.vlPrint) { img.dataset.retried = '1'; const k = img.dataset.vlPrint; if (S.urls[k]?.print) { delete S.urls[k]; set({}); } return; } // expired print link: sign again
+    if (img.dataset.vlPrint) { // expired print link: sign once more (per item+revision), then show an error with a retry button
+      img.dataset.retried = '1'; const k = img.dataset.vlPrint, cur = S.urls[k]; if (!cur?.print) return;
+      S.retry ||= {};
+      if (S.retry[k]) { S.urls[k] = { print: null, thumb: cur.thumb, at: Date.now(), failed: true }; set({}); return; }
+      S.retry[k] = true; S.urls[k] = { loading: true };
+      data.printUrl(k.split(':')[0], true).catch(() => null).then(print => { S.urls[k] = { print, thumb: cur.thumb, at: Date.now() }; set({}); });
+      set({}); return;
+    }
     if (!img.dataset.vlId) return;
     const it = S.list?.find(x => x.id === img.dataset.vlId); if (!it?.thumb) return;
     img.dataset.retried = '1'; data.forget?.(it.thumb); delete S.th[it.id]; thumbs();
@@ -112,7 +119,7 @@ function itemView(i) {
     </form>` : '';
   return `<div class="rv-grid">
     <section class="card rv-stage" data-el="tiskovy-soubor" aria-label="Tiskový soubor">
-      <figure class="rv-portrait rv-print">${u.print ? `<button type="button" class="rv-zoom" data-act="vl-zoom" title="Otevřít na celou obrazovku"><img src="${esc(u.print)}" alt="Tiskový soubor ${esc(i.order_name || '')}" data-vl-print="${esc(ukey(i))}"></button>` : u.loading ? '<div class="skeleton sk-block"></div>' : `<div class="rv-noimg">${icon('alert', 22)}<span>${i.has_file ? 'Tiskový soubor se nepodařilo načíst.' : 'Tiskový soubor zatím není.'}</span></div>`}
+      <figure class="rv-portrait rv-print">${u.print ? `<button type="button" class="rv-zoom" data-act="vl-zoom" title="Otevřít na celou obrazovku"><img src="${esc(u.print)}" alt="Tiskový soubor ${esc(i.order_name || '')}" data-vl-print="${esc(ukey(i))}"></button>` : u.loading ? '<div class="skeleton sk-block"></div>' : `<div class="rv-noimg">${icon('alert', 22)}<span>${i.has_file ? 'Tiskový soubor se nepodařilo načíst.' : 'Tiskový soubor zatím není.'}</span>${u.failed ? '<button type="button" class="btn btn-sm" data-act="vl-reload">Zkusit znovu</button>' : ''}</div>`}
         <figcaption><span class="badge lilac">${esc(i.style || 'styl neuveden')}</span></figcaption></figure>
       ${(S.th[i.id] || u.thumb) ? `<figure class="rv-photo"><img src="${esc(S.th[i.id] || u.thumb)}" alt="Náhled, který viděl zákazník"><figcaption>Náhled zákazníka</figcaption></figure>` : ''}
     </section>
@@ -199,7 +206,7 @@ export default {
     },
     'vl-zoom': () => { const i = S.list[S.idx], u = i && S.urls[ukey(i)]?.print; if (u) lightbox(u, `${i.order_name || ''} · ${i.code || ''}`, `Tiskový soubor · ${String(i.size || '').replace('x', ' × ')} cm`); },
     'vl-manual': () => { S.manual = !S.manual; set({}); },
-    'vl-reload': () => { S.urls = {}; S.th = {}; load(true); },
+    'vl-reload': () => { S.urls = {}; S.th = {}; S.retry = {}; load(true); },
     'vl-go': el => { const n = Number(el.dataset.arg); if (n < 0 || n >= S.list.length) return; S.idx = n; S.returning = false; S.reason = ''; S.text = ''; set({}); },
     'vl-approve': () => { const i = S.list[S.idx]; if (!i || !ready(i) || !S.urls[ukey(i)]?.print) return; decide('approve', ''); },
     'vl-back': () => { S.returning = true; set({}); setTimeout(() => document.querySelector('[data-k="vlr-0"]')?.focus(), 0); },

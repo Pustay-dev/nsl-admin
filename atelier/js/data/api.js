@@ -337,7 +337,7 @@ export const invoiceIssue = (order, buyer) => rpc('admin_order_invoice_issue', {
 export const supplierMails = order => rpc('admin_supplier_mails', { p_order: order });
 export const supplierMailSend = (id, order, subject, body, kind = 'other') => rpc('admin_supplier_mail_send', { p_id: id || null, p_order: order, p_subject: subject, p_body: body, p_kind: kind });
 export const supplierMailCancel = id => rpc('admin_supplier_mail_cancel', { p_id: id });
-export async function printUrl(item) { const p = await rpc('admin_order_print_path', { p_item: item }); return p ? signed(p, 'print-files') : null; }
+export async function printUrl(item, fresh = false) { const p = await rpc('admin_order_print_path', { p_item: item }); if (p && fresh) forget(p, 'print-files'); return p ? signed(p, 'print-files') : null; }
 
 // Tužka: the conversation runs server-side (Edge function atelier-tuzka, Claude with the team's API credits).
 // The server only reads; it returns proposals that the person executes here with the same guarded RPCs.
