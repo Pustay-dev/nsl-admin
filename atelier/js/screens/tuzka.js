@@ -31,6 +31,13 @@ const line = (m, i) => m.role === 'user' ? `<li class="msg team"><div class="bub
   : m.role === 'looked' ? `<li class="looked">${icon('eye', 16)}<span>Tužka se podívala: ${esc(m.text)}</span></li>`
   : `<li class="note warn">${icon('alert', 18)}<p>${esc(m.text)}</p></li>`;
 
+const pin = { on: true, auto: false };
+function stick(el, changed = true) {
+  if (!pin.on) return;
+  if (el.scrollHeight > el.clientHeight + 1) { const t = el.scrollHeight - el.clientHeight; if (Math.abs(el.scrollTop - t) > 1) { pin.auto = true; el.scrollTop = t; } }
+  else if (changed) { const card = el.closest('.tz-card'), r = card?.getBoundingClientRect(); if (r && r.bottom > innerHeight) scrollTo({ top: scrollY + r.bottom - innerHeight + 16 }); } // phone: the page scrolls, not the list
+}
+
 export default {
   title: () => 'Tužka',
   render() {
@@ -53,7 +60,17 @@ export default {
       </section>
     </div>`;
   },
-  after() { const el = document.querySelector('.tz-card .msgs'); if (el) { const k = el.dataset.tzN + ':' + (chat.log.at(-1)?.text?.length || 0); if (k !== this._k) { el.scrollTop = el.scrollHeight; this._k = k; } } },
+  // The conversation sticks to its newest line (Jakub 11. 12.): every new message, a growing answer, steps, the typing dots
+  // and late-loading pictures keep it at the bottom, unless the person scrolled up to read something older.
+  after() {
+    const el = document.querySelector('.tz-card .msgs'); if (!el) return;
+    const k = current().id + ':' + el.dataset.tzN + ':' + (chat.log.at(-1)?.text?.length || 0) + ':' + el.childElementCount + ':' + (chat.busy ? 1 : 0);
+    const changed = k !== this._k;
+    if (changed) { if (this._k?.split(':')[1] !== k.split(':')[1] || this._k?.split(':')[0] !== k.split(':')[0]) pin.on = true; this._k = k; }
+    if (!el._pin) { el._pin = true; el.addEventListener('scroll', () => { if (!pin.auto) pin.on = el.scrollHeight - el.scrollTop - el.clientHeight < 80; pin.auto = false; }, { passive: true });
+      el.addEventListener('load', () => stick(el, false), true); }
+    stick(el, changed);
+  },
   act: {
     'tz-send': () => { const t = chat.draft; send(t, current()); },
     'tz-idea': el => send(el.dataset.arg, current()),
