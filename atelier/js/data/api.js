@@ -167,7 +167,7 @@ export async function order(id) {
   return {
     objednavka: { cislo: name, shopify_id: sid, jmeno: adr?.name || its[0].customer_name, mesto: adr?.city || null, zeme: adr?.country_code || null, doprava: adr?.shipping_method || null, poznamka_zakaznika: adr?.customer_note || null, vytvoreno: its[0].at, email: its[0].email, adresa: adr },
     polozky: its.map(i => ({ item: i.id, stav: i.production, qc: i.qc, platba: i.payment, hold: !!i.hold, duvod: i.hold || i.qc_notes || null, pozadavek_na_upravu: i.edit_note || null,
-      material: i.material, rozmer_cm: i.size, original_px: null, revize: i.revision, tiskovy_soubor: !!i.has_file, predano_tiskarne: i.dispatched_at || null, gls: i.tracking || null, vytvoreno: i.at, styl: i.style, thumb: i.thumb })),
+      kod: i.code || null, material: i.material, rozmer_cm: i.size, original_px: null, revize: i.revision, tiskovy_soubor: !!i.has_file, predano_tiskarne: i.dispatched_at || null, gls: i.tracking || null, vytvoreno: i.at, styl: i.style, thumb: i.thumb })),
     historie: [],
     shopify_sync: (sync || []).filter(s => String(s.shopify_order) === sid).map(s => ({ akce: s.action, stav: s.status, chyba: s.last_error, kdy: s.updated_at })),
     zpravy: (sup?.rows || []).filter(r => r.src === 'support' && String(r.order_id) === sid).map(r => ({ id: r.id, kdy: r.at, smer: r.direction, predmet: r.subject, stav: r.status })),
@@ -415,7 +415,7 @@ export async function customer({ email = '', orders = [], sessions = [] }) {
   const its = all.filter(i => (e && String(i.email || '').toLowerCase() === e) || on.has(digits(i.order_name)));
   const by = group(its);
   const objednavky = [...by.values()].map(g => ({ id: String(g[0].shopify_order_id), cislo: nameOf(g[0]), at: g.reduce((a, i) => (ms(i.at) < ms(a) ? i.at : a), g[0].at),
-    polozky: g.map(i => ({ id: i.id, thumb: i.thumb, stav: i.production, styl: i.style, material: i.material, rozmer: i.size, gls: i.tracking || null })) }))
+    polozky: g.map(i => ({ id: i.id, kod: i.code || null, thumb: i.thumb, stav: i.production, styl: i.style, material: i.material, rozmer: i.size, gls: i.tracking || null })) }))
     .sort((a, b) => ms(b.at) - ms(a.at));
   return { jmeno: its.find(i => i.customer_name)?.customer_name || null, email: e || its[0]?.email || null, objednavky,
     sessions: [...new Set([...sessions, ...its.map(i => i.session)].filter(Boolean))] };

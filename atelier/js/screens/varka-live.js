@@ -3,7 +3,7 @@
 // the database queues the ZIP for KvikTisk exactly once). Return = 'reject' with a reason: the item is blocked for a fix.
 // Every decision is final and goes straight to the database: there is no undo, so there is no batch to "send" either.
 import { ui, set, toast, confirm } from '../ui.js';
-import { esc, count, NB } from '../format.js';
+import { esc, count, NB, pcode } from '../format.js';
 import { icon } from '../icons.js';
 import { artDone, artSearch, portrait } from '../art.js';
 import { data, mode } from '../data/index.js';
@@ -72,7 +72,7 @@ const digits = v => String(v ?? '').replace(/[^0-9]/g, '');
 function matches(i, tokens) {
   if (!tokens.length) return true;
   const num = digits(i.order_name), mail = String(i.email || '').toLowerCase(), name = String(i.customer_name || '').toLowerCase();
-  return tokens.some(t => /^#?\d+$/.test(t) ? num.endsWith(digits(t)) : mail.includes(t) || name.includes(t));
+  return tokens.some(t => /^\d{5}$/.test(t) && String(i.code) === t ? true : /^#?\d+$/.test(t) ? num.endsWith(digits(t)) : mail.includes(t) || name.includes(t));
 }
 const tokensOf = q => String(q || '').toLowerCase().split(/[,;\s]+/).map(t => t.trim()).filter(Boolean);
 const sizeLabel = i => `${MATERIAL[i.material] || i.material || ''} ${String(i.size || '').replace('x', NB + '×' + NB)}${i.size ? NB + 'cm' : ''}${i.qty > 1 ? ' · ' + i.qty + NB + 'ks' : ''}`.trim();
@@ -81,7 +81,7 @@ function groups() {
   const tokens = tokensOf(S.q), by = new Map();
   S.list.forEach((i, n) => { if (!matches(i, tokens)) return; const k = String(i.shopify_order_id); if (!by.has(k)) by.set(k, []); by.get(k).push([i, n]); });
   const list = [...by.values()];
-  const search = `<label class="search rv-search"><span class="sr">Hledat ve frontě</span>${icon('search', 18)}<input class="input" data-search data-input="vl-q" data-k="vl-q" value="${esc(S.q)}" placeholder="Čísla objednávek (9, 83, 299) nebo e-mail" autocomplete="off"><kbd>/</kbd></label>`;
+  const search = `<label class="search rv-search"><span class="sr">Hledat ve frontě</span>${icon('search', 18)}<input class="input" data-search data-input="vl-q" data-k="vl-q" value="${esc(S.q)}" placeholder="Čísla objednávek (9, 83, 299), kód portrétu nebo e-mail" autocomplete="off"><kbd>/</kbd></label>`;
   const shown = list.reduce((a, g) => a + g.length, 0);
   return `<section class="card rv-queue" data-el="fronta-objednavek">
     <div class="row">${search}<span class="muted small">${tokens.length ? `Nalezeno ${count(list.length, 'objednávka', 'objednávky', 'objednávek')}, ${count(shown, 'portrét', 'portréty', 'portrétů')}` : `${count(list.length, 'objednávka', 'objednávky', 'objednávek')}, ${count(S.list.length, 'portrét', 'portréty', 'portrétů')}`}</span></div>
@@ -90,7 +90,7 @@ function groups() {
         <ol class="rv-tiles">${g.map(([i, n]) => { const u = S.th[i.id];
           return `<li><button type="button" class="rv-tile ${n === S.idx ? 'is-current' : ''}" data-act="vl-go" data-arg="${n}" aria-label="${esc((i.order_name || '') + ' ' + sizeLabel(i))}" ${n === S.idx ? 'aria-current="true"' : ''} data-k="vlt-${n}">
             <span class="rv-tile-img">${u ? `<img src="${esc(u)}" alt="" loading="lazy" data-vl-id="${esc(i.id)}">` : portrait(PLACE, 'pastel')}${i.hold ? '<span class="badge warn rv-flag">Pozastaveno</span>' : i.edit_note ? '<span class="badge lilac rv-flag">Úprava</span>' : ''}</span>
-            <span class="rv-size">${esc(sizeLabel(i))}</span></button></li>`; }).join('')}</ol></section>`; }).join('')}</div>`
+            <span class="rv-size">${esc(sizeLabel(i))}</span>${i.code ? `<span class="rv-code">${i.code}</span>` : ''}</button></li>`; }).join('')}</ol></section>`; }).join('')}</div>`
       : `<p class="muted">Nic neodpovídá hledání.</p>`}
   </section>`;
 }
@@ -114,7 +114,7 @@ function itemView(i) {
     </section>
     <aside class="card rv-side" data-el="detail-portretu">
       <div class="rv-head"><span class="muted small">${S.idx + 1} z${NB}${S.list.length} · čeká ${age(i.at, n)}</span><h2>${esc(i.order_name || '#' + i.shopify_order_id)}</h2>
-        <p class="ink2 small">${esc(i.customer_name || '')}${i.customer_name ? ' · ' : ''}${esc(MATERIAL[i.material] || i.material || '')} ${esc(String(i.size || '').replace('x', ' × '))}${i.size ? NB + 'cm' : ''}${i.qty > 1 ? ' · ' + i.qty + ' ks' : ''}</p>
+        <p class="ink2 small">${esc(i.customer_name || '')}${i.customer_name ? ' · ' : ''}${esc(MATERIAL[i.material] || i.material || '')} ${esc(String(i.size || '').replace('x', ' × '))}${i.size ? NB + 'cm' : ''}${i.qty > 1 ? ' · ' + i.qty + ' ks' : ''}${i.code ? ' ' + pcode(i.code) : ''}</p>
         ${sib.length > 1 ? `<p class="muted tiny">Objednávka má ${count(sib.length, 'portrét', 'portréty', 'portrétů')} ke kontrole. ZIP pro KvikTisk odejde, až budou schválené všechny.</p>` : ''}</div>
       ${i.edit_note ? `<div class="note" data-el="uprava-zakaznika">${icon('chat', 18)}<p><b>Úprava od zákazníka:</b> ${esc(i.edit_note)}</p></div>` : ''}
       ${i.review_only ? `<div class="note warn">${icon('alert', 18)}<p><b>Opětovná kontrola.</b> Objednávka už byla předána, potvrzením se jen uzavře kontrola.</p></div>` : ''}

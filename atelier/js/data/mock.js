@@ -22,7 +22,7 @@ export const message = id => wait(messageDetail(id));
 const MAT = ['canvas', 'poster', 'canvas'], SIZE = ['30x40', '40x60', '20x30'];
 export const items = async () => wait(ORDERS.flatMap(o => Array.from({ length: o.polozek }, (_, k) => ({ id: `00000000-0000-4000-9000-${o.id.slice(-4)}0000000${k}`, shopify_order_id: o.id, order_name: o.cislo,
   customer_name: 'Ukázkový zákazník', at: o.vytvoreno, production: o.stavy[k] || o.stavy[0], qc: 'pending', payment: 'paid', test: false, hold: o.hold ? o.duvod : null, has_file: true, revision: 1,
-  material: MAT[k % 3], size: SIZE[(Number(o.id.slice(-2)) + k) % 3], qty: 1, style: 'royal-portrait', thumb: null, tracking: null, edit_note: o.uprava && !k ? 'Změnit barvu očí na modrou.' : null }))));
+  code: 10000 + (Number(o.id.slice(-3)) % 900) * 3 + k, material: MAT[k % 3], size: SIZE[(Number(o.id.slice(-2)) + k) % 3], qty: 1, style: 'royal-portrait', thumb: null, tracking: null, edit_note: o.uprava && !k ? 'Změnit barvu očí na modrou.' : null }))));
 export const printUrl = async () => null;
 export const signed = async () => null;
 // No Claude outside the artifact: the conversation screen explains where it works.

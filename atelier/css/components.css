@@ -247,3 +247,8 @@ table.table { width: 100%; border-collapse: separate; border-spacing: 0; font-si
 .flap .fc.flip { animation: flap-fall 70ms cubic-bezier(.4, 0, .8, .6); transform-origin: 50% 50%; }
 @keyframes flap-fall { from { transform: rotateX(78deg); opacity: .55; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .flap .fc.flip { animation: none; } }
+
+/* Kód portrétu (order_items.code): malý štítek, klik zkopíruje */
+.pcode { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--mist); color: var(--ink-2); font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .02em; cursor: copy; vertical-align: middle; }
+.pcode:hover { border-color: var(--lilac-300); color: var(--ink); }
+.rv-code { display: block; font: 600 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-3); }

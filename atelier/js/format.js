@@ -2,6 +2,8 @@
 const NB = ' ';
 const DAY = 864e5;
 
+// Kód portrétu (order_items.code, 10001…): jednotný odkaz na konkrétní obraz v týmu, Inboxu i u Tužky. Klik = zkopírovat.
+export const pcode = c => (c ? `<button type="button" class="pcode" data-act="pcode" data-arg="${Number(c)}" title="Kód portrétu, klik zkopíruje">${Number(c)}</button>` : '');
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const nf = new Intl.NumberFormat('cs-CZ');

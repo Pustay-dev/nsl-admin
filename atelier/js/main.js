@@ -241,6 +241,7 @@ const GLOBAL = {
   'auth-totp': form => verifyTotp(form.code.value.replace(/\D/g, '')),
   'auth-out': () => signOut(),
   ...rtAct,
+  pcode: el => { const c = el.dataset.arg; (navigator.clipboard?.writeText(c) || Promise.reject()).then(() => toast('Kód ' + c + ' zkopírován', { ico: 'check', ms: 2000 }), () => toast('Kód portrétu: ' + c, { ms: 4000 })); },
   'pal-run': el => { const c = paletteResults()[Number(el.dataset.arg)]; set({ modal: null }); c?.run(); },
 };
 // Order panel over any screen: its buttons and forms come from Objednávky.
