@@ -24,10 +24,12 @@ const soon = () => { if (!flushT) flushT = setTimeout(() => { flushT = 0; set({}
 // A failed signing is not cached for good: it may be tried again after 30 s, at most 3 times (Obnovit starts over).
 const fails = {};
 const failed = key => { delete S.th[key]; const f = fails[key] ||= { n: 0, at: 0 }; f.n++; f.at = Date.now(); };
-const sign = (key, path, bucket) => { if (!path || S.th[key] !== undefined || !data.signed) return;
+const signedAt = {}; // signatures are valid 1 h: older than 50 min = sign again before the picture breaks
+const sign = (key, path, bucket) => { if (S.th[key] && Date.now() - (signedAt[key] || 0) > 50 * 60e3) delete S.th[key];
+  if (!path || S.th[key] !== undefined || !data.signed) return;
   const f = fails[key]; if (f && (f.n >= 3 || Date.now() - f.at < 30e3)) return;
   S.th[key] = null;
-  data.signed(path, bucket).then(u => { if (!u) { failed(key); return; } S.th[key] = u; delete fails[key];
+  data.signed(path, bucket).then(u => { if (!u) { failed(key); return; } S.th[key] = u; signedAt[key] = Date.now(); delete fails[key];
     const ph = document.querySelectorAll(`[data-sig="${CSS.escape(key)}"]`);
     if (!ph.length) { soon(); return; }
     ph.forEach(el => { const img = document.createElement('img'); img.src = u; img.alt = ''; img.decoding = 'async'; el.replaceWith(img); });
