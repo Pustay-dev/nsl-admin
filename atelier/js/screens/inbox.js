@@ -330,7 +330,7 @@ export default {
       const res = use('message:' + form.dataset.arg, () => data.message(form.dataset.arg)), to = res.data?.email || 'zákazníkovi';
       if (!(await confirm({ title: 'Schválit a odeslat odpověď?', ok: 'Schválit a odeslat', el: 'potvrdit-odpoved', body: `${planList(form.dataset.key)}<p>Odpověď odejde na ${esc(to)} do minuty.${(form.dataset.others || '') ? ' Ostatní nevyřízené zprávy v konverzaci se označí jako odpovězené a jejich koncepty se zahodí.' : ''}${e.files.length ? ` Přiloží se ${count(e.files.length, 'soubor', 'soubory', 'souborů')}.` : ''}${e.actions.length ? ` Provede se i: ${esc(e.actions.map(x => { const a = (res.data?.koncepty || []).flatMap(k => k.akce || []).find(y => y.id === x); return a ? (AKCE[a.druh] || a.druh) + akceCastka(a) : 'akce'; }).join(', '))}.` : ''}</p>` }))) return;
       if (!(await runPlan(form.dataset.key))) return;
-      try { if (data.supportDraftFiles && e.files.length) await data.supportDraftFiles(id, e.files);
+      try { if (data.supportDraftFiles) await data.supportDraftFiles(id, e.files); // always, an empty list too: clears files saved by an earlier failed attempt
         await data.supportApprove(id, e.subject.trim(), e.body.trim(), e.actions); delete ed()[id]; delete (ui.f.inTz || {})[form.dataset.key];
         const others = (form.dataset.others || '').split(',').filter(Boolean);
         for (const o of others) await data.supportSetStatus(o, 'answered').catch(() => {});
