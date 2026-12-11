@@ -112,6 +112,7 @@ export async function verifyTotp(code) {
   if (error) throw new ApiError('Kód nesedí. Zkuste aktuální kód z aplikace.');
 }
 export async function signOut() { await (await sb()).auth.signOut(); }
+export async function userId() { const { data: { session } } = await (await sb()).auth.getSession(); return session?.user?.id || null; }
 
 export const styles = () => rpc('admin_styles');
 export const styleRecent = days => rpc('admin_style_recent', { p_days: days });

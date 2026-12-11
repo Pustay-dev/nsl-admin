@@ -25,7 +25,7 @@ export function closeChat(id) { const i = chats.findIndex(c => c.id === id); if 
 export const chat = { get log() { return current().log; }, get busy() { return current().busy; }, get draft() { return current().draft; }, set draft(v) { current().draft = v; save(2000); } };
 // Open conversations are kept per signed-in person (admin prefs; this browser as a fallback) until they close them.
 const PREF = 'atelier.tuzka.chats', LOCAL = 'nk-tuzka-chats';
-let loaded = false, loading = false, fails = 0, saveT = null;
+let loaded = false, loading = false, fails = 0, saveT = null, who = ''; // who = signed-in account: the browser copy is per account, never shared
 const slim = c => ({ title: c.title, draft: c.draft || '', log: c.log.filter(m => !m.pending).slice(-60).map(m => ({ role: m.role, text: String(m.text || '').slice(0, 12000),
   ...(m.q ? { q: String(m.q).slice(0, 400) } : {}), ...(m.proposals?.length ? { proposals: m.proposals.map(p => ({ ...p })) } : {}), ...(m.kreativy ? { kreativy: { ...m.kreativy } } : {}) })) });
 function revive(v) { // a step that was running when the page closed has an unknown outcome: never offer a blind retry without saying so
@@ -42,15 +42,21 @@ function adopt(v) {
 }
 function load() {
   if (loaded || loading) return; loading = true;
-  let local = null; try { local = JSON.parse(localStorage.getItem(LOCAL) || 'null'); } catch { /* ignore */ }
+  try { localStorage.removeItem(LOCAL); } catch { /* old copy shared by everyone on this browser */ }
+  const uid = data.userId ? data.userId() : Promise.resolve('local');
+  uid.then(id => { if (!id) throw new Error('signed out'); who = id; return id; }).then(() => {
+  let local = null; try { local = JSON.parse(localStorage.getItem(LOCAL + ':' + who) || 'null'); } catch { /* ignore */ }
   const done = v => { const best = v && (!local || (v.at || 0) >= (local.at || 0)) ? v : local; loaded = true; loading = false; if (best && adopt(best)) { save(); refresh(); watch(); } };
   if (data.prefGet && WRITES) data.prefGet(PREF).then(done, () => { loading = false; if (++fails >= 3) done(null); else setTimeout(load, 5000); }); // not signed in yet: try again shortly
   else done(null);
+  }, () => { loading = false; setTimeout(load, 5000); });
 }
 export const restore = load;
+// Sign-out: drop this account's conversations from memory so the next person starts clean (their own load follows).
+export function forget() { clearTimeout(saveT); saveT = null; clearTimeout(watchT); watchT = null; who = ''; loaded = false; loading = false; fails = 0; chats.splice(0, chats.length, mk()); curId = chats[0].id; }
 setTimeout(load, 1500); // also on other screens, so a running creative batch keeps being watched after a reload
 const snap = () => { const keep = chats.filter(c => c.log.length); return { at: Date.now(), cur: Math.max(0, keep.indexOf(current())), chats: keep.map(slim) }; };
-const local = v => { try { localStorage.setItem(LOCAL, JSON.stringify(v)); } catch { /* ignore */ } };
+const local = v => { if (who) try { localStorage.setItem(LOCAL + ':' + who, JSON.stringify(v)); } catch { /* ignore */ } };
 function save(ms = 600) {
   if (!loaded) return;
   clearTimeout(saveT); saveT = setTimeout(() => { saveT = null; const v = snap(); local(v); if (data.prefSet && WRITES) data.prefSet(PREF, v).catch(() => {}); }, ms);
