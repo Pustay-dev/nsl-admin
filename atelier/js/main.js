@@ -26,6 +26,7 @@ import { mode, data } from './data/index.js';
 import { CONNECTED, LIVE } from './config.js';
 import { peek, beginRender } from './remote.js';
 import { syncFlaps } from './flap.js';
+import { act as rtAct } from './richtext.js';
 import { available as tuzkaOn } from './tuzka.js';
 import { profitPill } from './profit-pill.js';
 import { startTasksSync } from './tasks-sync.js';
@@ -239,6 +240,7 @@ const GLOBAL = {
   'auth-login': form => signIn(form.email.value, form.password.value),
   'auth-totp': form => verifyTotp(form.code.value.replace(/\D/g, '')),
   'auth-out': () => signOut(),
+  ...rtAct,
   'pal-run': el => { const c = paletteResults()[Number(el.dataset.arg)]; set({ modal: null }); c?.run(); },
 };
 // Order panel over any screen: its buttons and forms come from Objednávky.

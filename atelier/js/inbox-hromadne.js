@@ -10,6 +10,7 @@ import { use, reload } from './remote.js';
 import { WRITES } from './config.js';
 import { KAT, tShort } from './live.js';
 import { KROK } from './screens/tuzka.js';
+import { toolbar, preview } from './richtext.js';
 
 const B = (ui.f.inBulk ||= { on: false, idx: 0, skip: new Set(), done: 0, ed: {}, busy: false });
 export const isOn = () => B.on;
@@ -45,7 +46,7 @@ export function render(all) {
   const right = `<section class="card ib-draft" data-el="koncept"><div class="row"><span class="grow"><b>Odpověď od Tužky</b> <span class="muted small">${esc(KAT[d?.kategorie] || '')}${d?.jistota != null ? ` · jistota ${Math.round(d.jistota * 100)}${NB}%` : ''}</span></span></div>
       ${d?.tuzka?.shrnuti ? `<p class="note">${icon('spark', 16)}<span>${esc(d.tuzka.shrnuti)}</span></p>` : ''}
       ${k ? `<input class="input" data-input="ib-subj" data-k="ib-subj" value="${esc(k.subject)}" aria-label="Předmět">
-      <textarea class="textarea" data-input="ib-body" data-k="ib-body" data-autosize rows="8" aria-label="Text odpovědi">${esc(k.body)}</textarea>` : ''}
+      ${toolbar('ib-body')}<textarea class="textarea" id="ib-body" data-input="ib-body" data-k="ib-body" data-autosize data-rt rows="8" aria-label="Text odpovědi">${esc(k.body)}</textarea>${preview('ib-body', k.body)}` : ''}
       ${why.length ? `<div class="note warn">${icon('alert', 18)}<p><b>Tady se neodešle:</b> ${esc(why.join(', '))}. Otevřete konverzaci, kroky se tam provedou před odesláním.</p></div>` : ''}
       <div class="rv-actions">${WRITES && !why.length ? `<button type="button" class="btn btn-lg btn-primary" data-act="ib-send" data-el="schvalit-odeslat" ${B.busy || !k?.body.trim() || !k?.subject.trim() ? 'disabled' : ''}>${icon('send', 18)}${B.busy ? 'Odesílám…' : 'Schválit a odeslat'}<kbd>A</kbd></button>` : ''}
         <button type="button" class="btn btn-lg ${why.length ? 'btn-primary' : ''}" data-act="ib-open" data-arg="${esc(m.id)}">${icon('chat', 18)}Otevřít konverzaci</button>
