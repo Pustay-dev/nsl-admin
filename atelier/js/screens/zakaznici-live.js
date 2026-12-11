@@ -29,6 +29,7 @@ const sign = (key, path, bucket) => { if (!path || S.th[key] !== undefined || !d
   }, () => { S.th[key] = ''; }); };
 
 async function load(append = false) {
+  if (append && S.busy) return; // a filter/sort/search replacement is pending: its first page must win
   const gen = ++S.gen;
   if (!S.rows) S.status = 'loading';
   try {
@@ -139,7 +140,7 @@ export default {
     else if (S.status === 'error' && !S.rows) list = `<p class="muted">${esc(S.error)}</p><button type="button" class="btn" data-act="zl-reload">Zkusit znovu</button>`;
     else if (!S.rows?.length) list = '<p class="muted">Nikdo takový.</p>';
     else list = `<div class="table-wrap"><table class="table zl-table"><thead><tr><th></th><th>Zákazník</th><th class="r hide-sm">Portréty</th><th class="r">Objednávky</th><th class="r hide-sm">Košík</th><th class="hide-sm">Naposledy</th></tr></thead><tbody>${S.rows.map(row).join('')}</tbody></table></div>
-      ${S.more ? `<div class="more-row"><button type="button" class="btn" data-act="zl-more">Načíst dalších ${PAGE}</button></div>` : ''}`;
+      ${S.more ? `<div class="more-row"><button type="button" class="btn" data-act="zl-more" ${S.busy ? 'disabled' : ''}>Načíst dalších ${PAGE}</button></div>` : ''}`;
     return `<div class="page customers">${head}<section class="card${S.busy ? ' zl-busy' : ''}" data-el="seznam-relaci" aria-busy="${S.busy ? 'true' : 'false'}">${tools}${S.error && S.rows ? `<p class="muted small">${esc(S.error)}</p>` : ''}${list}</section></div>`;
   },
   layer: ({ r }) => (r.params[0] ? detail(r.params[0]) : ''),
@@ -166,5 +167,5 @@ export default {
     'zl-ask': el => discuss(`Podívej se na zákazníka (relace ${el.dataset.arg}). Co dělal, co objednal, jestli má problém a co navrhuješ.`),
     'zl-inbox': el => { ui.q.inbox = el.dataset.arg; go('inbox'); },
   },
-  input: { 'zl-q': el => { S.q = el.value; clearTimeout(qT); qT = setTimeout(() => { S.busy = true; S.fresh.clear(); S.keepAll = false; set({}); load(false); }, 300); } },
+  input: { 'zl-q': el => { S.q = el.value; S.busy = true; clearTimeout(qT); qT = setTimeout(() => { S.busy = true; S.fresh.clear(); S.keepAll = false; set({}); load(false); }, 300); } },
 };
