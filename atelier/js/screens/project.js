@@ -86,7 +86,7 @@ export function payoutsCard() {
 }
 
 export const payoutAct = {
-  'pay-new': () => { ui.f.payNew = true; ui.f.payDraft = {}; set({}); setTimeout(() => document.querySelector('.pay-form [name=amount]')?.focus(), 30); },
+  'pay-new': () => { ui.f.payNew = true; ui.f.payEdit = undefined; ui.f.payDraft = {}; set({}); setTimeout(() => document.querySelector('.pay-form [name=amount]')?.focus(), 30); },
   'pay-cancel': () => { ui.f.payNew = false; ui.f.payEdit = undefined; ui.f.payDraft = {}; set({}); },
   'pay-edit': el => { ui.f.payEdit = el.dataset.arg; ui.f.payNew = false; ui.f.payDraft = {}; set({}); setTimeout(() => document.querySelector('.pay-form [name=amount]')?.focus(), 30); },
   'pay-hist': () => { ui.f.payHist = !ui.f.payHist; set({}); },
