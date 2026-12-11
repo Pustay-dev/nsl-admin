@@ -73,7 +73,9 @@ if (!window.__vlImgRetry) {
     }
     if (!img.dataset.vlId) return;
     const it = S.list?.find(x => x.id === img.dataset.vlId); if (!it?.thumb) return;
-    img.dataset.retried = '1'; data.forget?.(it.thumb); delete S.th[it.id]; thumbs();
+    img.dataset.retried = '1'; S.thRetry ||= {}; const tk = it.id + ':' + it.thumb;
+    if (S.thRetry[tk]) { S.th[it.id] = ''; set({}); return; } // second failure: placeholder until Obnovit, no request/render loop
+    S.thRetry[tk] = true; data.forget?.(it.thumb); delete S.th[it.id]; thumbs();
   }, true);
 }
 
@@ -206,7 +208,7 @@ export default {
     },
     'vl-zoom': () => { const i = S.list[S.idx], u = i && S.urls[ukey(i)]?.print; if (u) lightbox(u, `${i.order_name || ''} · ${i.code || ''}`, `Tiskový soubor · ${String(i.size || '').replace('x', ' × ')} cm`); },
     'vl-manual': () => { S.manual = !S.manual; set({}); },
-    'vl-reload': () => { S.urls = {}; S.th = {}; S.retry = {}; load(true); },
+    'vl-reload': () => { S.urls = {}; S.th = {}; S.retry = {}; S.thRetry = {}; load(true); },
     'vl-go': el => { const n = Number(el.dataset.arg); if (n < 0 || n >= S.list.length) return; S.idx = n; S.returning = false; S.reason = ''; S.text = ''; set({}); },
     'vl-approve': () => { const i = S.list[S.idx]; if (!i || !ready(i) || !S.urls[ukey(i)]?.print) return; decide('approve', ''); },
     'vl-back': () => { S.returning = true; set({}); setTimeout(() => document.querySelector('[data-k="vlr-0"]')?.focus(), 0); },
