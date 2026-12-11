@@ -25,7 +25,7 @@ const soon = () => { if (!flushT) flushT = setTimeout(() => { flushT = 0; set({}
 const fails = {};
 const failed = key => { delete S.th[key]; const f = fails[key] ||= { n: 0, at: 0 }; f.n++; f.at = Date.now(); };
 const signedAt = {}; // signatures are valid 1 h: older than 50 min = sign again before the picture breaks
-const sign = (key, path, bucket) => { if (S.th[key] && Date.now() - (signedAt[key] || 0) > 50 * 60e3) delete S.th[key];
+const sign = (key, path, bucket) => { if (S.th[key] && Date.now() - (signedAt[key] || 0) > 50 * 60e3) { delete S.th[key]; if (path) data.forget?.(path, bucket || undefined); } // drop the signer's cached URL too, or it would hand back the same one
   if (!path || S.th[key] !== undefined || !data.signed) return;
   const f = fails[key]; if (f && (f.n >= 3 || Date.now() - f.at < 30e3)) return;
   S.th[key] = null;
