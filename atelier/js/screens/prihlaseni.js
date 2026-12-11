@@ -11,7 +11,8 @@ const STEPS = {
   login: () => `<form class="gate-form" data-submit="auth-login">
       <div class="field"><label for="g-email">E-mail</label><input class="input" id="g-email" name="email" type="email" data-k="g-email" autocomplete="username" required></div>
       <div class="field"><label for="g-pw">Heslo</label><input class="input" id="g-pw" name="password" type="password" data-k="g-pw" autocomplete="current-password" required></div>
-      ${err()}<button class="btn btn-primary" ${auth.busy ? 'disabled' : ''}>Přihlásit se</button></form>`,
+      ${err()}<button class="btn btn-primary" ${auth.busy ? 'disabled' : ''}>Přihlásit se</button>
+      <p class="muted small">Nemáte ještě účet? <a class="link" href="${OLD_ADMIN_URL}" rel="noopener">Vytvořte si ho v současném adminu</a> (Create account), potvrďte e-mail a nastavte ověřovací aplikaci. Pak se přihlaste tady.</p></form>`,
   challenge: () => `<form class="gate-form" data-submit="auth-totp">
       <div class="field"><label for="g-code">Kód z ověřovací aplikace</label><input class="input gate-code" id="g-code" name="code" data-k="g-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></div>
       ${err()}<button class="btn btn-primary" ${auth.busy ? 'disabled' : ''}>Ověřit</button>

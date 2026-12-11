@@ -101,7 +101,7 @@ export async function session() {
 }
 export async function signIn(email, password) {
   const { error } = await (await sb()).auth.signInWithPassword({ email: email.trim(), password });
-  if (error) throw new ApiError(error.status === 429 ? 'Příliš mnoho pokusů. Počkejte minutu.' : 'Nesprávný e-mail nebo heslo.');
+  if (error) throw new ApiError(error.status === 429 ? 'Příliš mnoho pokusů. Počkejte minutu.' : 'Nesprávný e-mail nebo heslo. Kdo ještě nemá účet, vytvoří si ho v současném adminu (odkaz níže).');
 }
 export async function verifyTotp(code) {
   const c = await sb();
