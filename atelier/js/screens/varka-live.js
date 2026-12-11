@@ -34,8 +34,8 @@ async function load(force) {
   S.at = Date.now(); set({});
 }
 // Keep the manual queue fresh: on return to the screen and while it is open (new QC items, teammates' decisions).
-const stale = () => S.status === 'ok' && !S.busy && Date.now() - (S.at || 0) > 60e3;
-addEventListener('nk:items-fresh', () => { if (/^#\/varka/.test(location.hash) && S.status === 'ok' && !S.busy) load(false); });
+const stale = () => S.status === 'ok' && !S.busy && !S.returning && Date.now() - (S.at || 0) > 60e3;
+addEventListener('nk:items-fresh', () => { if (/^#\/varka/.test(location.hash) && S.status === 'ok' && !S.busy && !S.returning) load(false); });
 if (!window.__vlPoll) window.__vlPoll = setInterval(() => { if (/^#\/varka/.test(location.hash) && !document.hidden && stale()) load(false); }, 15e3);
 // Cache keyed by item AND revision: a print file replaced by someone else must never show the old preview.
 const ukey = i => i.id + ':' + i.revision;
@@ -161,8 +161,10 @@ function balicek() {
     <button type="button" class="btn btn-lg btn-primary" data-act="vlb-go" ${B.run ? 'disabled' : ''}>${icon('check', 18)}${B.run ? `Odesílám ${B.n}/${B.of}…` : 'Odeslat várku do KvikTisku'}</button></div></section>`;
 }
 
-async function decide(action, note) {
-  const i = S.list[S.idx]; if (!i || S.busy) return;
+// `i` is the portrait the operator saw (captured before any confirmation); never resolve it from the mutable selection afterwards.
+async function decide(action, note, i) {
+  if (!i || S.busy) return;
+  if (!S.list.some(x => x.id === i.id && x.revision === i.revision)) { toast(`${i.order_name || 'Portrét'}: mezitím ho někdo vyřídil nebo se změnil. Nic se neuložilo.`, { tone: 'warn', ico: 'alert', ms: 6000 }); return; }
   S.busy = true; set({});
   try {
     await data.qcDecide(i.id, i.revision, action, note);
@@ -214,14 +216,14 @@ export default {
     'vl-manual': () => { S.manual = !S.manual; set({}); },
     'vl-reload': () => { S.urls = {}; S.th = {}; S.retry = {}; S.thRetry = {}; load(true); },
     'vl-go': el => { const n = Number(el.dataset.arg); if (n < 0 || n >= S.list.length) return; S.idx = n; S.returning = false; S.reason = ''; S.text = ''; set({}); },
-    'vl-approve': () => { const i = S.list[S.idx]; if (!i || !ready(i) || !S.urls[ukey(i)]?.print) return; decide('approve', ''); },
+    'vl-approve': () => { const i = S.list[S.idx]; if (!i || !ready(i) || !S.urls[ukey(i)]?.print) return; decide('approve', '', i); },
     'vl-back': () => { S.returning = true; set({}); setTimeout(() => document.querySelector('[data-k="vlr-0"]')?.focus(), 0); },
     'vl-cancel': () => { S.returning = false; S.reason = ''; S.text = ''; set({}); },
     'vl-reason': el => { S.reason = REASONS[Number(el.dataset.arg)]; set({}); },
     'vl-reject': async () => {
       if (!S.reason) return; const i = S.list[S.idx];
       if (!(await confirm({ title: `Vrátit ${i.order_name || 'portrét'} k úpravě?`, ok: 'Vrátit k úpravě', tone: 'danger', el: 'potvrdit-vraceni', body: `<p>Položka se zablokuje a do tisku nepůjde, dokud ji někdo neopraví.</p><p class="muted small">${esc(S.reason)}${S.text.trim() ? ' – ' + esc(S.text.trim()) : ''}</p>` }))) return;
-      decide('reject', S.reason + (S.text.trim() ? ' – ' + S.text.trim() : ''));
+      decide('reject', S.reason + (S.text.trim() ? ' – ' + S.text.trim() : ''), i);
     },
   },
   input: {
