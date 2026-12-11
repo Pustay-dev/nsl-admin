@@ -11,6 +11,7 @@ import { typing } from './remote.js';
 const J = x => JSON.stringify(x);
 const clean = ts => (Array.isArray(ts) ? ts : []).map(t => ({ id: String(t.id), title: String(t.title || ''), who: Array.isArray(t.who) ? t.who : [], pinned: !!t.pinned, done: !!t.done }));
 const DONE_KEY = 'nk-studio:tasks-shared';
+let boot = null; // local list as it was before the first server answer: edits made while loading are merged, not dropped
 let base = null, rev = null, busy = false, applying = false, timer = 0, failed = false;
 
 function merge(b, l, s) {
@@ -33,7 +34,7 @@ async function pull() {
     if (base === null) { // page load: server wins; only the very first time in this browser are its local-only tasks added once
       base = J(s); rev = r.revision;
       let once = false; try { once = !localStorage.getItem(DONE_KEY); localStorage.setItem(DONE_KEY, '1'); } catch { /* private mode */ }
-      const merged = once && local.length ? merge([], local, s) : s;
+      const merged = once && local.length ? merge([], local, s) : boot !== null && J(local) !== boot ? merge(JSON.parse(boot), local, s) : s;
       apply(merged); if (J(merged) !== base) later(0);
       return;
     }
@@ -60,6 +61,7 @@ async function push() {
 
 export function startTasksSync() {
   if (!WRITES || !data.tasksGet) return;
+  boot = J(clean(store.get().tasks));
   store.subscribe(() => { if (!applying && base !== null && J(clean(store.get().tasks)) !== base) later(400); });
   setInterval(pull, 20_000);
   addEventListener('visibilitychange', pull);
