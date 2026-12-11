@@ -31,8 +31,12 @@ async function load(force) {
     S.list = q; S.idx = Math.max(0, cur ? q.findIndex(i => i.id === cur) : 0); if (S.idx < 0) S.idx = 0;
     S.status = 'ok'; S.error = null;
   } catch (e) { S.status = 'error'; S.error = e.message; }
-  set({});
+  S.at = Date.now(); set({});
 }
+// Keep the manual queue fresh: on return to the screen and while it is open (new QC items, teammates' decisions).
+const stale = () => S.status === 'ok' && !S.busy && Date.now() - (S.at || 0) > 60e3;
+addEventListener('nk:items-fresh', () => { if (/^#\/varka/.test(location.hash) && S.status === 'ok' && !S.busy) load(false); });
+if (!window.__vlPoll) window.__vlPoll = setInterval(() => { if (/^#\/varka/.test(location.hash) && !document.hidden && stale()) load(false); }, 15e3);
 // Cache keyed by item AND revision: a print file replaced by someone else must never show the old preview.
 const ukey = i => i.id + ':' + i.revision;
 function urls(i) {
@@ -180,7 +184,7 @@ async function decide(action, note) {
 export default {
   title: () => 'Kontrola várky',
   render() {
-    if (S.status === 'idle') queueMicrotask(() => load(false));
+    if (S.status === 'idle' || stale()) queueMicrotask(() => load(false));
     const top = dnes.render(), keysOn = !top || S.manual;
     const done = S.done.length, okN = S.done.filter(d => d.action === 'approve').length;
     const head = `<header class="page-head"><div class="titles"><a class="eyebrow back" href="#/dnes">${icon('arrowL', 16)}Dnes</a><h1>Kontrola várky</h1>
