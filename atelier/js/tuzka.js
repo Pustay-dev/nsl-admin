@@ -27,7 +27,7 @@ export const chat = { get log() { return current().log; }, get busy() { return c
 const PREF = 'atelier.tuzka.chats', LOCAL = 'nk-tuzka-chats';
 let loaded = false, loading = false, fails = 0, saveT = null;
 const slim = c => ({ title: c.title, draft: c.draft || '', log: c.log.filter(m => !m.pending).slice(-60).map(m => ({ role: m.role, text: String(m.text || '').slice(0, 12000),
-  ...(m.q ? { q: String(m.q).slice(0, 400) } : {}), ...(m.proposals?.length ? { proposals: m.proposals.map(p => ({ ...p })) } : {}) })) });
+  ...(m.q ? { q: String(m.q).slice(0, 400) } : {}), ...(m.proposals?.length ? { proposals: m.proposals.map(p => ({ ...p })) } : {}), ...(m.kreativy ? { kreativy: { ...m.kreativy } } : {}) })) });
 function revive(v) { // a step that was running when the page closed has an unknown outcome: never offer a blind retry without saying so
   return (v?.chats || []).filter(c => c?.log?.length).slice(0, 8).map(c => ({ ...mk(), title: String(c.title || ''), draft: String(c.draft || ''),
     log: c.log.map(m => ({ ...m, proposals: m.proposals?.map(p => p.state === 'busy' ? { ...p, state: 'new', error: 'Stránka se zavřela během provádění. Než to zkusíte znovu, ověřte, jestli se krok neprovedl.' } : p) })) }));
@@ -43,11 +43,12 @@ function adopt(v) {
 function load() {
   if (loaded || loading) return; loading = true;
   let local = null; try { local = JSON.parse(localStorage.getItem(LOCAL) || 'null'); } catch { /* ignore */ }
-  const done = v => { const best = v && (!local || (v.at || 0) >= (local.at || 0)) ? v : local; loaded = true; loading = false; if (best && adopt(best)) { save(); refresh(); } };
-  if (data.prefGet && WRITES) data.prefGet(PREF).then(done, () => { loading = false; if (++fails >= 2) done(null); }); // not signed in yet: try again on the next render
+  const done = v => { const best = v && (!local || (v.at || 0) >= (local.at || 0)) ? v : local; loaded = true; loading = false; if (best && adopt(best)) { save(); refresh(); watch(); } };
+  if (data.prefGet && WRITES) data.prefGet(PREF).then(done, () => { loading = false; if (++fails >= 3) done(null); else setTimeout(load, 5000); }); // not signed in yet: try again shortly
   else done(null);
 }
 export const restore = load;
+setTimeout(load, 1500); // also on other screens, so a running creative batch keeps being watched after a reload
 const snap = () => { const keep = chats.filter(c => c.log.length); return { at: Date.now(), cur: Math.max(0, keep.indexOf(current())), chats: keep.map(slim) }; };
 const local = v => { try { localStorage.setItem(LOCAL, JSON.stringify(v)); } catch { /* ignore */ } };
 function save(ms = 600) {
@@ -55,6 +56,38 @@ function save(ms = 600) {
   clearTimeout(saveT); saveT = setTimeout(() => { saveT = null; const v = snap(); local(v); if (data.prefSet && WRITES) data.prefSet(PREF, v).catch(() => {}); }, ms);
 }
 addEventListener('pagehide', () => { if (saveT) local(snap()); }); // a save still waiting when the tab closes lands at least in this browser
+// A creative batch Tužka started: check its status every 30 s (any screen, also after reload) and post the result into the same conversation.
+const KONEC = new Set(['hotovo', 'chyba', 'zaseklo']), LIMIT = 25 * 60e3;
+let watchT = null;
+const waiting = () => chats.flatMap(c => c.log.filter(m => m.kreativy && !m.kreativy.done).map(m => [c, m]));
+function report(d) {
+  const md = (t, u) => /^https:\/\//.test(u || '') ? `[${t}](${u})` : '';
+  if (d.stav === 'hotovo') {
+    const n = d.hotovo_ks ?? (d.balicky || []).length, head = `Hotovo: ${n} ${n === 1 ? 'balíček' : n >= 2 && n <= 4 ? 'balíčky' : 'balíčků'}${d.cena_kc != null ? ` (${Math.round(d.cena_kc)} Kč)` : ''}, vyřazeno ${d.vyrazeno_ks || 0}.${d.slozka_url ? ' ' + md('Složka', d.slozka_url) : ''}`;
+    const rows = (d.balicky || []).map(b => `${b.nn || ''} ${b.motiv || ''}${b.styl ? ` (${b.styl})` : ''}: ${[md('mockup', b.odkazy?.['3-MOCKUP']), md('reakce', b.odkazy?.['4-REAKCE'])].filter(Boolean).join(' · ') || 'bez odkazů'}`.trim());
+    return [head, ...rows].join('\n');
+  }
+  return (d.stav === 'zaseklo' ? 'Várka kreativ se zasekla (běží přes 45 minut).' : 'Várka kreativ skončila chybou.') + (d.poznamka ? ' ' + d.poznamka : '') + (d.slozka_url ? ' ' + md('Složka', d.slozka_url) : '');
+}
+async function tick() {
+  watchT = null;
+  const list = waiting(); if (!list.length) return;
+  for (const [c, m] of list) {
+    const k = m.kreativy; let text = '';
+    try {
+      if (!k.pres) { const d = await data.kreativyStav(k.plan); if (KONEC.has(d.stav)) text = report(d); }
+      else if (Date.now() - (k.ptal || 0) > 110e3 && data.askServer) { // fallback when the browser can't reach n8n: ask Tužka (one small model call, at most every 2 min)
+        k.ptal = Date.now();
+        const r = await data.askServer([{ role: 'user', content: `Jaký je stav várky kreativ ${k.plan}? Když je hotová, skončila chybou nebo se zasekla, začni odpověď slovem KONEC a pak stručně napiš výsledek: počet balíčků, cenu, vyřazené, odkaz na složku a u každého balíčku [mockup](url) · [reakce](url). Když ještě běží, odpověz jen BĚŽÍ.` }]);
+        const t = String(r?.text || '').trim(); if (/^KONEC/i.test(t)) text = t.replace(/^KONEC[\s:.-]*/i, '').trim() || 'Várka kreativ je dokončená.';
+      }
+    } catch (e) { k.err = e?.message || ''; if (e instanceof TypeError && !k.pres) k.pres = true; } // TypeError = network or CORS: switch to asking Tužka
+    if (!text && Date.now() - k.od > LIMIT) text = 'Stav várky kreativ se nepodařilo zjistit ani po 25 minutách' + (k.err ? ` (${k.err})` : '') + '. Zeptejte se Tužky na stav várky ' + k.plan + '.';
+    if (text) { k.done = true; c.log.push({ role: 'assistant', text }); save(); refresh(); }
+  }
+  if (waiting().length) watchT = setTimeout(tick, 30e3);
+}
+function watch() { if (!watchT && typeof data.kreativyStav === 'function' && waiting().length) watchT = setTimeout(tick, 30e3); }
 let active = null; // the conversation a running artifact-mode tool call belongs to
 export const available = () => typeof data.ask === 'function' || typeof data.askServer === 'function';
 let cachedOverview = null;
@@ -96,7 +129,9 @@ export async function send(text, c = current()) {
       const turns = c.log.filter(m => m.role === 'user' || m.role === 'assistant').slice(-16).map(m => ({ role: m.role, content: m.text }));
       const res = await data.askServer(turns);
       for (const l of res.looked || []) c.log.push({ role: 'looked', text: l });
-      c.log.push({ role: 'assistant', text: (res.text || '').trim() || 'Nemám odpověď. Zkuste to říct jinak.', q: text, proposals: (res.proposals || []).map(p => ({ ...p, state: 'new' })) });
+      c.log.push({ role: 'assistant', text: (res.text || '').trim() || 'Nemám odpověď. Zkuste to říct jinak.', q: text, proposals: (res.proposals || []).map(p => ({ ...p, state: 'new' })),
+        ...(res.kreativy_plan ? { kreativy: { plan: String(res.kreativy_plan), od: Date.now() } } : {}) });
+      if (res.kreativy_plan) watch();
     } catch (e) { c.log.push({ role: 'error', text: e?.message || 'Odpověď se nepovedla.' }); }
     c.busy = false; save(); refresh(); return;
   }

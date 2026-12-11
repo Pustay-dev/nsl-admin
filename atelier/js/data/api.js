@@ -361,6 +361,16 @@ export async function askServer(messages, mode) {
   return d; // { text, looked[], proposals[], usage }
 }
 export const ask = null;
+// Status of a creative batch Tužka started (n8n reads its own table; no AI, no cost). CORS on n8n allows admin.pustay.cz only.
+const KREATIVY_URL = 'https://n8n.pustay.cz/webhook/nsl-tondovy-kreativy-k7v2m9qx4t';
+export async function kreativyStav(plan_id) {
+  const session = (await (await sb()).auth.getSession()).data.session;
+  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  const r = await fetch(KREATIVY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ akce: 'stav', plan_id }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.ok === false) throw new Error(d.chyba || 'Stav várky nejde načíst (' + r.status + ').');
+  return d; // { stav: bezi|hotovo|chyba|zaseklo, pocet, hotovo_ks, vyrazeno_ks, cena_kc, slozka, slozka_url, balicky[{nn, motiv, styl, odkazy}], poznamka }
+}
 
 // Návrhář stylů (style bot): proposals with their test results; decisions through the Style Director RPC (owner + MFA).
 export async function styleBotList() {
