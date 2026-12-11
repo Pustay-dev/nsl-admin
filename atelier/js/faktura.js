@@ -21,12 +21,14 @@ export function buyerFromOrder(o) {
 }
 
 export async function openInvoice(orderId) {
-  Object.assign(inv, { order: orderId, d: null, buyer: null, busy: true, error: null });
+  const req = (inv.req || 0) + 1; // a late answer for a previously opened order must never land in this one
+  Object.assign(inv, { order: orderId, d: null, buyer: null, busy: true, error: null, req });
   show();
   try {
-    inv.d = await data.invoice(orderId);
-    inv.buyer = inv.d.invoice?.buyer ? { ...inv.d.invoice.buyer } : buyerFromOrder(inv.d.order);
-  } catch (e) { inv.error = e.message || 'Fakturu se nepodařilo načíst.'; }
+    const d = await data.invoice(orderId);
+    if (inv.req !== req) return;
+    inv.d = d; inv.buyer = d.invoice?.buyer ? { ...d.invoice.buyer } : buyerFromOrder(d.order);
+  } catch (e) { if (inv.req !== req) return; inv.error = e.message || 'Fakturu se nepodařilo načíst.'; }
   inv.busy = false; set({});
 }
 const show = () => set({ modal: { type: 'custom', html } });
@@ -84,8 +86,9 @@ export const invoiceActs = {
     if (!String(inv.buyer.company || inv.buyer.name || '').trim()) return toast('Doplňte firmu nebo jméno odběratele.', { tone: 'warn', ico: 'alert' });
     inv.busy = true; set({});
     try {
-      inv.d = await data.invoiceIssue(inv.order, inv.buyer);
-      inv.buyer = { ...inv.d.invoice.buyer };
+      const req = inv.req, d = await data.invoiceIssue(inv.order, inv.buyer);
+      if (inv.req !== req) return; // another order's invoice was opened meanwhile
+      inv.d = d; inv.buyer = { ...d.invoice.buyer };
       inv.busy = false; set({});
       printInvoice();
     } catch (e) { inv.busy = false; set({}); toast(({ BUYER_NAME_REQUIRED: 'Doplňte firmu nebo jméno odběratele.', ORDER_DATA_NOT_FOUND: 'K objednávce nejsou data ze Shopify.' })[e.message] || e.message || 'Fakturu se nepodařilo vystavit.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
