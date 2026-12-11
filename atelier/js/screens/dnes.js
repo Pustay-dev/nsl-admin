@@ -45,10 +45,12 @@ function heroCard(o) {
 // "Skrýt" per person (admin_user_prefs atelier.dnes.ignored = { kind: title }): the row stays hidden while its text
 // (with the count) is the same; when the count changes it comes back. Jakub 10. 12.
 const IGN_KEY = 'atelier.dnes.ignored';
-let ignored = null;
+let ignored = null, ignWho = null; // ignWho = account the cache belongs to
+const who = () => { try { return JSON.parse(localStorage.getItem('nsl-admin-auth') || 'null')?.user?.id || ''; } catch { return ''; } };
+addEventListener('nk:signout', () => { ignored = null; ignWho = null; });
 const ignKind = it => it.href + '|' + it.ico + '|' + (it.href.includes('blocked') ? it.sub : '');
-function loadIgnored() { if (ignored) return; ignored = {}; if (data.prefGet) data.prefGet(IGN_KEY).then(v => { if (v && typeof v === 'object') { ignored = v; set({}); } }).catch(() => {}); }
-function saveIgnored() { if (data.prefSet && WRITES) data.prefSet(IGN_KEY, ignored).catch(() => toast('Skrytí se neuložilo.', { tone: 'warn', ico: 'alert' })); }
+function loadIgnored() { const me = who(); if (ignored && ignWho === me) return; ignored = {}; ignWho = me; const mine = ignored; if (data.prefGet) data.prefGet(IGN_KEY).then(v => { if (ignored === mine && ignWho === who() && v && typeof v === 'object') { ignored = v; set({}); } }).catch(() => {}); }
+function saveIgnored() { if (data.prefSet && WRITES && ignWho && ignWho === who()) data.prefSet(IGN_KEY, ignored).catch(() => toast('Skrytí se neuložilo.', { tone: 'warn', ico: 'alert' })); }
 
 function todoCard(o) {
   loadIgnored();
