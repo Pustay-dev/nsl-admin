@@ -168,13 +168,18 @@ function toggleFs() {
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && W.fs) { W.fs = false; paint(); } });
 
 // ---------- viewer ----------
+// Every open gets a number; opening another picture or closing the viewer invalidates it, so a slow signature
+// for an earlier click never replaces the picture on screen.
+let lbReq = 0;
 async function open(r) {
+  const req = ++lbReq;
   const sm = await data.signed(...r.thumb).catch(() => null);
+  if (req !== lbReq) return;
   showLb(sm, r, true);
   let u = null;
   if (r.item && r.has_file && data.printUrl) u = await data.printUrl(r.item).catch(() => null);
   if (!u) u = await data.signed(...r.big).catch(() => null);
-  if (W.lb.dataset.id === r.id) showLb(u || sm, r, false);
+  if (req === lbReq) showLb(u || sm, r, false);
 }
 function showLb(url, r, loading) {
   const m = r.meta, note = [];
@@ -190,7 +195,7 @@ function showLb(url, r, loading) {
     ${ses ? `<a class="btn btn-sm zed-cust" href="#/zed/z/${esc(ses)}">${icon('people', 16)}Otevřít zákazníka${m?.ref ? ' · ' + esc(m.ref) : ''}</a>` : ''}
     <button type="button" class="btn btn-icon lb-x" aria-label="Zavřít">${icon('x')}</button></div>`;
 }
-function closeLb() { if (!W.lb) return; W.lb.hidden = true; W.lb.textContent = ''; delete W.lb.dataset.id; }
+function closeLb() { lbReq++; if (!W.lb) return; W.lb.hidden = true; W.lb.textContent = ''; delete W.lb.dataset.id; }
 
 export default {
   title: () => 'Zeď',
