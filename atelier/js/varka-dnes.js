@@ -173,12 +173,14 @@ function grid(clean, cur) {
 }
 
 // Fullscreen like everywhere else (wheel zoom, Esc): preview at once, then the print file.
+let zoomReq = 0;
 async function zoom(id) {
   const o = (D.d?.orders || []).find(x => (x.items || []).some(i => i.id === id)), it = o?.items.find(i => i.id === id); if (!it) return;
   const alt = `${o.name} · ${D.codes?.[id] || ''}`, pv = thumb(id);
-  if (pv) lightbox(pv, alt, 'Načítám tiskový soubor…');
+  const me = ++zoomReq, mine = pv ? lightbox(pv, alt, 'Načítám tiskový soubor…') : null;
   const u = data.printUrl ? await data.printUrl(id).catch(() => null) : null;
-  if (u) { if (pv && ui.modal?.type !== 'custom') return; lightbox(u, alt, `Tiskový soubor · ${String(it.size || '').replace('x', ' × ')} cm`); }
+  if (me !== zoomReq || (pv && ui.modal?.html !== mine)) return; // closed or replaced meanwhile (another portrait, invoice…)
+  if (u) lightbox(u, alt, `Tiskový soubor · ${String(it.size || '').replace('x', ' × ')} cm`);
   else if (pv) lightbox(pv, alt, 'Tiskový soubor se nepodařilo načíst, je to náhled.');
   else toast('Portrét se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' });
 }

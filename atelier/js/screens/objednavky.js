@@ -117,17 +117,19 @@ function kviktisk(o, items, oid) {
 const SHOP_ADMIN = 'https://admin.shopify.com/store/e1b5tx-eu/orders/';
 const sig = path => (path && data.signed ? use('sig:' + path, () => data.signed(path)).data : null);
 // Fullscreen viewer with a close button (also used by the Inbox). Shows the preview at once, then swaps in the print file.
-const lb = { url: '', alt: '', note: '' };
-export const lightbox = (url, alt, note = '') => { Object.assign(lb, { url, alt, note }); set({ modal: { type: 'custom', over: true, html: () => `<div class="layer-back lb-back" data-act="modal-cancel"></div>
+const lb = { url: '', alt: '', note: '', req: 0 };
+export const lightbox = (url, alt, note = '') => { Object.assign(lb, { url, alt, note }); const html = () => `<div class="layer-back lb-back" data-act="modal-cancel"></div>
   <div class="lightbox" role="dialog" aria-modal="true" aria-label="${esc(lb.alt)}" data-el="nahled" data-layer><img class="zoomable" src="${esc(lb.url)}" alt="${esc(lb.alt)}" data-act="modal-cancel" title="Kolečkem přiblížit, tažením posunout, dvojklik zpět">
-    ${lb.note ? `<span class="lb-note tiny">${esc(lb.note)}</span>` : ''}<button type="button" class="btn btn-icon lb-x" data-act="modal-cancel" aria-label="Zavřít" data-autofocus>${icon('x')}</button></div>` } }); };
+    ${lb.note ? `<span class="lb-note tiny">${esc(lb.note)}</span>` : ''}<button type="button" class="btn btn-icon lb-x" data-act="modal-cancel" aria-label="Zavřít" data-autofocus>${icon('x')}</button></div>`; set({ modal: { type: 'custom', over: true, html } }); return html; }; // returns this viewer's identity
 async function openPrint(el) {
-  const item = el.dataset.arg, thumb = el.dataset.thumb, alt = el.title || 'Portrét';
+  const item = el.dataset.arg, thumb = el.dataset.thumb, alt = el.title || 'Portrét', me = ++lb.req; // a later click wins
   const pv = thumb && data.signed ? await data.signed(thumb).catch(() => null) : null;
-  if (pv) lightbox(pv, alt, el.dataset.file ? 'Načítám tiskový soubor…' : 'Tiskový soubor zatím není, je to náhled.');
+  if (me !== lb.req) return;
+  const mine = pv ? lightbox(pv, alt, el.dataset.file ? 'Načítám tiskový soubor…' : 'Tiskový soubor zatím není, je to náhled.') : null;
   if (!el.dataset.file || !data.printUrl) { if (!pv) toast('Náhled se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' }); return; }
   const u = await data.printUrl(item).catch(() => null);
-  if (u) { if (pv && ui.modal?.type !== 'custom') return; lightbox(u, alt, 'Tiskový soubor'); }
+  if (me !== lb.req || (pv && ui.modal?.html !== mine)) return; // this viewer was closed or replaced (another portrait, invoice…)
+  if (u) lightbox(u, alt, 'Tiskový soubor');
   else if (pv) { lb.note = 'Tiskový soubor se nepodařilo načíst, je to náhled.'; set({}); }
   else toast('Soubor se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' });
 }
