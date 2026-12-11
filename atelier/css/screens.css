@@ -703,3 +703,55 @@ td.neg { color: var(--bad); }
 .fb-meta .grow { flex: 1; }
 .fb-none { padding: var(--s-6) 0; text-align: center; }
 .fb-sources .dot.off { background: var(--line-2); }
+
+/* Várka 11. 12.: vlevo ke schválení, vpravo velký náhled + Tužka, dole galerie */
+.vd-split { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.vd-list { display: grid; gap: 10px; align-content: start; }
+.vd-empty { display: flex; gap: 6px; align-items: center; margin: 0; padding: 14px 16px; border-radius: 18px; border: 1px dashed var(--line); }
+.vd-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.vd-row { display: grid; gap: 8px; padding: 10px; border-radius: 20px; border: 1px solid var(--line); background: var(--sheet); transition: box-shadow var(--t) var(--ease); }
+.vd-row:hover { box-shadow: var(--s1); }
+.vd-row.is-open { box-shadow: 0 0 0 2px var(--lilac-600); }
+.vd-row.is-in { background: var(--lilac-50); }
+.vd-row-main { display: flex; gap: 10px; align-items: center; padding: 0; border: 0; background: none; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.vd-row-main .grow { display: grid; gap: 3px; justify-items: start; }
+.vd-row-main b { font-size: 15px; }
+.vd-row-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.vd-row-acts .vd-r { height: 30px; padding: 0 12px; font-size: 13px; }
+.vd-focus { display: grid; gap: 14px; padding: 18px; border-radius: 24px; border: 1px solid var(--line); background: var(--sheet); min-width: 0; }
+.vd-focus-empty { place-items: center; min-height: 200px; }
+.vd-f-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.vd-f-head h2 { margin: 0; font-size: 22px; }
+.vd-f-body { display: grid; grid-template-columns: minmax(200px, 320px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.vd-f-stage { display: grid; gap: 8px; }
+.vd-f-img { position: relative; display: block; width: 100%; aspect-ratio: 2 / 3; padding: 0; border: 0; border-radius: 18px; background: var(--mist); overflow: hidden; cursor: zoom-in; }
+.vd-f-img img, .vd-f-img .vd-ph { display: block; width: 100%; height: 100%; object-fit: contain; }
+.vd-f-zoom { position: absolute; right: 10px; bottom: 10px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: rgb(255 255 255 / .85); color: #1d1630; opacity: 0; transition: opacity var(--t) var(--ease); }
+.vd-f-img:hover .vd-f-zoom, .vd-f-img:focus-visible .vd-f-zoom { opacity: 1; }
+.vd-f-cap { display: flex; gap: 8px; align-items: center; justify-content: center; font-size: 13px; color: var(--ink-2); }
+.vd-f-strip { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.vd-f-th { padding: 2px; border: 2px solid transparent; border-radius: 12px; background: none; cursor: pointer; }
+.vd-f-th.is-on { border-color: var(--lilac-600); }
+.vd-hint { margin-left: 10px; font-weight: 400; letter-spacing: 0; text-transform: none; font-size: 12px; }
+.vd-o { flex-direction: column; gap: 4px; padding: 6px; outline: none; }
+.vd-o:focus-visible { box-shadow: 0 0 0 2px var(--lilac-600); }
+.vd-o.is-focus { box-shadow: 0 0 0 2px var(--lilac-600); }
+.vd-o-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 2px; }
+.vd-o .vd-n { position: static; font-size: 11px; }
+.vd-tick { width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; background: var(--ok); color: #fff; }
+.vd-o.is-off .vd-tick { background: var(--ink-3); }
+.vd-o-imgs { display: flex; gap: 3px; }
+.vd-o-pic { padding: 0; border: 0; background: none; border-radius: 9px; cursor: zoom-in; transition: transform var(--t) var(--ease); }
+.vd-o-pic:hover { transform: scale(1.06); }
+.vd-o .vd-mini { width: 40px; height: 56px; }
+@container page (max-width: 860px) {
+  .vd-split { grid-template-columns: minmax(0, 1fr); }
+  .vd-f-body { grid-template-columns: minmax(0, 1fr); }
+  .vd-f-img { max-height: 62vh; aspect-ratio: auto; height: 62vh; }
+  .vd-hint { display: block; margin: 4px 0 0; }
+}
+.rv-zoom { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.rv-zoom img { display: block; }
+.vd-focus { container-type: inline-size; }
+@container (max-width: 640px) { .vd-f-body { grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); } }
+@container (max-width: 420px) { .vd-f-body { grid-template-columns: minmax(0, 1fr); } }
