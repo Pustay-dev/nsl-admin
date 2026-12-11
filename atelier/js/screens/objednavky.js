@@ -1,7 +1,7 @@
 // Objednávky: the real production pipeline. One row per Shopify order, states come from order_items.production_status.
 // Read-only: approving, releasing holds and handing over to the printer stay in the current admin until writes are approved.
 import { ui, set, drawer, empty, toast, confirm } from '../ui.js';
-import { esc, num, count, norm, NB } from '../format.js';
+import { esc, num, count, norm, NB, pcode } from '../format.js';
 import { icon } from '../icons.js';
 import { artSearch } from '../art.js';
 import { go } from '../router.js';
@@ -88,7 +88,7 @@ const SM_STAV = { draft: ['Návrh', 'neutral'], queued: ['Odesílá se', 'warn']
 const SIGN = '\n\nDěkujeme,\nnechsenakreslit.cz';
 function smTemplate(kind, o, items) {
   const n = String(o?.cislo || '').replace(/[^0-9]/g, ''), ref = 'NSL-' + n, a = o?.adresa || {};
-  const its = items.map((i, k) => `${ref}-${k + 1}${i.rozmer_cm ? ' (' + i.rozmer_cm + ')' : ''}`).join(', ');
+  const its = items.map((i, k) => `${ref}-${k + 1}${i.rozmer_cm || i.kod ? ' (' + [i.rozmer_cm, i.kod && 'kód ' + i.kod].filter(Boolean).join(', ') + ')' : ''}`).join(', ');
   if (kind === 'address_change') return { kind, subject: `DŮLEŽITÉ: ${ref} – změna doručovací adresy`, body: `Dobrý den,\n\nDŮLEŽITÉ – u objednávky ${ref} (${its}) prosíme o změnu doručovací adresy na:\n\n${[a.name, a.company, a.address1, a.address2, [a.zip, a.city].filter(Boolean).join(' '), a.country_code && a.country_code !== 'CZ' ? a.country_code : ''].filter(Boolean).join('\n')}${a.phone ? '\ntel. ' + a.phone : ''}\n\nPokud už zásilka odešla, dejte nám prosím číslo GLS, přesměrujeme ji sami. Prosíme o krátké potvrzení.${SIGN}` };
   if (kind === 'status_query') return { kind, subject: `${ref} – dotaz na stav objednávky`, body: `Dobrý den,\n\nprosíme o informaci, v jakém stavu je objednávka ${ref} (${its}). Pokud už odešla, pošlete nám prosím číslo GLS.${SIGN}` };
   return { kind: 'other', subject: `${ref} – `, body: `Dobrý den,\n\nu objednávky ${ref} ${SIGN}` };
@@ -157,7 +157,7 @@ export function detail(id, close = '#/objednavky') {
     <div><p class="section-title">${count(items.length, 'portrét', 'portréty', 'portrétů')}</p>
       <ul class="items">${items.map((i, k) => { const u = sig(i.thumb); return `<li class="item item-pv" data-el="polozka-${k}">
         <button type="button" class="o-pv" data-act="o-print" data-arg="${esc(i.item || '')}" data-thumb="${esc(i.thumb || '')}" data-file="${i.tiskovy_soubor ? 1 : ''}" title="${i.tiskovy_soubor ? 'Otevřít tiskový soubor' : 'Tiskový soubor zatím není, otevře se náhled'}" ${i.item || i.thumb ? '' : 'disabled'}>${u ? `<img src="${esc(u)}" alt="Portrét ${esc(name)}" loading="lazy">` : `<span class="o-pv-empty">${icon('eye', 20)}</span>`}</button>
-        <div class="item-txt"><div class="row wrap-row"><b>${esc(MATERIAL[i.material] || i.material || 'Portrét')}${i.rozmer_cm ? ' ' + esc(String(i.rozmer_cm).replace('x', ' × ')) + NB + 'cm' : ''}</b>${stavBadge(i.stav)}${i.platba && i.platba !== 'paid' ? `<span class="badge bad">${i.platba === 'refunded' ? 'Vráceno' : 'Platba zrušena'}</span>` : ''}</div>
+        <div class="item-txt"><div class="row wrap-row"><b>${esc(MATERIAL[i.material] || i.material || 'Portrét')}${i.rozmer_cm ? ' ' + esc(String(i.rozmer_cm).replace('x', ' × ')) + NB + 'cm' : ''}</b>${pcode(i.kod)}${stavBadge(i.stav)}${i.platba && i.platba !== 'paid' ? `<span class="badge bad">${i.platba === 'refunded' ? 'Vráceno' : 'Platba zrušena'}</span>` : ''}</div>
         <div class="muted small">Kontrola: ${esc(QC[i.qc] || i.qc || '—')} · tiskový soubor ${i.tiskovy_soubor ? 'připraven' : 'chybí'}${i.revize > 1 ? ' · revize ' + i.revize : ''}${i.original_px && i.original_px !== 'x' ? ' · originál ' + esc(i.original_px.replace('x', ' × ')) + NB + 'px' : ''}</div>
         ${i.predano_tiskarne ? `<div class="muted small">Předáno tiskárně ${tShort(i.predano_tiskarne)} · ${i.gls ? 'GLS ' + esc(i.gls) : 'číslo GLS zatím není'}</div>` : ''}
         ${i.pozadavek_na_upravu ? `<div class="note">${icon('return', 18)}<p><b>Žádost o úpravu:</b> ${esc(i.pozadavek_na_upravu)}</p></div>` : ''}

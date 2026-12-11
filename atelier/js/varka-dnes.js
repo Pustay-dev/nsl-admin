@@ -4,7 +4,7 @@
 // = stejné schválení jako ruční kontrola, ZIP jednou na objednávku, odchody po 3 min (limit Seznamu,
 // po chybě 450 se n8n samo vrátí za 15 min).
 import { ui, set, toast, confirm } from './ui.js';
-import { esc, count, NB } from './format.js';
+import { esc, count, NB, pcode } from './format.js';
 import { icon } from './icons.js';
 import { data } from './data/index.js';
 import { WRITES } from './config.js';
@@ -29,10 +29,10 @@ async function load() {
   try {
     const [d, all, sel] = await Promise.all([data.batchToday(), D.paths ? null : data.items().catch(() => []),
       !D.selLoaded && data.prefGet ? data.prefGet(SEL_KEY).catch(() => null) : null]);
-    if (all) D.paths = Object.fromEntries(all.map(i => [i.id, i.thumb]));
+    if (all) { D.paths = Object.fromEntries(all.map(i => [i.id, i.thumb])); D.codes = Object.fromEntries(all.map(i => [i.id, i.code])); }
     // New portraits entered the batch after the first load (or the first items() failed): refresh paths, retry their thumbnails.
     const miss = (d?.orders || []).flatMap(o => o.items || []).map(i => i.id).filter(id => !(id in (D.paths || {})));
-    if (miss.length && !all) { const fresh = await data.items(true).catch(() => null); if (fresh) { D.paths = { ...D.paths, ...Object.fromEntries(fresh.map(i => [i.id, i.thumb])) }; miss.forEach(id => { if (D.th[id] === null) delete D.th[id]; }); } }
+    if (miss.length && !all) { const fresh = await data.items(true).catch(() => null); if (fresh) { D.paths = { ...D.paths, ...Object.fromEntries(fresh.map(i => [i.id, i.thumb])) }; D.codes = { ...D.codes, ...Object.fromEntries(fresh.map(i => [i.id, i.code])) }; miss.forEach(id => { if (D.th[id] === null) delete D.th[id]; }); } }
     if (!D.selLoaded) { D.selLoaded = true; if (sel && typeof sel === 'object') { D.force = { ...pick(sel.force), ...pick(D.force) }; D.off = { ...pick(sel.off), ...pick(D.off) }; } }
     const ids = new Set((d?.orders || []).map(o => o.order)), before = JSON.stringify([pick(D.force), pick(D.off)]);
     D.force = Object.fromEntries(Object.entries(pick(D.force)).filter(([k]) => ids.has(k)));
@@ -108,7 +108,7 @@ function detail(o) {
   if (!o) return '';
   const t = (D.tz[o.order] ||= { note: '', busy: false, kroky: [], text: '' }), m = (o.mails || []).slice(-1)[0];
   return `<section class="vd-detail" data-el="varka-detail">
-    <div class="vd-imgs">${(o.items || []).slice(0, 4).map(i => `<figure>${img(i.id, 'vd-big-th')}<figcaption>${esc(String(i.size || '').replace('x', '×'))}</figcaption></figure>`).join('')}</div>
+    <div class="vd-imgs">${(o.items || []).slice(0, 4).map(i => `<figure>${img(i.id, 'vd-big-th')}<figcaption>${esc(String(i.size || '').replace('x', '×'))} ${pcode(D.codes?.[i.id])}</figcaption></figure>`).join('')}</div>
     <div class="vd-side">
       ${m ? `<a class="vd-quote" href="#/inbox/${esc(m.id)}">${icon('chat', 16)}<span>„${esc((m.snippet || m.subject || '').slice(0, 220))}“</span></a>` : ''}
       ${t.text ? `<p class="vd-tz">${icon('spark', 16)}<span>${esc(t.text)}</span></p>` : ''}
