@@ -151,7 +151,7 @@ function custCard(c) {
 // nothing is sent. Same guarded RPCs as everywhere else.
 const tz = key => ((ui.f.inTz ||= {})[key] ||= { note: '', busy: false, shrnuti: '', kroky: [] });
 const SIZE = { '20x30': 'Mini 20 × 30 cm', '60x40': 'Classic 40 × 60 cm', '60x90': 'Premium 60 × 90 cm', '90x135': 'Obří 90 × 135 cm (do tiskárny ručně)' };
-const stepInfo = p => [p.popis, p.velikost && `Nová velikost: ${SIZE[p.velikost] || p.velikost}${p.puvodni ? ` (dřív ${SIZE[p.puvodni] || p.puvodni})` : ''}`, p.doplatek && `Doplatek: ${p.doplatek} Kč (QR kód přiložte k mailu ručně)`, p.duvod && (p.typ === 'poslat_zpet' ? 'Komentář: ' : 'Důvod: ') + p.duvod,
+const stepInfo = p => [p.kod && !String(p.popis || "").includes(String(p.kod)) && `Portrét ${p.kod}`, p.popis, p.velikost && `Nová velikost: ${SIZE[p.velikost] || p.velikost}${p.puvodni ? ` (dřív ${SIZE[p.puvodni] || p.puvodni})` : ''}`, p.doplatek && `Doplatek: ${p.doplatek} Kč (QR kód přiložte k mailu ručně)`, p.duvod && (p.typ === 'poslat_zpet' ? 'Komentář: ' : 'Důvod: ') + p.duvod,
   p.adresa && 'Nová adresa: ' + [p.adresa.name, p.adresa.company, p.adresa.address1, p.adresa.address2, [p.adresa.zip, p.adresa.city].filter(Boolean).join(' '), p.adresa.country_code, p.adresa.phone && 'tel. ' + p.adresa.phone].filter(Boolean).join(', ')].filter(Boolean);
 function tzPlan(c) {
   if (!WRITES || !data.tuzkaMail) return '';
