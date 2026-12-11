@@ -23,5 +23,5 @@ async function run(fn) {
 export const init = () => { if (mode === 'api') resolve(); };
 export const signIn = (email, password) => run(() => data.signIn(email, password));
 export const verifyTotp = code => run(() => data.verifyTotp(code));
-export const signOut = () => run(async () => { await data.signOut(); forgetTuzka(); clear(); });
+export const signOut = () => run(async () => { await data.signOut(); forgetTuzka(); dispatchEvent(new Event('nk:signout')); clear(); });
 if (mode === 'api') addEventListener('nk:reauth', () => { clear(); resolve(); });

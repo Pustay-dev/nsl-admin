@@ -57,11 +57,18 @@ const convOf = (all, id) => conversations(all).find(c => c.ids.includes(id));
 // Read / unread per signed-in person: everything since `since` that has not been opened is unread.
 const SEEN_KEY = 'atelier.inbox.seen', LOCAL = 'nk-inbox-seen';
 let seen = null, saveT = null;
+// Signed-in account from the shared auth storage (sync), so two people on one browser never share read state.
+const acct = () => { try { return JSON.parse(localStorage.getItem('nsl-admin-auth') || 'null')?.user?.id || ''; } catch { return ''; } };
+function resetSeen() { clearTimeout(saveT); saveT = null; seen = null; }
+addEventListener('nk:signout', resetSeen);
 function seenState() {
-  if (seen) return seen;
-  seen = { since: Date.now() - 864e5, ids: new Set(), force: new Set() }; // force = marked unread by hand, even if older than since
-  try { const v = JSON.parse(localStorage.getItem(LOCAL) || 'null'); if (v?.since) { seen.since = Date.parse(v.since); v.ids.forEach(x => seen.ids.add(x)); (v.force || []).forEach(x => seen.force.add(x)); } } catch { /* ignore */ }
-  if (data.prefGet) data.prefGet(SEEN_KEY).then(v => { if (v?.since) { seen.since = Math.min(seen.since, Date.parse(v.since)); (v.ids || []).forEach(x => seen.ids.add(x)); (v.force || []).forEach(x => seen.force.add(x));
+  const who = acct();
+  if (seen && seen.who === who) return seen;
+  clearTimeout(saveT); saveT = null; // a save queued for the previous account must not land in this one
+  try { localStorage.removeItem(LOCAL); } catch { /* old copy shared by everyone on this browser */ }
+  seen = { who, since: Date.now() - 864e5, ids: new Set(), force: new Set() }; // force = marked unread by hand, even if older than since
+  try { const v = JSON.parse(localStorage.getItem(LOCAL + ':' + who) || 'null'); if (v?.since) { seen.since = Date.parse(v.since); v.ids.forEach(x => seen.ids.add(x)); (v.force || []).forEach(x => seen.force.add(x)); } } catch { /* ignore */ }
+  const mine = seen; if (data.prefGet) data.prefGet(SEEN_KEY).then(v => { if (seen !== mine) return; if (v?.since) { seen.since = Math.min(seen.since, Date.parse(v.since)); (v.ids || []).forEach(x => seen.ids.add(x)); (v.force || []).forEach(x => seen.force.add(x));
     if (v.unread?.length) { v.unread.forEach(x => seen.ids.delete(x)); seenSave(); } // set from outside (e.g. support asked to re-mark): wins over this device's memory, then cleared
     set({}); } else seenSave(); }).catch(() => {});
   return seen;
@@ -73,8 +80,8 @@ function seenSave(all) {
   const st = seenState();
   if (all) { const keep = new Set(all.filter(m => T(m.kdy) > st.since).map(m => pfx(m.id))); for (const x of st.ids) if (!keep.has(x)) st.ids.delete(x); const live = new Set(all.map(m => pfx(m.id))); for (const x of st.force) if (!live.has(x)) st.force.delete(x); }
   const v = { since: new Date(st.since).toISOString(), ids: [...st.ids].slice(-1500), force: [...st.force].slice(-200) };
-  try { localStorage.setItem(LOCAL, JSON.stringify(v)); } catch { /* ignore */ }
-  clearTimeout(saveT); if (data.prefSet && WRITES) saveT = setTimeout(() => data.prefSet(SEEN_KEY, v).catch(() => {}), 800);
+  try { localStorage.setItem(LOCAL + ':' + st.who, JSON.stringify(v)); } catch { /* ignore */ }
+  clearTimeout(saveT); if (data.prefSet && WRITES && st.who) saveT = setTimeout(() => data.prefSet(SEEN_KEY, v).catch(() => {}), 800);
 }
 function markSeen(c, all) { const st = seenState(); let ch = false; for (const m of c.msgs) if (isUnread(m)) { st.ids.add(pfx(m.id)); st.force.delete(pfx(m.id)); ch = true; } if (ch) { seenSave(all); setTimeout(() => set({}), 0); } }
 
