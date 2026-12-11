@@ -100,7 +100,8 @@ export const actions = {
   toggleTask: id => commit(s => { const t = s.tasks.find(x => x.id === id); t.done = !t.done; }),
   pinTask: id => commit(s => { const t = s.tasks.find(x => x.id === id); t.pinned = !t.pinned; }),
   addTask: (title, who = [ME]) => commit(s => { s.tasks.push({ id: 'k' + Date.now().toString(36), title, who, pinned: false, done: false }); }),
-  replaceTasks: list => commit(s => { s.tasks = list; }, { undo: false }), // teammates' changes from the server
+  // teammates' changes from the server: older snapshots would bring back the pre-sync list on Zpět and wipe their work, so drop them
+  replaceTasks: list => { history.length = 0; commit(s => { s.tasks = list; }, { undo: false }); },
   removeTask: id => commit(s => { s.tasks = s.tasks.filter(x => x.id !== id); }),
   moveTask: (id, toIndex) => commit(s => { const i = s.tasks.findIndex(x => x.id === id); const [t] = s.tasks.splice(i, 1); s.tasks.splice(Math.max(0, Math.min(toIndex, s.tasks.length)), 0, t); }),
   cycleAssignee: (id, mid) => commit(s => { const t = s.tasks.find(x => x.id === id); t.who = t.who.includes(mid) ? (t.who.length > 1 ? t.who.filter(w => w !== mid) : t.who) : [...t.who, mid]; }),

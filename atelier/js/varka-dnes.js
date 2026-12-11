@@ -30,6 +30,9 @@ async function load() {
     const [d, all, sel] = await Promise.all([data.batchToday(), D.paths ? null : data.items().catch(() => []),
       !D.selLoaded && data.prefGet ? data.prefGet(SEL_KEY).catch(() => null) : null]);
     if (all) D.paths = Object.fromEntries(all.map(i => [i.id, i.thumb]));
+    // New portraits entered the batch after the first load (or the first items() failed): refresh paths, retry their thumbnails.
+    const miss = (d?.orders || []).flatMap(o => o.items || []).map(i => i.id).filter(id => !(id in (D.paths || {})));
+    if (miss.length && !all) { const fresh = await data.items(true).catch(() => null); if (fresh) { D.paths = { ...D.paths, ...Object.fromEntries(fresh.map(i => [i.id, i.thumb])) }; miss.forEach(id => { if (D.th[id] === null) delete D.th[id]; }); } }
     if (!D.selLoaded) { D.selLoaded = true; if (sel && typeof sel === 'object') { D.force = { ...pick(sel.force), ...pick(D.force) }; D.off = { ...pick(sel.off), ...pick(D.off) }; } }
     const ids = new Set((d?.orders || []).map(o => o.order)), before = JSON.stringify([pick(D.force), pick(D.off)]);
     D.force = Object.fromEntries(Object.entries(pick(D.force)).filter(([k]) => ids.has(k)));
