@@ -11,6 +11,8 @@ import { LIVE, OLD_ADMIN_URL, WRITES } from '../config.js';
 import { attention, tShort, dShort, age, hoursBetween, CO } from '../live.js';
 import { discuss } from '../tuzka.js';
 import { capitalCard, capitalAct } from './capital.js';
+// Half-typed task title survives re-renders (assignee click, data refresh).
+document.addEventListener('input', e => { if (e.target.matches?.('.task-new [name=title]')) ui.f.taskNew = e.target.value; });
 import { projectCard, payoutsCard, payoutAct } from './project.js';
 
 const greet = h => (h < 10 ? 'Dobré ráno' : h < 18 ? 'Dobrý den' : 'Dobrý večer');
@@ -93,7 +95,7 @@ function focusCard() {
     <ul class="tasks" aria-label="Úkoly týmu">${ordered.map(row).join('')}</ul>
     ${!open.length ? '<p class="muted small focus-empty">Všechno odškrtnuté. Pěkná práce, týme.</p>' : ''}
     <form class="task-new" data-submit="task-add" data-el="novy-ukol">
-      <input class="input" data-k="task-new" name="title" placeholder="Přidat úkol…" aria-label="Nový úkol" autocomplete="off" maxlength="80">
+      <input class="input" data-k="task-new" name="title" value="${esc(ui.f.taskNew || '')}" placeholder="Přidat úkol…" aria-label="Nový úkol" autocomplete="off" maxlength="80">
       <div class="who" role="group" aria-label="Kdo na úkolu dělá">${store.TEAM.map(m => `<button type="button" class="av-toggle" data-act="task-who" data-arg="${m.id}" aria-pressed="${nf.includes(m.id)}" title="${esc(m.name)}"><span class="av ${m.tone}">${m.name[0]}</span></button>`).join('')}</div>
       <button class="btn btn-icon btn-soft" aria-label="Přidat úkol">${icon('plus', 18)}</button>
     </form>
@@ -163,6 +165,7 @@ export default {
     'task-who': el => { const cur = ui.f.dnesNew || [store.ME], id = el.dataset.arg; const next = cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]; ui.f.dnesNew = next.length ? next : cur; set({}); },
     'task-add': form => {
       const v = form.title.value.trim(); if (!v) { form.title.focus(); return; }
+      ui.f.taskNew = ''; form.title.value = '';
       store.actions.addTask(v, ui.f.dnesNew || [store.ME]); toast('Úkol přidán do focusu', { undo: true, ico: 'plus', ms: 3500 });
     },
     'task-toggle': el => { const t = store.get().tasks.find(x => x.id === el.dataset.arg); store.actions.toggleTask(t.id); if (!t.done) return; toast('Hotovo: ' + t.title, { undo: true }); },
