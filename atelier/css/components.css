@@ -238,3 +238,12 @@ table.table { width: 100%; border-collapse: separate; border-spacing: 0; font-si
 .profit-pill .pp-value sup { font-size: 11px; opacity: .7; }
 .profit-pill.is-neg .pp-value { color: #ffb3b8; }
 @media (max-width: 760px) { .profit-pill { top: auto; bottom: calc(76px + env(safe-area-inset-bottom)); padding: 6px 14px; } .profit-pill .pp-value { font-size: 16px; } }
+/* Split-flap čísla (js/flap.js): během překlápění má každá číslice vlastní měkkou destičku se švem uprostřed. */
+.flap { display: inline-block; white-space: nowrap; font-variant-numeric: tabular-nums; perspective: 400px; }
+.flap .fc { display: inline-block; }
+.flap .fc.d { border-radius: .14em; transition: background-color .5s var(--ease), box-shadow .5s var(--ease); }
+.flap.is-run .fc.d { background-color: color-mix(in srgb, currentColor 9%, transparent); box-shadow: inset 0 -.5px 0 0 transparent, inset 0 0 0 .5px color-mix(in srgb, currentColor 10%, transparent);
+  background-image: linear-gradient(to bottom, transparent calc(50% - .5px), color-mix(in srgb, currentColor 22%, transparent) 50%, transparent calc(50% + .5px)); }
+.flap .fc.flip { animation: flap-fall 70ms cubic-bezier(.4, 0, .8, .6); transform-origin: 50% 50%; }
+@keyframes flap-fall { from { transform: rotateX(78deg); opacity: .55; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .flap .fc.flip { animation: none; } }

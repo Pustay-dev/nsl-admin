@@ -24,6 +24,7 @@ import { auth, init as authInit, signIn, verifyTotp, signOut } from './auth.js';
 import { mode, data } from './data/index.js';
 import { CONNECTED, LIVE } from './config.js';
 import { peek, beginRender } from './remote.js';
+import { syncFlaps } from './flap.js';
 import { available as tuzkaOn } from './tuzka.js';
 import { profitPill } from './profit-pill.js';
 import { startTasksSync } from './tasks-sync.js';
@@ -193,6 +194,7 @@ function render() {
   const nextKey = m ? 'm:' + m.type : baseKey;
   if (layer._html !== layerHtml) { layer.classList.toggle('calm', !!baseKey && baseKey === lastBaseKey); layer.classList.toggle('calm-m', !!m && nextKey === lastLayerKey); layer.innerHTML = layerHtml; layer._html = layerHtml; }
   lastBaseKey = baseKey;
+  syncFlaps(); // split-flap amounts: flip only what changed since the last render
   document.body.style.overflow = layerHtml ? 'hidden' : '';
   for (const el of document.querySelectorAll('[data-css]')) for (const decl of el.dataset.css.split(';')) { const i = decl.indexOf(':'); if (i > 0) el.style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim()); } // CSP-safe inline styles
   czTypo(app); czTypo(layer);

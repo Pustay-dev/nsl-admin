@@ -4,6 +4,7 @@ import { esc, kc, dateShort, NB } from './format.js';
 import { data } from './data/index.js';
 import { use } from './remote.js';
 import { rowsOf } from './screens/finance-live.js';
+import { flap } from './flap.js';
 
 const MEMBERS = 4;
 
@@ -18,5 +19,5 @@ export function profitPill() {
   const miss = rows.some(x => x.adsMissing);
   const tip = `Čtvrtina zisku od ${dateShort(Date.parse(r.data.from + 'T12:00:00'))} (zisk ${kc(profit)}${exp ? ' − naše výdaje ' + kc(exp) : ''}, děleno ${MEMBERS}).${miss ? ' Chybí část útraty za reklamu, skutečně je méně.' : ''} Obnovuje se 1× za minutu.`;
   return `<a class="profit-pill ${share < 0 ? 'is-neg' : ''}" href="#/finance" data-el="profit-tracker" title="${esc(tip)}" aria-label="${esc('Podíl na člena: ' + kc(share) + '. ' + tip)}">
-    <span class="pp-label">Podíl na člena</span><span class="pp-value tnum">${kc(share)}${miss ? `<sup>${NB}*</sup>` : ''}</span></a>`;
+    <span class="pp-label">Podíl na člena</span><span class="pp-value tnum">${flap('pill-share', kc(share))}${miss ? `<sup>${NB}*</sup>` : ''}</span></a>`;
 }

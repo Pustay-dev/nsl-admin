@@ -42,12 +42,20 @@ function tile(r) {
   b.type = 'button'; b.className = 'zed-t'; b.dataset.id = r.id; b.setAttribute('aria-label', W.src === 'photos' ? 'Otevřít fotku' : 'Otevřít portrét');
   if (r.meta?.safety) b.classList.add('is-safety');
   const [path, bucket] = W.ci <= 1 ? r.big : r.thumb;
+  // A lazy picture can load long after its 1 h signature expired: re-sign once, only then drop the tile
+  // (and forget its id, so the live refresh may bring it back).
+  const drop = () => { b.remove(); W.ids.delete(r.id); };
+  let retried = false;
   data.signed(path, bucket).then(u => {
-    if (!u) { b.remove(); return; }
+    if (!u) { drop(); return; }
     const img = new Image(); img.alt = ''; img.decoding = 'async'; img.loading = 'lazy'; img.draggable = false;
-    img.onerror = () => b.remove();
+    img.onerror = () => {
+      if (retried) { drop(); return; }
+      retried = true; data.forget?.(path, bucket);
+      data.signed(path, bucket).then(u2 => { if (u2) img.src = u2; else drop(); }, drop);
+    };
     img.src = u; b.append(img);
-  }, () => b.remove());
+  }, drop);
   b.addEventListener('click', () => open(r));
   return b;
 }
@@ -118,8 +126,19 @@ async function live() {
   if (W.busy || !W.el?.isConnected || document.hidden || W.err || !W.rows.length) return;
   W.busy = true;
   try {
-    const { g, rows } = await fetchPage(null, 24);
-    if (g !== W.gen) return;
+    // Page back until the new rows reach what is already on the wall (a hidden tab can miss more than one page).
+    let rows = [], before = null, overlap = false;
+    for (let i = 0; i < 5 && !overlap; i++) {
+      const pg = await fetchPage(before, 24);
+      if (pg.g !== W.gen) return;
+      rows = rows.concat(pg.rows); overlap = pg.rows.some(x => W.ids.has(x.id));
+      if (pg.rows.length < 24) { overlap = true; break; }
+      before = pg.rows[pg.rows.length - 1].cur;
+    }
+    if (!overlap) { // gap too big to bridge: start the wall over from the fresh range instead of skipping the gap
+      W.rows = []; W.ids = new Set(); W.end = false; W.fresh = 0; W.grid.textContent = ''; W.box.scrollTop = 0;
+      add(rows, 'end'); paint(); return;
+    }
     const h = W.box.scrollHeight, top = W.box.scrollTop <= 8;
     const n = add(rows, 'top');
     if (n && !top) { W.box.scrollTop += W.box.scrollHeight - h; W.fresh += n; }

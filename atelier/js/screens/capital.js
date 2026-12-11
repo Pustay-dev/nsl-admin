@@ -4,6 +4,7 @@
 import { ui, set, toast, confirm } from '../ui.js';
 import { esc, kc, pct, dayKey, dateShort, NB } from '../format.js';
 import { icon } from '../icons.js';
+import { flap } from '../flap.js';
 import { data } from '../data/index.js';
 import { use, reload } from '../remote.js';
 import { rowsOf } from './finance-live.js';
@@ -66,7 +67,7 @@ export function capitalCard() {
         <span class="av ${m.company ? 'cap-co' : TONES[i % TONES.length]}">${m.company ? icon('bag', 16) : esc(m.name[0] || '?')}</span>
         <span class="grow cap-main"><span class="task-title"><b>${esc(m.name)}</b>${m.mine ? ' <span class="muted small">(vy)</span>' : ''}</span>
           <span class="progress thin cap-bar cap-stack" aria-hidden="true"><span data-css="width:${w(m.cap)}%"></span><span class="cap-exp" data-css="width:${w(m.exp)}%"></span></span></span>
-        <span class="cap-amt">${m.company ? '' : `<span class="tiny cap-line"><i class="cap-dot"></i>Kapitál <b class="tnum">${kc(m.cap)}</b></span>`}<span class="tiny cap-line"><i class="cap-dot cap-exp"></i>Výdaje <b class="tnum">${kc(m.exp)}</b></span></span>
+        <span class="cap-amt">${m.company ? '' : `<span class="tiny cap-line"><i class="cap-dot"></i>Kapitál <b class="tnum">${flap('cap-' + m.name, kc(m.cap))}</b></span>`}<span class="tiny cap-line"><i class="cap-dot cap-exp"></i>Výdaje <b class="tnum">${flap('exp-' + m.name, kc(m.exp))}</b></span></span>
         <span class="cap-chev ${isOpen ? 'is-open' : ''}">${icon('chevR', 16)}</span>
       </button>
       ${isOpen ? `<ul class="cap-entries">${(m.entries || []).map(x => entry(m, x)).join('') || '<li class="muted small cap-entry">Zatím žádný záznam.</li>'}
@@ -74,7 +75,7 @@ export function capitalCard() {
     </li>`;
   };
   return `<section class="card a-capital" aria-labelledby="h-cap" data-el="kapital">
-    ${head(revenue > 0 ? `<b>${pct((total / revenue) * 100)}</b> tržeb` : `celkem <b>${kc(total)}</b>`)}
+    ${head(revenue > 0 ? `<b>${pct((total / revenue) * 100)}</b> tržeb` : `celkem <b>${flap('cap-total', kc(total))}</b>`)}
     ${members.length ? `<ul class="cap-members" aria-label="Kapitál a výdaje členů">${members.map(member).join('')}</ul>` : '<p class="muted small">Zatím nikdo nic nezapsal.</p>'}
     ${WRITES ? (ed === 'new' ? entryForm(d) : `<button type="button" class="btn btn-sm btn-soft cap-add" data-act="cap-new">${icon('plus', 16)}Přidat kapitál nebo výdaj</button>`) : ''}
   </section>`;
