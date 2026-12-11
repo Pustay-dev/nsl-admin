@@ -63,7 +63,7 @@ tr.flash td { animation: flash 1.6s var(--ease); }
 .proj-bar { display: flex; height: 14px; background: var(--mist-2); margin: var(--s-2) 0 var(--s-3); }
 .proj-bar span { border-radius: 0; flex: none; }
 .pj-ads { background: var(--info-dot) !important; } .pj-prod { background: var(--lilac-600) !important; } .pj-ai { background: var(--lilac-300) !important; }
-.pj-other { background: var(--line-2) !important; } .pj-team { background: var(--warn-dot) !important; } .pj-profit { background: var(--ok-dot) !important; }
+.pj-other { background: var(--line-2) !important; } .pj-vat { background: var(--ink-3) !important; } .pj-team { background: var(--warn-dot) !important; } .pj-profit { background: var(--ok-dot) !important; }
 .proj-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-13); }
 .proj-legend li { display: flex; align-items: center; gap: 6px; } .proj-legend b { margin-left: auto; } .proj-legend .tiny { min-width: 44px; text-align: right; }
 .proj-legend .proj-profit { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; font-weight: 600; }

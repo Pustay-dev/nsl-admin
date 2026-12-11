@@ -30,6 +30,7 @@ export function projectCard() {
     { k: 'prod', label: 'Tisk a doprava', v: sum('prod') },
     { k: 'ai', label: 'AI', v: sum('ai') },
     { k: 'other', label: 'Poplatky a ostatní', v: sum('other') },
+    { k: 'vat', label: 'DPH', v: sum('vat') },
     { k: 'team', label: 'Naše výdaje', v: team },
   ].filter(p => p.v > 0);
   const profit = revenue - parts.reduce((a, p) => a + p.v, 0), w = v => revenue > 0 ? Math.max(0, Math.min(100, (v / revenue) * 100)).toFixed(2) : 0;
