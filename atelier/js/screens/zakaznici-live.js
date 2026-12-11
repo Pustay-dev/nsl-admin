@@ -55,8 +55,8 @@ function thumbs() {
 // Live refresh: only while Zákazníci is on screen and the tab is visible; a search in progress is left alone.
 if (!window.__zlPoll) {
   window.__zlPoll = setInterval(() => {
-    if (!/^#\/zakaznici/.test(location.hash) || document.hidden || S.status === 'loading') return;
-    if (Date.now() - S.at >= POLL - 500) { S.keepAll = true; load(false); }
+    if (!/^#\/zakaznici/.test(location.hash) || document.hidden || S.status === 'loading' || S.polling) return; // a slow poll is not superseded by the next tick
+    if (Date.now() - S.at >= POLL - 500) { S.keepAll = true; S.polling = true; load(false).finally(() => { S.polling = false; }); }
   }, 5000);
 }
 if (!window.__zlPre) {
