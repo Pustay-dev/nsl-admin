@@ -12,6 +12,7 @@ import { tShort, age, MATERIAL } from '../live.js';
 import { reload } from '../remote.js';
 import { BALICEK, vyber, odeslat } from '../varka-balicek.js';
 import * as dnes from '../varka-dnes.js';
+import { lightbox } from './objednavky.js';
 
 const REASONS = ['Obličej neodpovídá fotce', 'Chyba v rukou, očích nebo prstech', 'Neodpovídá zvolenému stylu', 'Nízká kvalita pro tisk', 'Nesplňuje přání zákazníka'];
 const B = (ui.f.vlb ||= { all: null, run: false, n: 0, of: 0, out: null });
@@ -108,7 +109,7 @@ function itemView(i) {
     </form>` : '';
   return `<div class="rv-grid">
     <section class="card rv-stage" data-el="tiskovy-soubor" aria-label="Tiskový soubor">
-      <figure class="rv-portrait rv-print">${u.print ? `<a href="${esc(u.print)}" target="_blank" rel="noopener" title="Otevřít v plné velikosti"><img src="${esc(u.print)}" alt="Tiskový soubor ${esc(i.order_name || '')}"></a>` : u.loading ? '<div class="skeleton sk-block"></div>' : `<div class="rv-noimg">${icon('alert', 22)}<span>${i.has_file ? 'Tiskový soubor se nepodařilo načíst.' : 'Tiskový soubor zatím není.'}</span></div>`}
+      <figure class="rv-portrait rv-print">${u.print ? `<button type="button" class="rv-zoom" data-act="vl-zoom" title="Otevřít na celou obrazovku"><img src="${esc(u.print)}" alt="Tiskový soubor ${esc(i.order_name || '')}"></button>` : u.loading ? '<div class="skeleton sk-block"></div>' : `<div class="rv-noimg">${icon('alert', 22)}<span>${i.has_file ? 'Tiskový soubor se nepodařilo načíst.' : 'Tiskový soubor zatím není.'}</span></div>`}
         <figcaption><span class="badge lilac">${esc(i.style || 'styl neuveden')}</span></figcaption></figure>
       ${(S.th[i.id] || u.thumb) ? `<figure class="rv-photo"><img src="${esc(S.th[i.id] || u.thumb)}" alt="Náhled, který viděl zákazník"><figcaption>Náhled zákazníka</figcaption></figure>` : ''}
     </section>
@@ -193,6 +194,7 @@ export default {
       try { B.out = await odeslat(data, await data.items(true), (n, of) => { B.n = n; B.of = of; set({}); }); }
       finally { B.run = false; reload('overview'); reload('orders'); load(true); }
     },
+    'vl-zoom': () => { const i = S.list[S.idx], u = i && S.urls[ukey(i)]?.print; if (u) lightbox(u, `${i.order_name || ''} · ${i.code || ''}`, `Tiskový soubor · ${String(i.size || '').replace('x', ' × ')} cm`); },
     'vl-manual': () => { S.manual = !S.manual; set({}); },
     'vl-reload': () => { S.urls = {}; S.th = {}; load(true); },
     'vl-go': el => { const n = Number(el.dataset.arg); if (n < 0 || n >= S.list.length) return; S.idx = n; S.returning = false; S.reason = ''; S.text = ''; set({}); },

@@ -188,7 +188,9 @@ function render() {
 
   app.className = '';
   beginRender(); // what this render uses = what background refresh keeps fresh
-  app.innerHTML = shell(r, scr.render(ctx)) + profitPill();
+  // Same markup as last time (e.g. only a dialog or the fullscreen picture closed): keep the DOM, no image reloads, no lag.
+  const appHtml = shell(r, scr.render(ctx)) + profitPill(), appSame = app._html === appHtml;
+  if (!appSame) { app.innerHTML = appHtml; app._html = appHtml; }
   const m = ui.modal;
   const base = !m || m.over ? (r.o && r.id !== 'objednavky' ? orderDetail(r.o, '#/' + r.path) : scr.layer?.(ctx) || '') : '';
   const baseKey = base ? 'd:' + r.id + '/' + r.params.join('/') + (r.o ? '?o=' + r.o : '') : '';
@@ -200,7 +202,7 @@ function render() {
   syncFlaps(); // split-flap amounts: flip only what changed since the last render
   document.body.style.overflow = layerHtml ? 'hidden' : '';
   for (const el of document.querySelectorAll('[data-css]')) for (const decl of el.dataset.css.split(';')) { const i = decl.indexOf(':'); if (i > 0) el.style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim()); } // CSP-safe inline styles
-  czTypo(app); czTypo(layer);
+  if (!appSame) czTypo(app); czTypo(layer);
   document.title = (scr.title?.(ctx) || 'Studio') + ' · nechsenakreslit.cz Ateliér';
 
   document.querySelectorAll('[data-scroll]').forEach(el => { const v = SCROLLS[el.dataset.scroll]; if (v != null && el.scrollTop !== v) el.scrollTop = v; });
