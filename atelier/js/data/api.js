@@ -444,6 +444,8 @@ export async function tuzkaMail(ids, note = '') {
 
 // Várka: dnešní balíček (varka-dnes.js). Čtení: čisté objednávky + výjimky; odeslání s rozestupem 3 min v DB.
 export const batchToday = () => rpc('admin_batch_today');
+// Várka sama (11. 12.): 'in' = odejde za 30 min, 'out' = mimo várku, null = zrušit značku.
+export const batchMark = (order, mark) => rpc('admin_batch_mark', { p_order: order, p_mark: mark });
 export const batchSend = (orders, force = []) => rpc('admin_batch_send', { p_orders: orders, p_force: force }).finally(() => { itemsP = null; });
 
 // Provoz: concrete cases behind a failure row. Mail to KvikTisk is only ever cancelled or confirmed, never re-sent from here.

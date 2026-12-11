@@ -35,11 +35,17 @@ async function load() {
     // New portraits entered the batch after the first load (or the first items() failed): refresh paths, retry their thumbnails.
     const miss = (d?.orders || []).flatMap(o => o.items || []).map(i => i.id).filter(id => !(id in (D.paths || {})));
     if (miss.length && !all) { const fresh = await data.items(true).catch(() => null); if (fresh) { D.paths = { ...D.paths, ...Object.fromEntries(fresh.map(i => [i.id, i.thumb])) }; D.codes = { ...D.codes, ...Object.fromEntries(fresh.map(i => [i.id, i.code])) }; miss.forEach(id => { if (D.th[id] === null) delete D.th[id]; }); } }
+    D.marks = !!(d?.auto && data.batchMark);
+    if (D.marks) {
+      D.force = Object.fromEntries((d.orders || []).filter(o => o.mark === 'in').map(o => [o.order, true]));
+      D.off = Object.fromEntries((d.orders || []).filter(o => o.mark === 'out').map(o => [o.order, true]));
+      D.selLoaded = true;
+    }
     if (!D.selLoaded) { D.selLoaded = true; if (sel && typeof sel === 'object') { D.force = { ...pick(sel.force), ...pick(D.force) }; D.off = { ...pick(sel.off), ...pick(D.off) }; } }
     const ids = new Set((d?.orders || []).map(o => o.order)), before = JSON.stringify([pick(D.force), pick(D.off)]);
     D.force = Object.fromEntries(Object.entries(pick(D.force)).filter(([k]) => ids.has(k)));
     D.off = Object.fromEntries(Object.entries(pick(D.off)).filter(([k]) => ids.has(k)));
-    if (JSON.stringify([D.force, D.off]) !== before) saveSel();
+    if (!D.marks && JSON.stringify([D.force, D.off]) !== before) saveSel();
     D.d = d; D.st = 'ok'; D.err = ''; D.at = D.okAt = Date.now();
   } catch (e) { D.st = 'error'; D.err = e.message || 'Nepodařilo se načíst.'; D.at = Date.now(); } // keeps cached data; stale() retries in 30 s
   set({});
@@ -76,6 +82,22 @@ const canAdd = o => !o.clean && (o.plan ? o.plan.forceable : (o.reasons || []).e
 const dropIds = o => new Set((o.plan?.drop || []).map(d => d.id));
 const dropTxt = o => (o.plan?.drop || []).map(d => String(d.size || '').replace('x', '×')).join(', ');
 
+// Kdy objednávka odejde sama (server auto_at = kdy je na řadě; 19–7 h Praha → 7:00, expres hned).
+function autoTxt(o) {
+  if (!o.auto_at || !inBatch(o)) return '';
+  const t = new Date(Math.max(Date.parse(o.auto_at), Date.now()));
+  const h = Number(new Intl.DateTimeFormat('cs-CZ', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Prague' }).format(t));
+  if (!o.express && (h >= 19 || h < 7)) return 'samo v 7:00';
+  if (t.getTime() - Date.now() < 6e4) return o.express ? 'expres, hned' : 'samo hned';
+  return 'samo v ' + new Intl.DateTimeFormat('cs-CZ', { hour: 'numeric', minute: '2-digit', timeZone: 'Europe/Prague' }).format(t);
+}
+const inTxt = o => { const a = autoTxt(o); return (dropTxt(o) && !o.clean ? 'Ve várce bez ' + dropTxt(o) : 'Ve várce') + (a ? ' · ' + a : ''); };
+
+async function mark(k, m, prev) {
+  try { await data.batchMark(k, m); load(); }
+  catch (e) { prev(); set({}); toast(e.message || 'Značku se nepodařilo uložit.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
+}
+
 function chosen() {
   const os = (D.d?.orders || []).filter(o => (o.clean && !D.off[o.order]) || (D.force[o.order] && canAdd(o)));
   return { os, n: os.length, items: os.reduce((a, o) => { const dr = o.clean ? new Set() : dropIds(o); return a + (o.items || []).filter(i => !dr.has(i.id)).length; }, 0) };
@@ -108,7 +130,7 @@ function list(ex, cur) {
     return `<li class="vd-row ${cur?.order === o.order ? 'is-open' : ''} ${on ? 'is-in' : ''}">
       <button type="button" class="vd-row-main" data-act="vd-open" data-arg="${esc(o.order)}" ${cur?.order === o.order ? 'aria-current="true"' : ''}>${first ? img(first.id, 'vd-th') : '<span class="vd-th vd-ph"></span>'}
         <span class="grow"><b>${esc(t)}</b><span class="muted tiny">${esc(o.name)}${(o.items || []).length > 1 ? ' · ' + o.items.length + NB + 'ks' : ''}</span>
-        <span class="vd-pill ${on ? 'ok' : tone}" title="${esc(canAdd(o) ? (dropTxt(o) ? 'Vynechá se ' + dropTxt(o) : '') : (o.plan?.blockers || []).join(', '))}">${esc(on ? (dropTxt(o) ? 'Ve várce bez ' + dropTxt(o) : 'Ve várce') : pill)}</span></span></button>
+        <span class="vd-pill ${on ? 'ok' : tone}" title="${esc(canAdd(o) ? (dropTxt(o) ? 'Vynechá se ' + dropTxt(o) : '') : (o.plan?.blockers || []).join(', '))}">${esc(on ? inTxt(o) : pill)}</span></span></button>
       <div class="vd-row-acts">${toggleBtn(o)}<button type="button" class="vd-r" data-act="vd-open" data-arg="${esc(o.order)}">Detail</button></div></li>`; }).join('')}</ul></div>`;
 }
 
@@ -119,7 +141,7 @@ function focus(o) {
   const [lt, tone] = o.clean ? ['Bez problému', 'ok'] : label(o), on = inBatch(o), u = it ? thumb(it.id) : null;
   return `<section class="vd-focus" data-el="varka-detail" id="vd-focus">
     <div class="vd-f-head"><div class="grow"><h2>${esc(o.name)}</h2><span class="muted small">${esc(o.customer || '')}</span></div>
-      <span class="vd-pill ${on ? 'ok' : tone}">${esc(on ? 'Ve várce' : lt)}</span>${toggleBtn(o)}</div>
+      <span class="vd-pill ${on ? 'ok' : tone}">${esc(on ? inTxt(o) : lt)}</span>${toggleBtn(o)}</div>
     <div class="vd-f-body">
       <div class="vd-f-stage">
         <button type="button" class="vd-f-img" data-act="vd-zoom" data-arg="${esc(it?.id || '')}" title="Otevřít tiskový soubor na celou obrazovku" ${it ? '' : 'disabled'}>${u ? `<img src="${esc(u)}" alt="Portrét ${esc(o.name)}">` : '<span class="vd-ph"></span>'}<span class="vd-f-zoom">${icon('search', 16)}</span></button>
@@ -145,7 +167,7 @@ function grid(clean, cur) {
   if (!clean.length) return '';
   const on = clean.filter(o => !D.off[o.order]).length;
   return `<p class="vd-sec">Bez problému · ${on}${on < clean.length ? ` z${NB}${clean.length}` : ''}<span class="vd-hint">klik do objednávky ji zařadí nebo vyřadí, klik na portrét ho otevře</span></p>
-    <div class="vd-grid" data-el="galerie-varky">${clean.map(o => `<div class="vd-o ${D.off[o.order] ? 'is-off' : ''} ${cur?.order === o.order ? 'is-focus' : ''}" role="button" tabindex="0" data-act="vd-off" data-arg="${esc(o.order)}" title="${esc(o.name)}${o.customer ? ' · ' + esc(o.customer) : ''}" aria-pressed="${!D.off[o.order]}" aria-label="${esc(o.name)}: ${D.off[o.order] ? 'vyřazeno' : 've várce'}">
+    <div class="vd-grid" data-el="galerie-varky">${clean.map(o => `<div class="vd-o ${D.off[o.order] ? 'is-off' : ''} ${cur?.order === o.order ? 'is-focus' : ''}" role="button" tabindex="0" data-act="vd-off" data-arg="${esc(o.order)}" title="${esc(o.name)}${o.customer ? ' · ' + esc(o.customer) : ''}${autoTxt(o) ? ' · ' + esc(autoTxt(o)) : ''}${o.express ? ' · expres' : ''}" aria-pressed="${!D.off[o.order]}" aria-label="${esc(o.name)}: ${D.off[o.order] ? 'vyřazeno' : 've várce'}">
       <span class="vd-o-head"><span class="vd-n">${esc(String(o.name).replace('#', ''))}</span><span class="vd-tick" aria-hidden="true">${icon(D.off[o.order] ? 'x' : 'check', 12)}</span></span>
       <span class="vd-o-imgs">${(o.items || []).map(i => `<button type="button" class="vd-o-pic" data-act="vd-pick" data-order="${esc(o.order)}" data-arg="${esc(i.id)}" title="Otevřít portrét ${esc(D.codes?.[i.id] || '')}">${img(i.id, 'vd-mini')}</button>`).join('')}</span></div>`).join('')}</div>`;
 }
@@ -179,8 +201,10 @@ export function render() {
 
 export const act = {
   'vd-reload': () => load(),
-  'vd-off': el => { const k = el.dataset.arg; D.off[k] = !D.off[k]; saveSel(); set({}); },
-  'vd-force': el => { const k = el.dataset.arg; D.force[k] = !D.force[k]; saveSel(); set({}); },
+  'vd-off': el => { const k = el.dataset.arg, was = !!D.off[k]; D.off[k] = !was; set({});
+    if (D.marks) mark(k, was ? null : 'out', () => { D.off[k] = was; }); else saveSel(); },
+  'vd-force': el => { const k = el.dataset.arg, was = !!D.force[k]; D.force[k] = !was; set({});
+    if (D.marks) mark(k, was ? null : 'in', () => { D.force[k] = was; }); else saveSel(); },
   'vd-open': el => { D.open = el.dataset.arg; D.pick = null; set({}); reveal(); },
   'vd-pick': el => { D.open = el.dataset.order; D.pick = el.dataset.arg; set({}); reveal(); },
   'vd-zoom': el => zoom(el.dataset.arg),
@@ -216,7 +240,7 @@ export const act = {
     try {
       const r = await data.batchSend(c.os.map(o => o.order), c.os.filter(o => !o.clean).map(o => o.order));
       const skipped = (r.orders || []).filter(x => x.status === 'skipped' || x.status === 'error');
-      D.sent0 = c.items; D.off = {}; D.force = {}; saveSel();
+      D.sent0 = c.items; if (!D.marks) { D.off = {}; D.force = {}; saveSel(); }
       toast(`${count(r.queued, 'objednávka odchází', 'objednávky odcházejí', 'objednávek odchází')}${skipped.length ? `, ${skipped.length} vynecháno (${skipped.map(x => x.name).join(', ')})` : ''}`, { ico: 'send', tone: 'ok', ms: 8000 });
     } catch (e) { toast(e.message || 'Várku se nepodařilo odeslat.', { tone: 'warn', ico: 'alert', ms: 10000 }); }
     finally { D.busy = false; load(); }
