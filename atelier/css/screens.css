@@ -678,3 +678,28 @@ td.neg { color: var(--bad); }
 .var-shot { padding: 0; border: 0; border-radius: 6px; overflow: hidden; aspect-ratio: 2 / 3; background: var(--mist-2); cursor: pointer; }
 .var-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .var-shot:hover, .var-shot:focus-visible { outline: 2px solid var(--lilac-300); }
+/* Zpětná vazba */
+.fb-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--gap); align-items: start; }
+@media (max-width: 900px) { .fb-grid { grid-template-columns: 1fr; } }
+.fb-side { display: flex; flex-direction: column; gap: var(--gap); }
+.fb-avg { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: var(--s-4); }
+.fb-big { font: 800 44px/1 var(--font-display); letter-spacing: -.03em; }
+.fb-stars { color: var(--warn-dot); letter-spacing: 1px; white-space: nowrap; }
+.fb-stars .fb-off { color: var(--line-2); }
+.fb-dist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.fb-bar { display: grid; grid-template-columns: 34px 1fr 28px; align-items: center; gap: var(--s-2); width: 100%; padding: 6px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); font-size: var(--fs-13); text-align: right; cursor: pointer; }
+.fb-bar:hover, .fb-bar.is-on { background: var(--mist); }
+.fb-bar .progress { background: var(--mist-2); } .fb-bar .progress > span { display: block; height: 100%; border-radius: inherit; background: var(--warn-dot); }
+.fb-sources ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); font-size: var(--fs-14); }
+.fb-sources li { display: flex; align-items: center; gap: var(--s-2); } .fb-sources li > :last-child { margin-left: auto; }
+.fb-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-bottom: var(--s-4); }
+.fb-items { list-style: none; margin: 0; padding: 0; }
+.fb-item { padding: var(--s-4) 0; border-top: 1px solid var(--line); }
+.fb-item:first-child { border-top: 0; padding-top: 0; }
+.fb-top { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.fb-when { margin-left: auto; white-space: nowrap; }
+.fb-body { margin: var(--s-2) 0; font-size: var(--fs-15); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.fb-meta .grow { flex: 1; }
+.fb-none { padding: var(--s-6) 0; text-align: center; }
+.fb-sources .dot.off { background: var(--line-2); }
