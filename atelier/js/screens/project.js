@@ -30,14 +30,17 @@ export function projectCard() {
     { k: 'prod', label: 'Tisk a doprava', v: sum('prod') },
     { k: 'ai', label: 'AI', v: sum('ai') },
     { k: 'other', label: 'Poplatky a ostatní', v: sum('other') },
-    { k: 'vat', label: 'DPH', v: sum('vat') },
     { k: 'team', label: 'Naše výdaje', v: team },
-  ].filter(p => p.v > 0);
-  const profit = revenue - parts.reduce((a, p) => a + p.v, 0), w = v => revenue > 0 ? Math.max(0, Math.min(100, (v / revenue) * 100)).toFixed(2) : 0;
+  ];
+  // DPH (Jakub 12. 12.) = sazba × zisk po všech nákladech i našich výdajích, nikdy záporná. Stejně jako private.team_share().
+  const rate = Number(fin.data.vat_profit_rate || 0), pre = revenue - parts.reduce((a, p) => a + p.v, 0);
+  parts.push({ k: 'vat', label: 'DPH', v: Math.round(rate * Math.max(pre, 0) * 100) / 100 });
+  const shown = parts.filter(p => p.v > 0);
+  const profit = revenue - shown.reduce((a, p) => a + p.v, 0), w = v => revenue > 0 ? Math.max(0, Math.min(100, (v / revenue) * 100)).toFixed(2) : 0;
   return `<section class="card a-project" aria-labelledby="h-proj" data-el="projekt">
     ${head(`tržby <b>${flap('pj-revenue', kc(revenue))}</b>`)}
-    <span class="progress proj-bar" role="img" aria-label="${esc(parts.map(p => p.label + ' ' + kc(p.v)).join(', ') + ', zisk ' + kc(profit))}">${parts.map(p => `<span class="pj-${p.k}" data-css="width:${w(p.v)}%"></span>`).join('')}<span class="pj-profit" data-css="width:${w(Math.max(profit, 0))}%"></span></span>
-    <ul class="proj-legend">${parts.map(p => `<li><i class="cap-dot pj-${p.k}"></i>${p.label}<b class="tnum">${flap('pj-' + p.k, kc(p.v))}</b><span class="muted tiny tnum">${pct(revenue ? (p.v / revenue) * 100 : 0)}</span></li>`).join('')}
+    <span class="progress proj-bar" role="img" aria-label="${esc(shown.map(p => p.label + ' ' + kc(p.v)).join(', ') + ', zisk ' + kc(profit))}">${shown.map(p => `<span class="pj-${p.k}" data-css="width:${w(p.v)}%"></span>`).join('')}<span class="pj-profit" data-css="width:${w(Math.max(profit, 0))}%"></span></span>
+    <ul class="proj-legend">${shown.map(p => `<li><i class="cap-dot pj-${p.k}"></i>${p.label}<b class="tnum">${flap('pj-' + p.k, kc(p.v))}</b><span class="muted tiny tnum">${pct(revenue ? (p.v / revenue) * 100 : 0)}</span></li>`).join('')}
       <li class="proj-profit"><i class="cap-dot pj-profit"></i>Zisk<b class="tnum">${flap('pj-profit', kc(profit))}</b><span class="muted tiny tnum">${pct(revenue ? (profit / revenue) * 100 : 0)}</span></li></ul>
   </section>`;
 }
