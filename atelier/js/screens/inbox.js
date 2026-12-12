@@ -294,19 +294,22 @@ export default {
       const id = form.dataset.arg, f = nw()[id]; if (!f || f.busy || !f.body.trim() || !f.subject.trim()) return;
       const to = use('message:' + id, () => data.message(id)).data?.email || 'zákazníkovi';
       if (!(await confirm({ title: 'Odeslat zprávu zákazníkovi?', ok: 'Odeslat', el: 'potvrdit-novou', body: `${planList(form.dataset.key)}<p>Zpráva odejde na ${esc(to)} do minuty.</p>` }))) return;
-      f.busy = 'send'; set({});
-      if (!(await runPlan(form.dataset.key))) { f.busy = ''; set({}); return; }
-      try { const draft = await data.supportCompose(id, f.subject.trim(), f.body.trim()); await data.supportApprove(draft, f.subject.trim(), f.body.trim(), []);
+      const subject = f.subject.trim(), body = f.body.trim(), t = tz(form.dataset.key); // frozen at confirmation: a late Tužka rewrite must not change what is sent
+      f.busy = 'send'; t.sending = true; set({});
+      if (!(await runPlan(form.dataset.key))) { f.busy = ''; t.sending = false; set({}); return; }
+      try { const draft = await data.supportCompose(id, subject, body); await data.supportApprove(draft, subject, body, []);
         delete nw()[id]; delete (ui.f.inTz || {})[form.dataset.key]; toast('Odesláno, zpráva odejde do minuty', { ico: 'send' }); reload('inbox'); reload('message:' + id); reload('overview'); }
-      catch (err) { f.busy = ''; toast(err.message || 'Odeslání se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); set({}); }
+      catch (err) { f.busy = ''; t.sending = false; toast(err.message || 'Odeslání se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); set({}); }
     },
     'in-tz': async el => {
       const key = el.dataset.arg, t = tz(key); if (t.busy) return;
+      if (t.sending) { toast('Odpověď se právě odesílá, Tužka ji teď nepřepíše.', { ico: 'alert' }); return; }
       if (!t.ask) { t.ask = true; set({}); return; } // first click only shows the optional instruction field
       t.busy = true; set({});
       try {
         const r = await data.tuzkaMail(el.dataset.ids.split(','), t.note.trim());
         if (!r.text) throw new Error('Tužka nevrátila text mailu.');
+        if (t.sending || tz(key) !== t) { toast('Odpověď se mezitím odeslala, návrh Tužky jsem zahodil.', { ico: 'alert', ms: 6000 }); return; }
         t.shrnuti = r.shrnuti; t.kroky = r.kroky.map(p => ({ ...p, on: true, state: '' }));
         const live = el.dataset.live, last = el.dataset.last;
         if (live && ed()[live]) ed()[live].body = r.text;
@@ -314,7 +317,7 @@ export default {
       } catch (err) { toast(err.message || 'Tužka teď odpověď nepřipravila.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
       finally { t.busy = false; set({}); }
     },
-    'tz-step': el => { const p = tz(el.dataset.key).kroky[Number(el.dataset.arg)]; if (p) p.on = el.checked; },
+    'tz-step': el => { const t = tz(el.dataset.key), p = t.kroky[Number(el.dataset.arg)]; if (t.sending) { el.checked = !!p?.on; return; } if (p) p.on = el.checked; },
     'in-gal': el => { const g = (ui.f.inGal ||= {}); g[el.dataset.arg] = !g[el.dataset.arg]; set({}); },
     'in-light': async el => { const p = el.dataset.arg; if (!p) return; const u = await data.signed(p).catch(() => null); if (u) lightbox(u, el.title || 'Portrét'); else toast('Náhled se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' }); },
     'in-unread': el => { const st = seenState(), k = pfx(el.dataset.arg); st.ids.delete(k); st.force.add(k); seenSave(); toast('Označeno jako nepřečtené', { ico: 'mail' }); ui.f.inNoAuto = true; location.hash = '#/inbox'; }, // no auto-open, it would mark it read again
@@ -332,16 +335,17 @@ export default {
       const res = use('message:' + form.dataset.arg, () => data.message(form.dataset.arg)), to = res.data?.email || 'zákazníkovi';
       if (!(await confirm({ title: 'Schválit a odeslat odpověď?', ok: 'Schválit a odeslat', el: 'potvrdit-odpoved', body: `${planList(form.dataset.key)}<p>Odpověď odejde na ${esc(to)} do minuty.${(form.dataset.others || '') ? ' Ostatní nevyřízené zprávy v konverzaci se označí jako odpovězené a jejich koncepty se zahodí.' : ''}${e.files.length ? ` Přiloží se ${count(e.files.length, 'soubor', 'soubory', 'souborů')}.` : ''}${e.actions.length ? ` Provede se i: ${esc(e.actions.map(x => { const a = (res.data?.koncepty || []).flatMap(k => k.akce || []).find(y => y.id === x); return a ? (AKCE[a.druh] || a.druh) + akceCastka(a) : 'akce'; }).join(', '))}.` : ''}</p>` }))) return;
       if (e.busy) { toast('Počkejte, až se nahrají přílohy.', { ico: 'alert' }); return; } // an upload started while the dialog was open
-      e.sending = true; set({}); // locks attachments and the send button for the whole operation (steps, files, approve)
+      const subject = e.subject.trim(), body = e.body.trim(), actions = [...e.actions], t = tz(form.dataset.key); // frozen at confirmation
+      e.sending = true; t.sending = true; set({}); // locks attachments and the send button for the whole operation (steps, files, approve)
       let ok = false;
       try { if (!(await runPlan(form.dataset.key))) return;
         if (data.supportDraftFiles) await data.supportDraftFiles(id, e.files); // always, an empty list too: clears files saved by an earlier failed attempt
-        await data.supportApprove(id, e.subject.trim(), e.body.trim(), e.actions); delete ed()[id]; delete (ui.f.inTz || {})[form.dataset.key];
+        await data.supportApprove(id, subject, body, actions); delete ed()[id]; delete (ui.f.inTz || {})[form.dataset.key];
         const others = (form.dataset.others || '').split(',').filter(Boolean);
         for (const o of others) await data.supportSetStatus(o, 'answered').catch(() => {});
         ok = true; toast('Schváleno, odpověď odejde do minuty', { ico: 'send' }); reload('inbox'); reload('message'); reload('overview'); }
       catch (err) { toast(err.message || 'Schválení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
-      finally { if (!ok) { e.sending = false; set({}); } }
+      finally { if (!ok) { e.sending = false; t.sending = false; set({}); } }
     },
   },
   after() {
