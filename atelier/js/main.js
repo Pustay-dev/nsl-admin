@@ -176,7 +176,7 @@ function render() {
   if (auth.step !== 'ok') { // api mode, not signed in yet
     const a = document.activeElement, fk = a?.dataset?.k, val = a && 'value' in a ? a.value : null;
     const keep = Object.fromEntries([...app.querySelectorAll('.gate input[type=email]')].map(i => [i.dataset.k, i.value]));
-    app.className = ''; app.innerHTML = gateHtml(); layer.innerHTML = ''; document.body.style.overflow = ''; document.title = 'Přihlášení · nechsenakreslit.cz Ateliér';
+    app.className = ''; app.innerHTML = gateHtml(); layer.innerHTML = ''; app._html = layer._html = null; lastLayerKey = lastBaseKey = ''; // the gate replaced both: next real render must rebuild them document.body.style.overflow = ''; document.title = 'Přihlášení · nechsenakreslit.cz Ateliér';
     for (const [k, v] of Object.entries(keep)) { const i = app.querySelector(`[data-k="${k}"]`); if (i) i.value = v; }
     const el = (fk && app.querySelector(`[data-k="${CSS.escape(fk)}"]`)) || app.querySelector('.gate input');
     if (el) { if (fk && val != null && el.type !== 'password' && !el.value) el.value = val; el.focus({ preventScroll: true }); }
