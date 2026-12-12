@@ -31,12 +31,13 @@ async function load() {
     if (data.forget) Object.keys(D.th).forEach(id => { const p = D.paths?.[id]; if (p) data.forget(p); });
     D.th = {}; D.thFail = {}; D.thAt = Date.now(); }
   try {
-    const [d, all, sel] = await Promise.all([data.batchToday(), D.paths ? null : data.items().catch(() => []),
+    const [d, all, sel] = await Promise.all([data.batchToday(), data.items().catch(() => D.paths ? null : []), // every load (cached, stale-while-revalidate): a repaired portrait gets a new thumbnail path
       !D.selLoaded && data.prefGet ? data.prefGet(SEL_KEY).catch(() => null) : null]);
-    if (all) { D.paths = Object.fromEntries(all.map(i => [i.id, i.thumb])); D.codes = Object.fromEntries(all.map(i => [i.id, i.code])); }
+    if (all) { const old = D.paths || {}; for (const i of all) if (i.id in old && old[i.id] !== i.thumb) { delete D.th[i.id]; if (D.thFail) delete D.thFail[i.id]; } // path changed: show the new picture
+      D.paths = Object.fromEntries(all.map(i => [i.id, i.thumb])); D.codes = Object.fromEntries(all.map(i => [i.id, i.code])); }
     // New portraits entered the batch after the first load (or the first items() failed): refresh paths, retry their thumbnails.
     const miss = (d?.orders || []).flatMap(o => o.items || []).map(i => i.id).filter(id => !(id in (D.paths || {})));
-    if (miss.length && !all) { const fresh = await data.items(true).catch(() => null); if (fresh) { D.paths = { ...D.paths, ...Object.fromEntries(fresh.map(i => [i.id, i.thumb])) }; D.codes = { ...D.codes, ...Object.fromEntries(fresh.map(i => [i.id, i.code])) }; miss.forEach(id => { if (D.th[id] === null) delete D.th[id]; }); } }
+    if (miss.length && Date.now() - (D.missAt || 0) > 5 * 60e3) { D.missAt = Date.now(); const fresh = await data.items(true).catch(() => null); if (fresh) { D.paths = { ...D.paths, ...Object.fromEntries(fresh.map(i => [i.id, i.thumb])) }; D.codes = { ...D.codes, ...Object.fromEntries(fresh.map(i => [i.id, i.code])) }; miss.forEach(id => { if (D.th[id] === null) delete D.th[id]; }); } }
     D.marks = !!(d?.auto && data.batchMark);
     if (D.marks) {
       D.force = Object.fromEntries((d.orders || []).filter(o => o.mark === 'in').map(o => [o.order, true]));
