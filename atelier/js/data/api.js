@@ -499,4 +499,4 @@ export const feedback = () => rpc('admin_feedback');
 export const feedbackModerate = (id, status) => rpc('admin_feedback_moderate', { p_id: id, p_status: status });
 
 // Kukátko: skutečné relace, portréty a objednávky po dnech (admin_kukatko: jedno rychlé čtení místo admin_analytics, které na 16 dnech vyprší).
-export const analytics = days => rpc('admin_kukatko', { p_days: days });
+export const analytics = (days, channel = null, device = null, visitor = null) => rpc('admin_kukatko', { p_days: days, p_channel: channel, p_device: device, p_visitor: visitor });
