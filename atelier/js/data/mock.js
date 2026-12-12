@@ -1,0 +1,57 @@
+// Sample data with the same shapes the live RPCs return. No network, no sign-in.
+import { OVERVIEW, ORDERS, INBOX, orderDetail, messageDetail } from './fixtures/tuzka.js';
+import { COLLECTIONS, AUDIENCES, STYLES } from './fixtures/styles.js';
+
+const wait = (v, ms = 120) => new Promise(r => setTimeout(() => r(structuredClone(v)), ms));
+
+export const session = async () => ({ step: 'ok', who: { email: 'ukazka@studio', role: 'owner' } });
+export const signIn = async () => {};
+export const verifyTotp = async () => {};
+export const signOut = async () => {};
+
+export const styles = () => wait({ collections: COLLECTIONS, audiences: AUDIENCES, styles: STYLES.map(({ r7, ...s }) => s) });
+// The snapshot only knows the last 7 days; other periods are scaled so the screen has something to show.
+export const styleRecent = days => wait(Object.fromEntries(STYLES.map(s => [s.id, { generated: Math.round(s.r7.generated * days / 7), orders: Math.round(s.r7.orders * days / 7) }])));
+
+export const overview = () => wait(OVERVIEW);
+export const orders = () => wait(ORDERS);
+export const order = id => wait(orderDetail(String(id).replace(/[^0-9]/g, '')));
+export const inbox = () => wait(INBOX.map(({ text, odpoved, uvaha, ...m }) => m));
+export const message = id => wait(messageDetail(id));
+// QC queue in the shape of RPC admin_orders_with_fulfilment (one row per portrait). Read-only in mock mode.
+const MAT = ['canvas', 'poster', 'canvas'], SIZE = ['30x40', '40x60', '20x30'];
+export const items = async () => wait(ORDERS.flatMap(o => Array.from({ length: o.polozek }, (_, k) => ({ id: `00000000-0000-4000-9000-${o.id.slice(-4)}0000000${k}`, shopify_order_id: o.id, order_name: o.cislo,
+  customer_name: 'Ukázkový zákazník', at: o.vytvoreno, production: o.stavy[k] || o.stavy[0], qc: 'pending', payment: 'paid', test: false, hold: o.hold ? o.duvod : null, has_file: true, revision: 1,
+  code: 10000 + (Number(o.id.slice(-3)) % 900) * 3 + k, material: MAT[k % 3], size: SIZE[(Number(o.id.slice(-2)) + k) % 3], qty: 1, style: 'royal-portrait', thumb: null, tracking: null, edit_note: o.uprava && !k ? 'Změnit barvu očí na modrou.' : null }))));
+export const printUrl = async () => null;
+export const signed = async () => null;
+// No Claude outside the artifact: the conversation screen explains where it works.
+export const ask = null;
+
+// Návrhář stylů: one waiting test proposal and one publish packet (illustrative, no images in mock mode).
+const BOT_NOW = Date.now();
+let BOT = [
+  { id: 'b0000000-0000-4000-8000-000000000001', created_by: 'scheduled-creative-director', status: 'review', fingerprint: 'f1',
+    created_at: new Date(BOT_NOW - 2 * 3600e3).toISOString(), expires_at: new Date(BOT_NOW + 5 * 86400e3).toISOString(), tests: [],
+    body: { phase: 'production', title: 'Návrhy stylů 8. 12.', image_calls_max: 11, estimated_cost_czk: 55, bot: { stage: 'test' },
+      summary: 'Bohyně Olympu má hodně portrétů a slabou konverzi: zkusím výraznější šaty a větší tváře. Nový styl Vánoční chalupa pro rodiny a páry. Max 11 obrázků ≈ 55 Kč (odhad).',
+      actions: [
+        { kind: 'test', label: 'Bohyně Olympu: čitelnější tváře · women', reason: 'Tváře jsou v celé postavě malé a róba splývá s pozadím.', evidence: '1 532 portrétů, 26 objednávek, konverze 1,7 % proti mediánu 2,9 %.', patch: { variant_id: 'olympian-goddess' } },
+        { kind: 'factory', label: 'Nový styl: Vánoční chalupa', reason: 'Katalog nemá útulný vánoční motiv pro rodinu, a je sezóna.', evidence: 'Rodiny a páry tvoří většinu objednávek.', patch: { family_id: 'vanocni-chalupa' } } ] } },
+  { id: 'b0000000-0000-4000-8000-000000000002', created_by: 'scheduled-creative-director', status: 'review', fingerprint: 'f2',
+    created_at: new Date(BOT_NOW - 26 * 3600e3).toISOString(), expires_at: new Date(BOT_NOW + 4 * 86400e3).toISOString(), tests: [],
+    body: { phase: 'launch', title: 'Zveřejnit vylepšené Vikingy', image_calls_max: 0, estimated_cost_czk: 0, bot: { stage: 'launch' },
+      summary: 'Test na všech 4 variantách prošel: tváře větší, rodina i pes na místě.',
+      actions: [{ kind: 'style', label: 'Vikingové: nový základní prompt', reason: 'Scéna byla přeplněná, tváře malé.', evidence: '1 170 portrétů, konverze 1,9 %.', patch: { id: 'viking' },
+        qa: { notes: 'Rodina: 4 lidé a pes, tváře čitelné. Miminko v kožešině působí přirozeně. Selfie: brýle zachované.' } }] } },
+];
+export const styleBotList = () => wait(BOT);
+export const directorDecide = async (id, _f, approve) => { BOT = BOT.map(p => p.id === id ? { ...p, status: approve ? 'applied' : 'rejected', decided_at: new Date().toISOString() } : p); return { status: approve ? 'applied' : 'rejected' }; };
+// Kapitál týmu (ukázka): výdaje členů po záznamech
+export const capitalEntries = () => wait({ me: 'ukazka@studio', has_name: true, members: [
+  { mine: true, name: 'Jakub', total: 23500, capital: 20000, expense: 3500, entries: [{ id: 'm1', date: '2026-12-09', amount: 20000, title: 'Meta', kind: 'capital' }, { id: 'm2', date: '2026-11-20', amount: 3500, title: 'Vzorky tisku', kind: 'expense' }] },
+  { mine: false, name: 'Oliver', total: 4200, capital: 0, expense: 4200, entries: [{ id: 'm3', date: '2026-12-01', amount: 4200, title: 'Doména a Shopify', kind: 'expense' }] },
+] });
+export const styleSave = async () => ({ ok: true });
+export const variantSave = async () => ({ ok: true });
+export const styleImageUpload = async () => 'https://nfurbsycuufhfgfnaiej.supabase.co/storage/v1/object/public/style-assets/mock.webp';

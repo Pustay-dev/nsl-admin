@@ -1,0 +1,57 @@
+/* Studio design tokens: "Ateliér". See DESIGN.md. */
+:root {
+  /* paper & ink */
+  --paper: #FBFAFE;
+  --sheet: #FFFFFF;
+  --mist: #F5F2FC;
+  --mist-2: #EFEBF8;
+  --lilac-50: #F7F3FF;
+  --lilac-100: #EEE7FF;
+  --lilac-200: #DDD0FF;
+  --lilac-300: #B9A6F5;
+  --lilac-600: #5A43DE;
+  --lilac-700: #4733C2;
+  --ink: #1D1630;
+  --ink-2: #4B4462;
+  --ink-3: #6B6484;
+  --line: #ECE8F4;
+  --line-2: #DFD9EC;
+
+  /* status: text colour on white ≥ 4.5:1, soft fills for backgrounds */
+  --ok: #15774F;     --ok-soft: #E2F4EB;   --ok-dot: #3DBE86;
+  --warn: #A15C00;   --warn-soft: #FFF0D9; --warn-dot: #F0A53A;
+  --bad: #C22F3A;    --bad-soft: #FDE6E7;  --bad-dot: #E5545E;
+  --info: #2D62C8;   --info-soft: #E5EEFD; --info-dot: #5B8DEF;
+
+  /* people */
+  --tone-lilac: #E4DAFF; --tone-mint: #D4F1E3; --tone-peach: #FFE2D3;
+
+  /* type */
+  --font-display: "Bricolage Grotesque", "Segoe UI Variable Display", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --font-text: "Geist", "Segoe UI Variable Text", "Segoe UI", ui-sans-serif, system-ui, -apple-system, Roboto, sans-serif;
+  --fs-12: 12px; --fs-13: 13px; --fs-14: 14px; --fs-15: 15px; --fs-17: 17px; --fs-20: 20px; --fs-24: 24px; --fs-30: 30px; --fs-40: 40px;
+
+  /* space (4 px grid) */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-14: 56px;
+  --gap: 20px;
+  --pad: 24px;
+
+  /* shape */
+  --r-chip: 8px; --r-ctl: 12px; --r-card: 18px; --r-hero: 26px; --r-pill: 999px;
+
+  /* depth */
+  --s1: 0 1px 2px rgb(29 22 48 / .04), 0 6px 18px -6px rgb(29 22 48 / .08);
+  --s1-hover: 0 1px 2px rgb(29 22 48 / .05), 0 12px 28px -10px rgb(29 22 48 / .14);
+  --s2: 0 18px 48px -16px rgb(29 22 48 / .22), 0 2px 6px rgb(29 22 48 / .05);
+  --ring: 0 0 0 2px var(--paper), 0 0 0 4px var(--lilac-600);
+
+  /* motion */
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --t: 160ms;
+
+  /* layout */
+  --rail: 232px;
+  --content: 1200px;
+}
+@media (max-width: 640px) { :root { --gap: 14px; --pad: 18px; } }
+@media (prefers-reduced-motion: reduce) { :root { --t: 0ms; } }

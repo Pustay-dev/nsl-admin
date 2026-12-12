@@ -1,0 +1,49 @@
+/* Faktura: dialog with the buyer form + A4 preview; print shows only the sheet. */
+.inv-dialog { position: fixed; inset: 16px; z-index: 61; background: var(--sheet); border-radius: 16px; box-shadow: 0 24px 64px rgba(14, 10, 26, .28); display: flex; flex-direction: column; overflow: hidden; }
+.inv-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px 12px 24px; border-bottom: 1px solid var(--line, #e7e3f0); }
+.inv-bar h2 { font-size: var(--fs-20, 20px); margin: 0; }
+.inv-dialog > .skeleton, .inv-dialog > .note { margin: 24px; }
+.inv-wrap { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, 340px) 1fr; }
+.inv-form { padding: 20px 24px; overflow: auto; display: flex; flex-direction: column; gap: 12px; border-right: 1px solid var(--line, #e7e3f0); }
+.inv-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.inv-fields .label:nth-child(-n+2), .inv-fields .label:nth-child(5), .inv-fields .label:nth-child(6), .inv-fields .label:nth-child(10) { grid-column: 1 / -1; }
+.inv-preview { overflow: auto; background: #efedf4; padding: 24px; }
+
+.inv-sheet { background: #fff; color: #1b1726; width: 100%; max-width: 794px; margin: 0 auto; padding: 48px 52px; font-size: 13px; line-height: 1.5; box-shadow: 0 2px 12px rgba(14, 10, 26, .12); }
+.inv-sheet h1 { font-size: 28px; margin: 0; letter-spacing: -.01em; }
+.inv-sheet h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #6b6480; margin: 0 0 6px; }
+.inv-sheet p { margin: 0 0 6px; }
+.inv-muted { color: #6b6480; }
+.inv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding-bottom: 20px; border-bottom: 2px solid #1b1726; }
+.inv-brand { font-weight: 700; font-size: 18px; }
+.inv-title { text-align: right; }
+.inv-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; padding: 24px 0; }
+.inv-meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 0 0 24px; padding: 12px 16px; background: #f6f4fa; border-radius: 8px; }
+.inv-meta dt { font-size: 11px; color: #6b6480; }
+.inv-meta dd { margin: 0; font-weight: 600; }
+.inv-lines { width: 100%; border-collapse: collapse; }
+.inv-lines th { text-align: left; font-size: 11px; color: #6b6480; font-weight: 600; border-bottom: 1px solid #d9d4e5; padding: 6px 4px; }
+.inv-lines td { padding: 8px 4px; border-bottom: 1px solid #efedf4; vertical-align: top; }
+.inv-lines .n { text-align: right; white-space: nowrap; }
+.inv-total { display: flex; justify-content: flex-end; gap: 24px; align-items: baseline; padding: 16px 4px; font-size: 15px; }
+.inv-total b { font-size: 22px; }
+.inv-pay { margin-top: 8px; font-weight: 600; }
+
+@media (max-width: 800px) {
+  .inv-dialog { inset: 0; border-radius: 0; }
+  .inv-wrap { grid-template-columns: 1fr; overflow: auto; }
+  .inv-form { border-right: 0; overflow: visible; }
+  .inv-preview { overflow: visible; padding: 12px; }
+  .inv-sheet { padding: 24px 20px; }
+  .inv-parties, .inv-meta { grid-template-columns: 1fr 1fr; }
+}
+
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body.printing-invoice #app, body.printing-invoice #toasts, body.printing-invoice .layer-back, body.printing-invoice .inv-bar, body.printing-invoice .inv-form { display: none !important; }
+  body.printing-invoice .inv-dialog { position: static; inset: auto; box-shadow: none; border-radius: 0; display: block; overflow: visible; }
+  body.printing-invoice .inv-wrap { display: block; }
+  body.printing-invoice .inv-preview { background: none; padding: 0; overflow: visible; }
+  body.printing-invoice .inv-sheet { box-shadow: none; max-width: none; padding: 0; }
+  body.printing-invoice #layer > *:not(.inv-dialog) { display: none !important; }
+}

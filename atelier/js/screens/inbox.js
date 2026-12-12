@@ -1,0 +1,368 @@
+// Inbox: customer mail the way Tužka sees it. Each incoming message has a status and, usually, a reply draft
+// written by the bot. Read-only here: approving and sending stays in the current admin until writes are approved.
+import { ui, set, empty, toast, confirm } from '../ui.js';
+import { esc, norm, initials, count, NB, pct } from '../format.js';
+import { icon } from '../icons.js';
+import { artInbox, artSearch } from '../art.js';
+import { data } from '../data/index.js';
+import { use, reload } from '../remote.js';
+import { WRITES } from '../config.js';
+import { LIVE, OLD_ADMIN_URL } from '../config.js';
+import { MSG, MSG_OPEN, msgBadge, DRAFT, KAT, AKCE, AKCE_STAV, tShort, STAV } from '../live.js';
+// Amount of a support action: support_save_draft stores refunds as amount_czk.
+const akceCastka = a => { const v = a.parametry?.amount_czk ?? a.parametry?.amount ?? a.parametry?.castka; return v != null && v !== '' ? ' ' + esc(String(v)) + NB + 'Kč' : ''; };
+const PROD = Object.fromEntries(Object.entries(STAV).map(([k, v]) => [k, v[0]]));
+import { KROK } from './tuzka.js';
+import * as IB from '../inbox-hromadne.js';
+import { toolbar, preview, rich } from '../richtext.js';
+import O, { detail as orderDetail, lightbox } from './objednavky.js';
+
+const VIEWS = [['open', 'Nevyřízené'], ['answered', 'Odpovězené'], ['all', 'Vše']];
+const view = () => (ui.f.inbox === 'unread' ? (ui.f.inbox = 'open') : (ui.f.inbox ||= 'open'));
+const br = s => esc(s).replace(/\n/g, '<br>');
+const ed = () => (ui.f.inEdit ||= {}); // per draft: { subject, body, actions:Set }
+const nw = () => (ui.f.inNew ||= {}); // per message: a new message written by hand or by Tužka
+// Full-screen picture with a close button (Esc, click outside or ×).
+const grow = el => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight + 2, 520) + 'px'; }; // reply box follows its text
+// Order opens as a panel beside the conversation (the conversation stays underneath).
+const orderHref = (n, msg) => (msg ? `#/inbox/${msg}/o/` : '#/objednavky/') + String(n).replace(/[^0-9]/g, '');
+
+// Conversations: messages of one person joined by e-mail or order number (one order can bring several addresses).
+const RANK = { needs_review: 0, awaiting_approval: 1, drafting: 2, new: 3, answered: 4, ignored: 5, spam: 6 };
+const T = v => (v ? Date.parse(v) : 0);
+const digits = v => String(v || '').replace(/[^0-9]/g, '');
+let convCache = { src: null, list: [] };
+export function conversations(all) {
+  if (convCache.src === all) return convCache.list;
+  const parent = new Map(), find = x => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+  const add = x => { if (!parent.has(x)) parent.set(x, x); return x; }, join = (a, b) => { const ra = find(add(a)), rb = find(add(b)); if (ra !== rb) parent.set(ra, rb); };
+  for (const m of all) { add('m:' + m.id); if (m.email) join('m:' + m.id, 'e:' + m.email); if (digits(m.objednavka)) join('m:' + m.id, 'o:' + digits(m.objednavka)); }
+  const by = new Map();
+  for (const m of all) { const r = find('m:' + m.id); if (!by.has(r)) by.set(r, []); by.get(r).push(m); }
+  const list = [...by.values()].map(ms => {
+    ms.sort((a, b) => T(a.kdy) - T(b.kdy));
+    const last = ms[ms.length - 1], open = ms.filter(m => MSG_OPEN.includes(m.stav) && !m.odesila);
+    const worst = [...ms].sort((a, b) => (RANK[a.odesila ? 'answered' : a.stav] ?? 9) - (RANK[b.odesila ? 'answered' : b.stav] ?? 9))[0];
+    return { key: ms[0].id, ids: ms.map(m => m.id), msgs: ms, last, open, stav: worst.odesila ? 'answered' : worst.stav, odesila: ms.some(m => m.odesila),
+      od: [...ms].reverse().find(m => m.od)?.od || '', email: [...ms].reverse().find(m => m.email)?.email || null,
+      objednavky: [...new Set(ms.map(m => m.objednavka).filter(Boolean))], sessions: [...new Set(ms.map(m => m.session).filter(Boolean))],
+      oldestOpen: open[0]?.kdy || null };
+  });
+  convCache = { src: all, list };
+  return list;
+}
+const OPENED = new Set();
+const convOf = (all, id) => conversations(all).find(c => c.ids.includes(id));
+
+// Read / unread per signed-in person: everything since `since` that has not been opened is unread.
+const SEEN_KEY = 'atelier.inbox.seen', LOCAL = 'nk-inbox-seen';
+let seen = null, saveT = null;
+// Signed-in account from the shared auth storage (sync), so two people on one browser never share read state.
+const acct = () => { try { return JSON.parse(localStorage.getItem('nsl-admin-auth') || 'null')?.user?.id || ''; } catch { return ''; } };
+function resetSeen() { clearTimeout(saveT); saveT = null; seen = null; }
+addEventListener('nk:signout', resetSeen);
+function seenState() {
+  const who = acct();
+  if (seen && seen.who === who) return seen;
+  clearTimeout(saveT); saveT = null; // a save queued for the previous account must not land in this one
+  try { localStorage.removeItem(LOCAL); } catch { /* old copy shared by everyone on this browser */ }
+  seen = { who, since: Date.now() - 864e5, ids: new Set(), force: new Set() }; // force = marked unread by hand, even if older than since
+  try { const v = JSON.parse(localStorage.getItem(LOCAL + ':' + who) || 'null'); if (v?.since) { seen.since = Date.parse(v.since); v.ids.forEach(x => seen.ids.add(x)); (v.force || []).forEach(x => seen.force.add(x)); } } catch { /* ignore */ }
+  const mine = seen; if (data.prefGet) data.prefGet(SEEN_KEY).then(v => { if (seen !== mine) return; if (v?.since) { seen.since = Math.min(seen.since, Date.parse(v.since)); (v.ids || []).forEach(x => seen.ids.add(x)); (v.force || []).forEach(x => seen.force.add(x));
+    if (v.unread?.length) { v.unread.forEach(x => seen.ids.delete(x)); seenSave(); } // set from outside (e.g. support asked to re-mark): wins over this device's memory, then cleared
+    set({}); } else seenSave(); }).catch(() => {});
+  return seen;
+}
+const pfx = id => String(id).slice(0, 8);
+const isUnread = m => { const st = seenState(), k = pfx(m.id); return st.force.has(k) || (T(m.kdy) > st.since && !st.ids.has(k)); };
+const convUnread = c => c.msgs.some(isUnread);
+function seenSave(all) {
+  const st = seenState();
+  if (all) { const keep = new Set(all.filter(m => T(m.kdy) > st.since).map(m => pfx(m.id))); for (const x of st.ids) if (!keep.has(x)) st.ids.delete(x); const live = new Set(all.map(m => pfx(m.id))); for (const x of st.force) if (!live.has(x)) st.force.delete(x); }
+  const v = { since: new Date(st.since).toISOString(), ids: [...st.ids].slice(-1500), force: [...st.force].slice(-200) };
+  try { localStorage.setItem(LOCAL + ':' + st.who, JSON.stringify(v)); } catch { /* ignore */ }
+  clearTimeout(saveT); if (data.prefSet && WRITES && st.who) saveT = setTimeout(() => data.prefSet(SEEN_KEY, v).catch(() => {}), 800);
+}
+function markSeen(c, all) { const st = seenState(); let ch = false; for (const m of c.msgs) if (isUnread(m)) { st.ids.add(pfx(m.id)); st.force.delete(pfx(m.id)); ch = true; } if (ch) { seenSave(all); setTimeout(() => set({}), 0); } }
+
+function list(all, cur) {
+  const q = norm(ui.q.inbox || ''), v = view(), curC = cur ? convOf(all, cur) : null;
+  let cs = conversations(all);
+  cs = v === 'open' ? cs.filter(c => c.open.length) : v === 'answered' ? cs.filter(c => !c.open.length && c.msgs.some(m => m.stav === 'answered' || m.odesila)) : cs;
+  if (q) cs = cs.filter(c => norm(c.msgs.map(m => [m.predmet, m.od, m.uryvek, m.objednavka, m.email].join(' ')).join(' ')).includes(q));
+  cs = v === 'open' ? [...cs].sort((a, b) => T(a.oldestOpen) - T(b.oldestOpen)) : [...cs].sort((a, b) => T(b.last.kdy) - T(a.last.kdy)); // open: longest wait first
+  return { ms: cs, html: cs.length ? `<ul class="threads" data-scroll="threads">${cs.map(c => { const m = c.last, open = c.open.length > 0, unread = convUnread(c), active = curC && curC.key === c.key, [l, tone] = c.odesila && !open ? ['Odesílá se', 'info'] : MSG[c.stav] || [c.stav, 'neutral'];
+    return `<li><a class="thread ${active ? 'is-active' : ''} ${unread ? 'is-unread' : 'is-read'}" href="#/inbox/${esc(c.last.id)}" data-el="zprava" ${active ? 'aria-current="true"' : ''} data-k="th-${esc(c.key)}">
+      <span class="av cust">${esc(initials(c.od || c.email || '?'))}${unread ? '<span class="th-new" aria-hidden="true"></span>' : ''}</span>
+      <span class="grow"><span class="row th-top"><b class="trunc">${esc(c.od || c.email || 'Neznámý odesílatel')}</b>${c.msgs.length > 1 ? `<span class="th-n" title="Zpráv v konverzaci">${c.msgs.length}</span>` : ''}<span class="muted tiny nowrap">${tShort(m.kdy)}</span></span>
+        <span class="th-subj trunc">${open ? `<span class="dot ${tone === 'bad' ? 'bad' : tone === 'warn' ? 'warn' : 'lilac'}" aria-hidden="true"></span>` : ''}${unread ? '<span class="sr">Nepřečtené: </span>' : ''}${esc(m.predmet || '(bez předmětu)')}</span>
+        <span class="muted small trunc">${esc(l)}${c.objednavky.length ? ' · ' + esc(c.objednavky.join(', ')) : ''}</span></span></a></li>`; }).join('')}</ul>`
+    : empty({ art: q ? artSearch() : artInbox(), title: q ? 'Nic nenalezeno' : v === 'open' ? 'Všechno je vyřízené' : 'Žádné zprávy', text: q ? 'Zkuste jiné jméno, e-mail nebo číslo objednávky.' : v === 'open' ? 'Nové zprávy zákazníků se tu objeví i s konceptem odpovědi.' : '' }) };
+}
+
+function draftHtml(k, last) {
+  const tone = { pending: 'warn', needs_review: 'bad', failed: 'bad', sent: 'ok', approved: 'info', sending: 'info', rejected: 'neutral' }[k.stav] || 'neutral';
+  const who = k.stav === 'sent' ? (k.auto ? 'Tužka odeslala samostatně' : `Odesláno${k.schvalil ? ', schválil ' + esc(k.schvalil) : ''}`) : 'Koncept od Tužky';
+  return `<li class="msg team ${k.stav === 'rejected' ? 'is-off' : ''}"><div class="bubble">${rich(k.text || '')}</div>
+      <div class="msg-meta">${who} · ${tShort(k.odeslano || k.vytvoreno)}${k.upraveno_clovekem ? ' · upraveno člověkem' : ''} <span class="badge ${tone}">${esc(DRAFT[k.stav] || k.stav)}</span></div>
+      ${(k.akce || []).length ? `<div class="chips">${k.akce.map(a => `<span class="badge ${a.stav === 'done' ? 'ok' : a.stav === 'failed' || a.stav === 'needs_review' ? 'bad' : 'warn'}">${esc(AKCE[a.druh] || a.druh)}${akceCastka(a)} · ${esc(AKCE_STAV[a.stav] || a.stav)}</span>`).join('')}</div>` : ''}</li>`;
+}
+
+// Thumbnails for images, plain links for other files (signed URLs, 15 min).
+function files(list, draft) {
+  if (!(list || []).length) return '';
+  return `<div class="att-list">${list.map((a, i) => `<span class="att">${(a.mime || '').startsWith('image/') && a.url
+    ? `<a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.filename)}"><img class="att-img" src="${esc(a.url)}" alt="${esc(a.filename)}" loading="lazy"></a>`
+    : `<a class="link att-file" href="${esc(a.url || '#')}" target="_blank" rel="noopener">${esc(a.filename)}</a>`}${draft ? `<button type="button" class="btn btn-icon btn-quiet att-x" data-act="in-file-x" data-draft="${esc(draft)}" data-arg="${i}" aria-label="Odebrat ${esc(a.filename)}">×</button>` : ''}</span>`).join('')}</div>`;
+}
+
+// New message in the thread: allowed when nothing is pending, being sent or waiting for manual review.
+const canCompose = (m, ks) => WRITES && data.supportCompose && m.stav !== 'drafting' && m.email && !ks.some(k => ['pending', 'approved', 'sending', 'failed', 'needs_review'].includes(k.stav));
+function newForm(m, key = '', conv = null) {
+  const f = nw()[m.id] ||= { open: false, subject: /^re:/i.test(m.predmet || '') ? m.predmet : 'Re: ' + (m.predmet || ''), body: '', hint: '', busy: '' };
+  if (!f.open) return `<div class="composer" data-el="nova-zprava">${conv ? tzPlan(conv) : ''}<div class="row wrap-row composer-foot">${(conv && tzBar(conv, '', m.id)) || `<span class="grow"></span>`}
+    <button type="button" class="btn btn-primary" data-act="in-new" data-arg="${esc(m.id)}" data-k="in-new">${icon('plus', 18)}Napsat novou zprávu</button></div></div>`;
+  return `<form class="composer" data-submit="in-new-send" data-arg="${esc(m.id)}" data-key="${esc(key)}" data-el="nova-zprava">
+    <div class="subj-row"><span class="muted small">Předmět</span><input class="input input-sm" id="nw-subj" aria-label="Předmět" data-k="nw-subj" data-input="nw-subj" data-arg="${esc(m.id)}" value="${esc(f.subject)}" maxlength="300"></div>
+    ${toolbar('nw-body')}<textarea class="textarea" id="nw-body" aria-label="Zpráva zákazníkovi na ${esc(m.email)}" data-k="nw-body" data-input="nw-body" data-arg="${esc(m.id)}" rows="4" data-autosize data-rt maxlength="8000" data-ctrl-enter placeholder="Dobrý den, …">${esc(f.body)}</textarea>${preview('nw-body', f.body)}
+    ${conv ? tzPlan(conv) : ''}
+    <div class="row wrap-row composer-foot">${(conv && tzBar(conv, '', m.id)) || '<span class="grow"></span>'}
+      <button type="button" class="btn btn-quiet" data-act="in-new-x" data-arg="${esc(m.id)}">Zrušit</button>
+      <button class="btn btn-primary" data-k="nw-send" ${f.body.trim() && f.subject.trim() && !f.busy ? '' : 'disabled'}>${icon('send', 18)}${f.busy === 'send' ? 'Odesílám…' : 'Odeslat'}</button></div>
+  </form>`;
+}
+
+// Customer card next to the conversation: orders with previews (by e-mail or order number) and their gallery.
+const sig = path => (path ? use('sig:' + path, () => data.signed(path)).data : null);
+const img = (path, alt, cls = 'cust-th') => { const u = sig(path); return u ? `<img class="${cls}" src="${esc(u)}" alt="${esc(alt)}" decoding="async">` : `<span class="${cls} is-empty"></span>`; };
+function custCard(c) {
+  if (!data.customer) return '';
+  const r = use('cust:' + c.key, () => data.customer({ email: c.email, orders: c.objednavky, sessions: c.sessions })), k = r.data;
+  if (!k) return `<aside class="cust-card" data-el="karta-zakaznika"><p class="muted small">${r.status === 'error' ? esc(r.error?.message || 'Kartu se nepodařilo načíst.') : 'Načítám zákazníka…'}</p></aside>`;
+  const galOpen = (ui.f.inGal ||= {})[c.key], g = galOpen && k.sessions.length ? use('gal:' + k.sessions.join(','), () => data.gallery(k.sessions)) : null;
+  const orders = k.objednavky.map(o => `<li class="cust-ord"><div class="row"><a class="link" href="${orderHref(o.cislo, c.last.id)}"><b>${esc(o.cislo)}</b></a><span class="muted tiny grow">${tShort(o.at)}</span>${o.polozky.some(i => i.gls) ? '<span class="badge ok">odesláno</span>' : ''}</div>
+      <div class="cust-ths">${o.polozky.map(i => `<button type="button" class="cust-pv" data-act="in-light" data-arg="${esc(i.preview || i.thumb || '')}" title="${esc([i.styl, PROD[i.stav] || i.stav].filter(Boolean).join(' · '))}">${img(i.thumb, 'Portrét ' + o.cislo)}<span class="tiny muted">${i.kod ? i.kod + ' · ' : ''}${esc(PROD[i.stav] || i.stav || '')}</span></button>`).join('')}</div></li>`).join('');
+  const gal = !galOpen ? '' : !g || g.status === 'loading' ? '<p class="muted small">Načítám galerii…</p>' : g.status === 'error' ? `<p class="muted small">${esc(g.error?.message || 'Galerii se nepodařilo načíst.')}</p>`
+    : `<div class="cust-gal">${(g.data || []).slice(0, 36).map(i => `<button type="button" class="cust-g${i.objednano ? ' is-ordered' : ''}" data-act="in-light" data-arg="${esc(i.preview || i.thumb || '')}" title="${esc([i.styl, i.objednano ? 'objednáno' : i.vybrano ? 'vybráno do košíku' : ''].filter(Boolean).join(' · '))}">${img(i.thumb, 'Portrét z galerie', 'cust-gi')}</button>`).join('')}</div>
+      ${(g.data || []).length > 36 ? `<p class="muted tiny">Zobrazeno 36 z${NB}${g.data.length}.</p>` : ''}${k.sessions.map(s => `<a class="link small" href="${OLD_ADMIN_URL}/#/customers/${esc(s)}" target="_blank" rel="noopener">Celá galerie v${NB}současném adminu</a>`).slice(0, 2).join(' ')}`;
+  return `<aside class="cust-card" data-el="karta-zakaznika" aria-label="Zákazník">
+    <div class="row"><span class="av cust">${esc(initials(k.jmeno || c.od || c.email || '?'))}</span><span class="grow"><b class="block">${esc(k.jmeno || c.od || 'Zákazník')}</b><span class="muted tiny block trunc">${esc(k.email || c.email || 'bez e-mailu')}</span></span></div>
+    <p class="section-title">${k.objednavky.length ? count(k.objednavky.length, 'objednávka', 'objednávky', 'objednávek') : 'Bez zaplacené objednávky'}</p>
+    ${orders ? `<ul class="cust-ords">${orders}</ul>` : '<p class="muted small">K e-mailu ani číslu objednávky jsme nenašli žádnou objednávku.</p>'}
+    ${k.sessions.length ? `<button type="button" class="btn btn-sm" data-act="in-gal" data-arg="${esc(c.key)}" aria-expanded="${!!galOpen}">${icon('eye', 16)}${galOpen ? 'Skrýt galerii' : 'Zobrazit galerii'}</button>${gal}` : '<p class="muted tiny">Galerie není spárovaná s e-mailem.</p>'}
+  </aside>`;
+}
+
+// Tužka right in the conversation: writes the reply for the whole conversation and proposes the changes it promises.
+// The changes (address, portrait back to production, hold…) run one by one right before the mail is sent; if one fails,
+// nothing is sent. Same guarded RPCs as everywhere else.
+const tz = key => ((ui.f.inTz ||= {})[key] ||= { note: '', busy: false, shrnuti: '', kroky: [] });
+const SIZE = { '20x30': 'Mini 20 × 30 cm', '60x40': 'Classic 40 × 60 cm', '60x90': 'Premium 60 × 90 cm', '90x135': 'Obří 90 × 135 cm (do tiskárny ručně)' };
+const stepInfo = p => [p.kod && !String(p.popis || "").includes(String(p.kod)) && `Portrét ${p.kod}`, p.popis, p.velikost && `Nová velikost: ${SIZE[p.velikost] || p.velikost}${p.puvodni ? ` (dřív ${SIZE[p.puvodni] || p.puvodni})` : ''}`, p.doplatek && `Doplatek: ${p.doplatek} Kč (QR kód přiložte k mailu ručně)`, p.duvod && (p.typ === 'poslat_zpet' ? 'Komentář: ' : 'Důvod: ') + p.duvod,
+  p.adresa && 'Nová adresa: ' + [p.adresa.name, p.adresa.company, p.adresa.address1, p.adresa.address2, [p.adresa.zip, p.adresa.city].filter(Boolean).join(' '), p.adresa.country_code, p.adresa.phone && 'tel. ' + p.adresa.phone].filter(Boolean).join(', ')].filter(Boolean);
+function tzPlan(c) {
+  if (!WRITES || !data.tuzkaMail) return '';
+  const t = tz(c.key);
+  return t.kroky.length ? `<div class="tz-plan" data-el="tuzka-zmeny">
+    ${t.kroky.length ? `<ul class="tz-steps">${t.kroky.map((p, i) => `<li><label class="check"><input type="checkbox" data-change="tz-step" data-key="${esc(c.key)}" data-arg="${i}" ${p.on ? 'checked' : ''} ${p.state === 'done' ? 'disabled' : ''}><span class="box">${icon('check', 14)}</span><span><b>${esc(KROK[p.typ] || p.typ)}${p.cislo ? ' · ' + esc(p.cislo) : ''}</b> <span class="muted small">${esc(stepInfo(p)[0] || '')}</span></span></label>
+      ${p.state === 'done' ? '<span class="badge ok">Hotovo</span>' : p.state === 'busy' ? '<span class="badge info">Provádím…</span>' : p.error ? '<span class="badge bad">Selhalo</span>' : ''}
+      ${stepInfo(p).length > 1 || p.error ? `<details><summary class="muted tiny">Detail</summary>${stepInfo(p).slice(1).map(x => `<p class="small">${esc(x)}</p>`).join('')}${p.error ? `<p class="small txt-bad">${esc(p.error)}</p>` : ''}</details>` : ''}</li>`).join('')}</ul>` : ''}</div>` : '';
+}
+// Sits in the composer's bottom row, left of the send button. form="-" keeps Enter in the note from submitting the reply.
+function tzBar(c, liveId, lastId) {
+  if (!WRITES || !data.tuzkaMail) return '';
+  const t = tz(c.key);
+  return `<div class="tz-bar grow" data-el="tuzka-odpoved">${t.ask ? `<input class="input grow" form="tz-none" data-autofocus data-input="tz-note" data-arg="${esc(c.key)}" data-k="tz-note-${esc(c.key)}" value="${esc(t.note)}" maxlength="600" placeholder="Co má Tužka změnit? (nepovinné)">` : ''}
+    <button type="button" class="btn" data-act="in-tz" data-arg="${esc(c.key)}" data-ids="${esc(c.ids.join(','))}" data-live="${esc(liveId || '')}" data-last="${esc(lastId)}" ${t.busy ? 'disabled aria-busy="true"' : ''}>${icon('spark', 18)}${t.busy ? 'Píšu…' : t.ask ? 'Napsat znovu' : 'Přepsat'}</button></div>`;
+}
+// Run the checked steps in order; false = stop, nothing is sent.
+async function runPlan(key) {
+  const t = (ui.f.inTz || {})[key]; if (!t) return true;
+  for (const p of t.kroky.filter(x => x.on && x.state !== 'done')) {
+    p.state = 'busy'; p.error = ''; set({});
+    try { await data.runStep(p); p.state = 'done'; }
+    catch (e) { p.state = ''; p.error = e?.message || 'Krok se nepovedl.'; set({}); toast(`${KROK[p.typ] || p.typ}: ${p.error} Mail se neodeslal.`, { tone: 'warn', ico: 'alert', ms: 10000 }); return false; }
+  }
+  set({}); return true;
+}
+const planList = key => { const t = (ui.f.inTz || {})[key]; const ks = (t?.kroky || []).filter(x => x.on && x.state !== 'done'); return ks.length ? `<p>Nejdřív se provede:</p><ul>${ks.map(p => `<li>${esc(KROK[p.typ] || p.typ)}${p.cislo ? ' · ' + esc(p.cislo) : ''}</li>`).join('')}</ul>` : ''; };
+
+// One conversation: all messages of the person in time order, Tužka's drafts, one composer for the newest open message.
+function conversation(id, all) {
+  const c = convOf(all, id) || { key: id, ids: [id], msgs: [{ id }], open: [], objednavky: [], sessions: [], email: null, od: '' };
+  const res = c.ids.map(i => use('message:' + i, () => data.message(i)));
+  const ms = res.map(r => r.data).filter(Boolean).sort((a, b) => T(a.kdy) - T(b.kdy));
+  if (!ms.length) { const r = res[res.length - 1]; return r.status === 'loading' ? '<div class="conv"><div class="skeleton sk-block"></div></div>'
+    : empty({ art: artSearch(), title: 'Zprávu se nepodařilo načíst', text: r.error?.message || (LIVE ? 'Zpráva s tímhle označením neexistuje.' : 'Tahle zpráva patří do ukázkových dat jiné obrazovky.'), action: '<a class="btn" href="#/inbox">Zpět na seznam</a>' }); }
+  if (c.msgs[0].kdy) markSeen(c, all);
+  // A message that did not load must not be answered blindly: no composer and no bulk "answered" until all are here.
+  const missing = res.filter(r => !r.data).length, complete = !missing;
+  const last = ms[ms.length - 1], allDrafts = ms.flatMap(m => m.koncepty || []);
+  const pending = allDrafts.some(k => ['pending', 'needs_review', 'failed'].includes(k.stav));
+  const liveMsg = WRITES && complete ? [...ms].reverse().find(m => (m.koncepty || []).some(k => k.stav === 'pending' && k.id)) : null;
+  const live = liveMsg ? liveMsg.koncepty.find(k => k.stav === 'pending' && k.id) : null;
+  // A draft Tužka wrote in the background brings its plan along: show it as if she had just proposed it here.
+  if (live?.tuzka) { const t = tz(c.key); if (t.from !== live.id && !t.busy) { t.from = live.id; t.shrnuti = live.tuzka.shrnuti || ''; t.kroky = (live.tuzka.kroky || []).map(p => ({ ...p, on: true, state: '' })); } }
+  const e = live ? (ed()[live.id] ||= { subject: live.predmet || 'Re: ' + (liveMsg.predmet || ''), body: live.text || '', actions: [], files: [] }) : null;
+  const openIds = c.open.map(m => m.id), others = live ? openIds.filter(x => x !== liveMsg.id && (c.msgs.find(m => m.id === x)?.stav !== 'drafting')) : [];
+  const subjects = new Set();
+  const timeline = ms.map(m => { const subj = (m.predmet || '').replace(/^(re|fwd?|aw):\s*/i, '').trim(), showSubj = ms.length > 1 && !subjects.has(subj); subjects.add(subj);
+    return `${showSubj ? `<li class="conv-sep muted tiny"><span>${esc(m.predmet || '(bez předmětu)')}${m.objednavka ? ' · ' + esc(m.objednavka) : ''}</span></li>` : ''}
+      <li class="msg"><div class="bubble">${br(m.text_zakaznika || '(prázdná zpráva)')}</div>${files(m.prilohy)}<div class="msg-meta">${esc(m.od || 'Zákazník')} · ${tShort(m.kdy)}${(m.prilohy || []).length ? ' · ' + count(m.prilohy.length, 'příloha', 'přílohy', 'příloh') : ''}${ms.length > 1 ? ' ' + msgBadge(m.stav) : ''}</div></li>
+      ${(m.koncepty || []).map((k, i, ks) => k === live ? '' : draftHtml(k, m === last && i === ks.length - 1)).join('')}`; }).join('');
+  return `<div class="conv-wrap">
+  <div class="conv" data-el="konverzace" data-scroll="conv-${esc(c.key)}">
+    <header class="conv-head">
+      <a class="btn btn-icon btn-quiet conv-back" href="#/inbox" aria-label="Zpět na seznam">${icon('arrowL')}</a>
+      <div class="grow"><h2>${esc(c.od || last.od || c.email || 'Zákazník')}</h2>
+        <p class="muted small conv-meta">${[c.email || last.email ? esc(c.email || last.email) : '', c.objednavky.length ? c.objednavky.map(o => `<a class="link" href="${orderHref(o, last.id)}">${esc(o)}</a>`).join(', ') : 'bez objednávky', count(ms.length, 'zpráva', 'zprávy', 'zpráv')].filter(Boolean).join(' · ')} ${msgBadge(c.stav || last.stav)}</p>
+      </div>
+        <div class="row conv-acts"><button type="button" class="btn btn-sm btn-quiet btn-icon" data-act="in-unread" data-arg="${esc(last.id)}" title="Označit jako nepřečtené" aria-label="Označit jako nepřečtené">${icon('mail', 16)}</button>
+        ${WRITES && complete && data.supportSetStatus && openIds.some(x => ['new', 'awaiting_approval', 'needs_review'].includes(c.msgs.find(m => m.id === x)?.stav)) ? `<button type="button" class="btn btn-sm" data-act="in-answered" data-arg="${esc(openIds.join(','))}" data-el="oznacit-odpovezene">${icon('check', 16)}Vyřízeno bez odpovědi</button>` : ''}</div>
+    </header>
+    <ol class="msgs" aria-label="Zprávy">
+      ${timeline}
+      ${missing ? `<li class="conv-new" data-el="zprava-chybi"><span class="small">${res.some(r => r.status === 'loading') ? 'Načítám další zprávy konverzace…' : `${count(missing, 'zprávu', 'zprávy', 'zpráv')} se nepodařilo načíst. Odpovědět půjde, až budou načtené všechny.`}</span> <button type="button" class="btn btn-sm" data-act="in-reload">${icon('refresh', 16)}Obnovit</button></li>` : ''}
+      ${!allDrafts.length ? `<li class="muted small conv-new">${last.stav === 'ignored' || last.stav === 'spam' ? 'Tužka zprávu vyhodnotila jako nevyžadující odpověď.' : 'Koncept odpovědi zatím není.'}</li>` : ''}
+    </ol>
+    ${live ? `<form class="composer" data-submit="in-approve" data-arg="${esc(liveMsg.id)}" data-draft="${esc(live.id)}" data-key="${esc(c.key)}" data-others="${esc(others.join(','))}" data-el="schvaleni-odpovedi">
+      <div class="subj-row"><span class="muted small">Předmět</span><input class="input input-sm" id="in-subj" aria-label="Předmět" data-k="in-subj" data-input="in-subj" data-arg="${esc(live.id)}" value="${esc(e.subject)}" maxlength="300"></div>
+      ${toolbar('in-body')}<textarea class="textarea" id="in-body" aria-label="Odpověď zákazníkovi" data-k="in-body" data-input="in-body" data-arg="${esc(live.id)}" rows="4" maxlength="8000" data-ctrl-enter data-autosize data-rt>${esc(e.body)}</textarea>${preview('in-body', e.body)}
+      ${(live.akce || []).filter(a => a.stav === 'proposed').length ? `<fieldset class="rv-checks"><legend class="sr">Navržené akce</legend>${live.akce.filter(a => a.stav === 'proposed').map(a => `<label class="check"><input type="checkbox" data-change="in-action" data-draft="${esc(live.id)}" data-arg="${esc(a.id)}" ${e.actions.includes(a.id) ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span>${esc(AKCE[a.druh] || a.druh)}${akceCastka(a)}</span></label>`).join('')}</fieldset>` : ''}
+      ${data.supportUpload ? `<div class="att-pick">${files(e.files, live.id)}<label class="btn btn-quiet${e.busy ? ' is-busy' : ''}">${icon('plus', 18)}Přiložit obrázek<input class="sr" type="file" accept="image/*,application/pdf" multiple data-change="in-file" data-draft="${esc(live.id)}" ${e.busy || e.sending || e.files.length >= 5 ? 'disabled' : ''}></label>${e.busy ? '<span class="muted small">Nahrávám…</span>' : ''}</div>` : ''}
+      ${tzPlan(c)}
+      <div class="row wrap-row composer-foot">${tzBar(c, live.id, last.id) || '<span class="grow"></span>'}
+        <button class="btn btn-primary" data-k="in-send" ${others.length ? `title="Označí jako odpovězené i ${others.length} další nevyřízené zprávy konverzace"` : ''} ${e.body.trim() && e.subject.trim() && !e.sending ? '' : 'disabled'} ${e.sending ? 'aria-busy="true"' : ''}>${icon('send', 18)}${e.sending ? 'Odesílám…' : 'Schválit a odeslat'}${(() => { const n = tz(c.key).kroky.filter(x => x.on && x.state !== 'done').length; return n ? ` + ${count(n, 'změna', 'změny', 'změn')}` : ''; })()}</button></div>
+    </form>` : complete && canCompose(last, allDrafts) ? newForm(last, c.key, c) : `<div class="composer" data-el="odpoved">
+      <div class="row wrap-row"><span class="muted small grow">${pending ? 'Odpověď odchází až po schválení člověkem. Schválit a odeslat ji zatím jde jen v současném adminu.' : 'Jen ke čtení.'}</span>
+        ${pending ? `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/inbox" target="_blank" rel="noopener">Schválit v${NB}současném adminu${icon('arrowR', 18)}</a>` : ''}</div>
+    </div>`}
+  </div>
+  ${custCard(c)}
+  </div>`;
+}
+
+export default {
+  title: () => 'Inbox',
+  render({ r }) {
+    const res = use('inbox', data.inbox), all = res.data, cur = r.params[0];
+    const head = lede => `<header class="page-head"><div class="titles"><h1>Inbox</h1><p class="lede">${lede}</p></div>
+      <div class="actions">${WRITES ? '' : '<span class="muted small">Jen čtení</span>'}${(all || []).some(m => m.stav === 'awaiting_approval' && m.koncept?.stav === 'pending') ? `<button type="button" class="btn btn-primary" data-act="ib-on" data-el="hromadna-kontrola">${icon('check', 18)}Hromadná kontrola</button>` : ''}<button type="button" class="btn" data-act="in-reload" ${res.busy ? 'disabled' : ''}>${icon('refresh', 18)}Obnovit</button></div></header>`;
+    if (!all) return `<div class="page inbox">${head(res.status === 'error' ? 'Zprávy se nepodařilo načíst.' : 'Načítám zprávy…')}
+      <section class="card">${res.status === 'error' ? empty({ art: artSearch(), title: 'Data nejsou k dispozici', text: res.error?.message || '', action: '<button type="button" class="btn" data-act="in-reload">Zkusit znovu</button>' }) : '<div class="skeleton sk-block"></div>'}</section></div>`;
+    if (IB.isOn()) return IB.render(all);
+    // Wide screen without a selected conversation: open the one waiting longest, so everything is there at first view.
+    if (cur) ui.f.inNoAuto = false; // an explicit open re-enables auto-open
+    const first = !cur && !ui.f.inNoAuto && innerWidth > 900 ? list(all, null).ms[0]?.last.id : null, open = cur || first;
+    const { ms, html } = list(all, open);
+    const cs = conversations(all), wait = cs.filter(c => c.open.length && c.stav === 'awaiting_approval').length, rev = cs.filter(c => c.open.length && c.stav === 'needs_review').length, n = cs.filter(c => c.open.length).length, unread = cs.filter(c => c.open.length && convUnread(c)).length;
+    const lede = (n ? [wait && `<b>${count(wait, 'konverzace čeká', 'konverzace čekají', 'konverzací čeká')}</b> na schválení odpovědi`, rev && `<b>${count(rev, 'konverzace potřebuje', 'konverzace potřebují', 'konverzací potřebuje')}</b> ruční kontrolu`, n - wait - rev > 0 && `${count(n - wait - rev, 'nová', 'nové', 'nových')} zpracovává Tužka`].filter(Boolean).join(', ') + '.' : 'Všem zákazníkům je odpovězeno.') + (unread ? ` Z${NB}nevyřízených ${count(unread, 'je nepřečtená', 'jsou nepřečtené', 'je nepřečtených')}.` : '');
+    return `<div class="page inbox">${head(lede)}
+      <section class="card inbox-card ${cur ? 'has-conv' : ''}" data-el="inbox">
+        <div class="inbox-list">
+          <div class="seg seg-full" role="group" aria-label="Zobrazit" data-el="filtr-inbox">${VIEWS.map(([k, l]) => `<button type="button" aria-pressed="${view() === k}" data-act="view" data-arg="${k}">${l}${k === 'open' && n ? ` (${n})` : ''}${k === 'open' && unread ? `<span class="seg-new" title="Nepřečtené">${unread}</span>` : ''}</button>`).join('')}</div>
+          <label class="search"><span class="sr">Hledat ve zprávách</span>${icon('search', 18)}<input class="input" data-search data-input="q" data-k="inbox-q" value="${esc(ui.q.inbox || '')}" placeholder="Hledat ve zprávách…" autocomplete="off"><kbd>/</kbd></label>
+          ${html}
+        </div>
+        <div class="inbox-conv">${open ? conversation(open, all) : empty({ art: artInbox(), title: ms.length ? 'Vyberte zprávu' : 'Hotovo', text: ms.length ? (view() === 'open' ? 'Nejdéle čekající jsou nahoře v seznamu vlevo.' : '') : 'Žádná zpráva nečeká.' })}</div>
+      </section>
+    </div>`;
+  },
+  // Order panel beside the conversation: #/inbox/<message>/o/<order number>
+  layer: ({ r }) => (r.params[1] === 'o' && r.params[2] ? orderDetail(r.params[2], '#/inbox/' + r.params[0]) : ''),
+  escape: r => { if (r.params[1] !== 'o') return false; location.hash = '#/inbox/' + r.params[0]; return true; },
+  act: {
+    ...IB.act,
+    ...Object.fromEntries(Object.entries(O.act).filter(([k]) => /^(o-print|o-addr|o-cancel|o-inv|sm-|discuss)/.test(k))),
+    view: el => { ui.f.inbox = el.dataset.arg; set({}); },
+    'in-reload': () => { reload('inbox'); reload('message'); },
+    'in-file': async el => {
+      const e = ed()[el.dataset.draft]; if (!e) return;
+      if (e.sending) { el.value = ''; toast('Odpověď se právě odesílá, přílohy už nejde měnit.', { ico: 'alert' }); return; }
+      const picked = [...(el.files || [])].slice(0, 5 - e.files.length); el.value = '';
+      if (!picked.length) return;
+      e.busy = true; set({});
+      try { for (const f of picked) e.files.push(await data.supportUpload(el.dataset.draft, f)); }
+      catch (err) { toast(err.message || 'Nahrání se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
+      finally { e.busy = false; set({}); }
+    },
+    'in-file-x': el => { const e = ed()[el.dataset.draft]; if (!e || e.sending) return; e.files.splice(Number(el.dataset.arg), 1); set({}); },
+    'in-action': el => { const e = ed()[el.dataset.draft]; if (!e) return; e.actions = el.checked ? [...new Set([...e.actions, el.dataset.arg])] : e.actions.filter(x => x !== el.dataset.arg); },
+    'in-new': el => { const id = el.dataset.arg; newForm({ id, predmet: use('message:' + id, () => data.message(id)).data?.predmet }); nw()[id].open = true; set({}); setTimeout(() => document.querySelector('[data-k="nw-body"]')?.focus(), 0); },
+    'in-new-x': el => { delete nw()[el.dataset.arg]; set({}); },
+    'in-new-send': async form => {
+      const id = form.dataset.arg, f = nw()[id]; if (!f || f.busy || !f.body.trim() || !f.subject.trim()) return;
+      const to = use('message:' + id, () => data.message(id)).data?.email || 'zákazníkovi';
+      if (!(await confirm({ title: 'Odeslat zprávu zákazníkovi?', ok: 'Odeslat', el: 'potvrdit-novou', body: `${planList(form.dataset.key)}<p>Zpráva odejde na ${esc(to)} do minuty.</p>` }))) return;
+      const subject = f.subject.trim(), body = f.body.trim(), t = tz(form.dataset.key); // frozen at confirmation: a late Tužka rewrite must not change what is sent
+      f.busy = 'send'; t.sending = true; set({});
+      if (!(await runPlan(form.dataset.key))) { f.busy = ''; t.sending = false; set({}); return; }
+      try { const draft = await data.supportCompose(id, subject, body); await data.supportApprove(draft, subject, body, []);
+        delete nw()[id]; delete (ui.f.inTz || {})[form.dataset.key]; toast('Odesláno, zpráva odejde do minuty', { ico: 'send' }); reload('inbox'); reload('message:' + id); reload('overview'); }
+      catch (err) { f.busy = ''; t.sending = false; toast(err.message || 'Odeslání se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); set({}); }
+    },
+    'in-tz': async el => {
+      const key = el.dataset.arg, t = tz(key); if (t.busy) return;
+      if (t.sending) { toast('Odpověď se právě odesílá, Tužka ji teď nepřepíše.', { ico: 'alert' }); return; }
+      if (!t.ask) { t.ask = true; set({}); return; } // first click only shows the optional instruction field
+      t.busy = true; set({});
+      try {
+        const r = await data.tuzkaMail(el.dataset.ids.split(','), t.note.trim());
+        if (!r.text) throw new Error('Tužka nevrátila text mailu.');
+        if (t.sending || tz(key) !== t) { toast('Odpověď se mezitím odeslala, návrh Tužky jsem zahodil.', { ico: 'alert', ms: 6000 }); return; }
+        t.shrnuti = r.shrnuti; t.kroky = r.kroky.map(p => ({ ...p, on: true, state: '' }));
+        const live = el.dataset.live, last = el.dataset.last;
+        if (live && ed()[live]) ed()[live].body = r.text;
+        else { const m = use('message:' + last, () => data.message(last)).data; const f = nw()[last] ||= { subject: /^re:/i.test(m?.predmet || '') ? m.predmet : 'Re: ' + (m?.predmet || ''), body: '', hint: '', busy: '' }; f.open = true; f.body = r.text; }
+      } catch (err) { toast(err.message || 'Tužka teď odpověď nepřipravila.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
+      finally { t.busy = false; set({}); }
+    },
+    'tz-step': el => { const t = tz(el.dataset.key), p = t.kroky[Number(el.dataset.arg)]; if (t.sending) { el.checked = !!p?.on; return; } if (p) p.on = el.checked; },
+    'in-gal': el => { const g = (ui.f.inGal ||= {}); g[el.dataset.arg] = !g[el.dataset.arg]; set({}); },
+    'in-light': async el => { const p = el.dataset.arg; if (!p) return; const u = await data.signed(p).catch(() => null); if (u) lightbox(u, el.title || 'Portrét'); else toast('Náhled se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' }); },
+    'in-unread': el => { const st = seenState(), k = pfx(el.dataset.arg); st.ids.delete(k); st.force.add(k); seenSave(); toast('Označeno jako nepřečtené', { ico: 'mail' }); ui.f.inNoAuto = true; location.hash = '#/inbox'; }, // no auto-open, it would mark it read again
+    'in-answered': async el => {
+      const ids = el.dataset.arg.split(',').filter(Boolean);
+      if (!(await confirm({ title: 'Označit jako odpovězené?', ok: 'Označit', el: 'potvrdit-odpovezene', body: '<p>Použijte, když jste zákazníkovi odpověděli jinak (telefon, vlastní mail). Neodeslaný koncept Tužky se zahodí a nic neodejde.</p>' }))) return;
+      try { for (const id of ids) await data.supportSetStatus(id, 'answered').catch(err => { if (err.code !== 'SUPPORT_STATUS_LOCKED') throw err; });
+        toast(ids.length > 1 ? 'Konverzace označena jako odpovězená' : 'Označeno jako odpovězené', { ico: 'check' }); reload('inbox'); reload('message'); reload('overview'); }
+      catch (err) { toast(err.message || 'Označení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
+    },
+    'in-approve': async form => {
+      const id = form.dataset.draft, e = ed()[id]; if (!e || !e.body.trim() || !e.subject.trim()) return;
+      if (e.sending) return;
+      if (e.busy) { toast('Počkejte, až se nahrají přílohy.', { ico: 'alert' }); return; } // otherwise the reply leaves without (some) attachments
+      const res = use('message:' + form.dataset.arg, () => data.message(form.dataset.arg)), to = res.data?.email || 'zákazníkovi';
+      if (!(await confirm({ title: 'Schválit a odeslat odpověď?', ok: 'Schválit a odeslat', el: 'potvrdit-odpoved', body: `${planList(form.dataset.key)}<p>Odpověď odejde na ${esc(to)} do minuty.${(form.dataset.others || '') ? ' Ostatní nevyřízené zprávy v konverzaci se označí jako odpovězené a jejich koncepty se zahodí.' : ''}${e.files.length ? ` Přiloží se ${count(e.files.length, 'soubor', 'soubory', 'souborů')}.` : ''}${e.actions.length ? ` Provede se i: ${esc(e.actions.map(x => { const a = (res.data?.koncepty || []).flatMap(k => k.akce || []).find(y => y.id === x); return a ? (AKCE[a.druh] || a.druh) + akceCastka(a) : 'akce'; }).join(', '))}.` : ''}</p>` }))) return;
+      if (e.busy) { toast('Počkejte, až se nahrají přílohy.', { ico: 'alert' }); return; } // an upload started while the dialog was open
+      const subject = e.subject.trim(), body = e.body.trim(), actions = [...e.actions], t = tz(form.dataset.key); // frozen at confirmation
+      e.sending = true; t.sending = true; set({}); // locks attachments and the send button for the whole operation (steps, files, approve)
+      let ok = false;
+      try { if (!(await runPlan(form.dataset.key))) return;
+        if (data.supportDraftFiles) await data.supportDraftFiles(id, e.files); // always, an empty list too: clears files saved by an earlier failed attempt
+        await data.supportApprove(id, subject, body, actions); delete ed()[id]; delete (ui.f.inTz || {})[form.dataset.key];
+        const others = (form.dataset.others || '').split(',').filter(Boolean);
+        for (const o of others) await data.supportSetStatus(o, 'answered').catch(() => {});
+        ok = true; toast('Schváleno, odpověď odejde do minuty', { ico: 'send' }); reload('inbox'); reload('message'); reload('overview'); }
+      catch (err) { toast(err.message || 'Schválení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
+      finally { if (!ok) { e.sending = false; t.sending = false; set({}); } }
+    },
+  },
+  after() {
+    document.querySelectorAll('.inbox textarea[data-autosize]').forEach(grow);
+    // First time a conversation opens: scroll so the end of the customer's message and the reply are both in view.
+    const cv = document.querySelector('.inbox .conv[data-scroll]'), cp = cv?.querySelector('.composer');
+    if (cv && cp && !OPENED.has(cv.dataset.scroll)) { OPENED.add(cv.dataset.scroll); if (cv.scrollHeight > cv.clientHeight) cv.scrollTop = Math.max(0, cp.offsetTop - cv.clientHeight * 0.4); }
+  },
+  keys(e) { IB.keys(e); },
+  input: {
+    ...IB.input,
+    'o-addr': O.input['o-addr'], 'o-cancel': O.input['o-cancel'], 'o-inv': O.input['o-inv'], sm: O.input.sm,
+    q: el => { ui.q.inbox = el.value; set({}); },
+    'nw-subj': el => { const f = nw()[el.dataset.arg]; if (f) { const had = !!f.subject.trim(); f.subject = el.value; if (had !== !!el.value.trim()) set({}); } },
+    'tz-note': el => { tz(el.dataset.arg).note = el.value; },
+    'nw-body': el => { grow(el); const f = nw()[el.dataset.arg]; if (f) { const had = !!f.body.trim(); f.body = el.value; if (had !== !!el.value.trim()) set({}); } },
+    'in-subj': el => { const e = ed()[el.dataset.arg]; if (e) { const had = !!e.subject.trim(); e.subject = el.value; if (had !== !!el.value.trim()) set({}); } },
+    'in-body': el => { grow(el); const e = ed()[el.dataset.arg]; if (e) { const had = !!e.body.trim(); e.body = el.value; if (had !== !!el.value.trim()) set({}); } },
+  },
+};

@@ -1,0 +1,16 @@
+/* Zákazníci (live): session list + drawer gallery */
+.zl-table td { vertical-align: middle; }
+.zl-th { width: 52px; }
+.zl-th img, .zl-ph { width: 40px; height: 52px; border-radius: 8px; object-fit: cover; display: grid; place-items: center; background: var(--lilac-50); color: var(--ink-3); }
+.zl-who { display: flex; align-items: center; gap: var(--s-2); max-width: 340px; }
+.zl-table tr.is-new td { background: var(--lilac-50); }
+.zl-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--s-2); }
+.zl-img { position: relative; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); padding: 0; background: var(--lilac-50); cursor: zoom-in; }
+.zl-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.zl-img .skeleton { position: absolute; inset: 0; }
+.zl-flag { position: absolute; left: 4px; bottom: 4px; font-size: 10px; }
+.zl-busy .zl-table { opacity: .55; transition: opacity .15s; }
+.zl-badge { border: 0; cursor: pointer; font: inherit; }
+.zl-errs li { align-items: center; gap: var(--s-3); }
+.zl-err-ph { display: flex; gap: 6px; }
+.zl-img.sm { width: 44px; aspect-ratio: 3 / 4; border-radius: 8px; }
