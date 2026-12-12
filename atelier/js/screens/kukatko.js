@@ -67,7 +67,8 @@ function render() {
         <p>${F.multi ? `<b>${num(F.multi)}</b> lidí zkusilo víc než jeden portrét.` : ''}</p>
         <p>${a.latency?.p50 ? `Portrét trvá mediánově <b>${Math.round(a.latency.p50)}${NB}s</b>.` : ''}</p>
         <div class="kk-actions"><a class="btn btn-sm btn-soft" href="${CLARITY}impressions" target="_blank" rel="noopener noreferrer">${icon('play', 14)}Nahrávky z Clarity</a>
-          <a class="btn btn-sm btn-quiet" href="${CLARITY}heatmaps" target="_blank" rel="noopener noreferrer">Heatmapy ↗</a></div></section>
+          <a class="btn btn-sm btn-quiet" href="${CLARITY}heatmaps" target="_blank" rel="noopener noreferrer">Heatmapy ↗</a></div>
+        <p class="muted small kk-note">Nejde to otevřít? <a href="https://clarity.microsoft.com/projects" target="_blank" rel="noopener noreferrer">Otevři Clarity a vyber projekt ručně ↗</a></p></section>
     </div>
     <div class="kk-two">
       <section class="card"><div class="card-head"><h2>Poslední zaplacené portréty</h2></div>${portraits()}</section>
