@@ -27,7 +27,9 @@ function saveSel() {
 
 async function load() {
   D.st = D.d ? 'refresh' : 'loading';
-  if (Date.now() - (D.thAt || 0) > 50 * 60e3) { D.th = {}; D.thAt = Date.now(); } // signed thumbnails live 1 h
+  if (Date.now() - (D.thAt || 0) > 50 * 60e3) { // signed thumbnails live 1 h: drop the signer's cache too, so the next sign is really new
+    if (data.forget) Object.keys(D.th).forEach(id => { const p = D.paths?.[id]; if (p) data.forget(p); });
+    D.th = {}; D.thAt = Date.now(); }
   try {
     const [d, all, sel] = await Promise.all([data.batchToday(), D.paths ? null : data.items().catch(() => []),
       !D.selLoaded && data.prefGet ? data.prefGet(SEL_KEY).catch(() => null) : null]);

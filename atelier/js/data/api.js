@@ -497,3 +497,6 @@ export const teamPayoutUpdate = (id, date, amount, note) => rpc('admin_team_payo
 // Zpětná vazba: recenze zákazníků (private.portrait_creator_reviews), moderace jen interní stav.
 export const feedback = () => rpc('admin_feedback');
 export const feedbackModerate = (id, status) => rpc('admin_feedback_moderate', { p_id: id, p_status: status });
+
+// Kukátko: skutečné relace, portréty a objednávky po dnech (admin_analytics, stejný report jako starý admin).
+export const analytics = days => rpc('admin_analytics', { p_days: days });
