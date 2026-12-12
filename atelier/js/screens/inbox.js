@@ -229,10 +229,10 @@ function conversation(id, all) {
       <div class="subj-row"><span class="muted small">Předmět</span><input class="input input-sm" id="in-subj" aria-label="Předmět" data-k="in-subj" data-input="in-subj" data-arg="${esc(live.id)}" value="${esc(e.subject)}" maxlength="300"></div>
       ${toolbar('in-body')}<textarea class="textarea" id="in-body" aria-label="Odpověď zákazníkovi" data-k="in-body" data-input="in-body" data-arg="${esc(live.id)}" rows="4" maxlength="8000" data-ctrl-enter data-autosize data-rt>${esc(e.body)}</textarea>${preview('in-body', e.body)}
       ${(live.akce || []).filter(a => a.stav === 'proposed').length ? `<fieldset class="rv-checks"><legend class="sr">Navržené akce</legend>${live.akce.filter(a => a.stav === 'proposed').map(a => `<label class="check"><input type="checkbox" data-change="in-action" data-draft="${esc(live.id)}" data-arg="${esc(a.id)}" ${e.actions.includes(a.id) ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span>${esc(AKCE[a.druh] || a.druh)}${akceCastka(a)}</span></label>`).join('')}</fieldset>` : ''}
-      ${data.supportUpload ? `<div class="att-pick">${files(e.files, live.id)}<label class="btn btn-quiet${e.busy ? ' is-busy' : ''}">${icon('plus', 18)}Přiložit obrázek<input class="sr" type="file" accept="image/*,application/pdf" multiple data-change="in-file" data-draft="${esc(live.id)}" ${e.busy || e.files.length >= 5 ? 'disabled' : ''}></label>${e.busy ? '<span class="muted small">Nahrávám…</span>' : ''}</div>` : ''}
+      ${data.supportUpload ? `<div class="att-pick">${files(e.files, live.id)}<label class="btn btn-quiet${e.busy ? ' is-busy' : ''}">${icon('plus', 18)}Přiložit obrázek<input class="sr" type="file" accept="image/*,application/pdf" multiple data-change="in-file" data-draft="${esc(live.id)}" ${e.busy || e.sending || e.files.length >= 5 ? 'disabled' : ''}></label>${e.busy ? '<span class="muted small">Nahrávám…</span>' : ''}</div>` : ''}
       ${tzPlan(c)}
       <div class="row wrap-row composer-foot">${tzBar(c, live.id, last.id) || '<span class="grow"></span>'}
-        <button class="btn btn-primary" data-k="in-send" ${others.length ? `title="Označí jako odpovězené i ${others.length} další nevyřízené zprávy konverzace"` : ''} ${e.body.trim() && e.subject.trim() ? '' : 'disabled'}>${icon('send', 18)}Schválit a odeslat${(() => { const n = tz(c.key).kroky.filter(x => x.on && x.state !== 'done').length; return n ? ` + ${count(n, 'změna', 'změny', 'změn')}` : ''; })()}</button></div>
+        <button class="btn btn-primary" data-k="in-send" ${others.length ? `title="Označí jako odpovězené i ${others.length} další nevyřízené zprávy konverzace"` : ''} ${e.body.trim() && e.subject.trim() && !e.sending ? '' : 'disabled'} ${e.sending ? 'aria-busy="true"' : ''}>${icon('send', 18)}${e.sending ? 'Odesílám…' : 'Schválit a odeslat'}${(() => { const n = tz(c.key).kroky.filter(x => x.on && x.state !== 'done').length; return n ? ` + ${count(n, 'změna', 'změny', 'změn')}` : ''; })()}</button></div>
     </form>` : complete && canCompose(last, allDrafts) ? newForm(last, c.key, c) : `<div class="composer" data-el="odpoved">
       <div class="row wrap-row"><span class="muted small grow">${pending ? 'Odpověď odchází až po schválení člověkem. Schválit a odeslat ji zatím jde jen v současném adminu.' : 'Jen ke čtení.'}</span>
         ${pending ? `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/inbox" target="_blank" rel="noopener">Schválit v${NB}současném adminu${icon('arrowR', 18)}</a>` : ''}</div>
@@ -278,6 +278,7 @@ export default {
     'in-reload': () => { reload('inbox'); reload('message'); },
     'in-file': async el => {
       const e = ed()[el.dataset.draft]; if (!e) return;
+      if (e.sending) { el.value = ''; toast('Odpověď se právě odesílá, přílohy už nejde měnit.', { ico: 'alert' }); return; }
       const picked = [...(el.files || [])].slice(0, 5 - e.files.length); el.value = '';
       if (!picked.length) return;
       e.busy = true; set({});
@@ -285,7 +286,7 @@ export default {
       catch (err) { toast(err.message || 'Nahrání se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
       finally { e.busy = false; set({}); }
     },
-    'in-file-x': el => { const e = ed()[el.dataset.draft]; if (!e) return; e.files.splice(Number(el.dataset.arg), 1); set({}); },
+    'in-file-x': el => { const e = ed()[el.dataset.draft]; if (!e || e.sending) return; e.files.splice(Number(el.dataset.arg), 1); set({}); },
     'in-action': el => { const e = ed()[el.dataset.draft]; if (!e) return; e.actions = el.checked ? [...new Set([...e.actions, el.dataset.arg])] : e.actions.filter(x => x !== el.dataset.arg); },
     'in-new': el => { const id = el.dataset.arg; newForm({ id, predmet: use('message:' + id, () => data.message(id)).data?.predmet }); nw()[id].open = true; set({}); setTimeout(() => document.querySelector('[data-k="nw-body"]')?.focus(), 0); },
     'in-new-x': el => { delete nw()[el.dataset.arg]; set({}); },
@@ -326,16 +327,21 @@ export default {
     },
     'in-approve': async form => {
       const id = form.dataset.draft, e = ed()[id]; if (!e || !e.body.trim() || !e.subject.trim()) return;
+      if (e.sending) return;
       if (e.busy) { toast('Počkejte, až se nahrají přílohy.', { ico: 'alert' }); return; } // otherwise the reply leaves without (some) attachments
       const res = use('message:' + form.dataset.arg, () => data.message(form.dataset.arg)), to = res.data?.email || 'zákazníkovi';
       if (!(await confirm({ title: 'Schválit a odeslat odpověď?', ok: 'Schválit a odeslat', el: 'potvrdit-odpoved', body: `${planList(form.dataset.key)}<p>Odpověď odejde na ${esc(to)} do minuty.${(form.dataset.others || '') ? ' Ostatní nevyřízené zprávy v konverzaci se označí jako odpovězené a jejich koncepty se zahodí.' : ''}${e.files.length ? ` Přiloží se ${count(e.files.length, 'soubor', 'soubory', 'souborů')}.` : ''}${e.actions.length ? ` Provede se i: ${esc(e.actions.map(x => { const a = (res.data?.koncepty || []).flatMap(k => k.akce || []).find(y => y.id === x); return a ? (AKCE[a.druh] || a.druh) + akceCastka(a) : 'akce'; }).join(', '))}.` : ''}</p>` }))) return;
-      if (!(await runPlan(form.dataset.key))) return;
-      try { if (data.supportDraftFiles) await data.supportDraftFiles(id, e.files); // always, an empty list too: clears files saved by an earlier failed attempt
+      if (e.busy) { toast('Počkejte, až se nahrají přílohy.', { ico: 'alert' }); return; } // an upload started while the dialog was open
+      e.sending = true; set({}); // locks attachments and the send button for the whole operation (steps, files, approve)
+      let ok = false;
+      try { if (!(await runPlan(form.dataset.key))) return;
+        if (data.supportDraftFiles) await data.supportDraftFiles(id, e.files); // always, an empty list too: clears files saved by an earlier failed attempt
         await data.supportApprove(id, e.subject.trim(), e.body.trim(), e.actions); delete ed()[id]; delete (ui.f.inTz || {})[form.dataset.key];
         const others = (form.dataset.others || '').split(',').filter(Boolean);
         for (const o of others) await data.supportSetStatus(o, 'answered').catch(() => {});
-        toast('Schváleno, odpověď odejde do minuty', { ico: 'send' }); reload('inbox'); reload('message'); reload('overview'); }
+        ok = true; toast('Schváleno, odpověď odejde do minuty', { ico: 'send' }); reload('inbox'); reload('message'); reload('overview'); }
       catch (err) { toast(err.message || 'Schválení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
+      finally { if (!ok) { e.sending = false; set({}); } }
     },
   },
   after() {
