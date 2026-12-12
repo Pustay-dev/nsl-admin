@@ -56,9 +56,12 @@ const siblings = i => S.list.filter(x => x.shopify_order_id === i.shopify_order_
 
 // All customer previews of the queue at once (small thumbnail.jpg, signed in batches of 100), like the old admin.
 function thumbs() {
-  for (const i of S.list) if (i.thumb && !(i.id in S.th)) {
-    S.th[i.id] = null;
-    data.signed(i.thumb).then(u => { S.th[i.id] = u; scheduleSet(); }).catch(() => {});
+  const src = (S.thSrc ||= {}); // which thumbnail path each cached URL belongs to
+  for (const i of S.list) {
+    if (i.id in S.th && src[i.id] !== i.thumb) { delete S.th[i.id]; delete src[i.id]; } // source changed (repair, new revision)
+    if (!i.thumb || i.id in S.th) continue;
+    const p = i.thumb; S.th[i.id] = null; src[i.id] = p;
+    data.signed(p).then(u => { if (src[i.id] !== p) return; S.th[i.id] = u; scheduleSet(); }).catch(() => {}); // drop superseded responses
   }
 }
 let setT = null;
