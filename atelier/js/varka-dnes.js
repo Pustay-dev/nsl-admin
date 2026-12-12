@@ -57,6 +57,7 @@ function thumb(id) {
   if (id in D.th) return D.th[id];
   D.th[id] = null; const p = D.paths?.[id];
   if (p) data.signed(p).then(u => u, () => null).then(u => {
+    if (D.paths?.[id] !== p || D.th[id] !== null) return; // superseded: the path changed (or the cache was reset) meanwhile
     if (u) { D.th[id] = u; set({}); return; }
     // Signing failed (null or error): retry after 30 s, at most 3 times; meanwhile D.th[id] stays null (= placeholder, no duplicate request).
     const f = (D.thFail ||= {}); f[id] = (f[id] || 0) + 1;
