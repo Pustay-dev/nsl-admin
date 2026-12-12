@@ -13,6 +13,7 @@ import { Experiments } from './views/experiments.js';
 import { TopBars } from './views/topbars.js';
 import { Wall } from './views/wall.js';
 import { Inbox } from './views/inbox.js';
+import { Kukatko } from './views/kukatko.js';
 import { lang, setLang } from './i18n.js';
 
 // v2 menu: one start page, the daily work, the numbers, system. Old links (#/mail, #/meta…) land on the nearest page.
@@ -23,6 +24,7 @@ const NAV = [
   { id: 'styles', label: 'Styles', icon: 'styles', key: 's', group: 'Work' },
   { id: 'customers', label: 'Customers', icon: 'users', key: 'c', group: 'Work' },
   { id: 'wall', label: 'Wall', icon: 'wall', key: 'w', group: 'Work' },
+  { id: 'kukatko', label: 'Kukátko', icon: 'eye', key: 'k', group: 'Numbers' },
   { id: 'analytics', label: 'Analytics', icon: 'chart', key: 'a', group: 'Numbers' },
   { id: 'experiments', label: 'A/B tests', icon: 'flask', key: 'x', group: 'Numbers' },
   { id: 'system', label: 'System', icon: 'cog', key: 'y', group: 'Settings' },
@@ -56,6 +58,7 @@ function Page({ view, arg }) {
     case 'customers': return html`<${Customers} openId=${arg}/>`;
     case 'wall': return html`<${Wall}/>`;
     case 'inbox': return html`<${Inbox}/>`;
+    case 'kukatko': return html`<${Kukatko}/>`;
     case 'analytics': return html`<${Analytics} area=${arg}/>`;
     case 'experiments': return html`<${Experiments} openId=${arg}/>`;
     case 'system': return html`<${System}/>`;
