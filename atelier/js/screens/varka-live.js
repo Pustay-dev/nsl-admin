@@ -34,8 +34,9 @@ async function load(force) {
   S.at = Date.now(); set({});
 }
 // Keep the manual queue fresh: on return to the screen and while it is open (new QC items, teammates' decisions).
-const stale = () => S.status === 'ok' && !S.busy && !S.returning && Date.now() - (S.at || 0) > 60e3;
-addEventListener('nk:items-fresh', () => { if (/^#\/varka/.test(location.hash) && S.status === 'ok' && !S.busy && !S.returning) load(false); });
+const settled = () => S.status === 'ok' || (S.status === 'error' && S.list); // a failed refresh keeps the cached queue and retries
+const stale = () => settled() && !S.busy && !S.returning && Date.now() - (S.at || 0) > 60e3;
+addEventListener('nk:items-fresh', () => { if (/^#\/varka/.test(location.hash) && settled() && !S.busy && !S.returning) load(false); });
 if (!window.__vlPoll) window.__vlPoll = setInterval(() => { if (/^#\/varka/.test(location.hash) && !document.hidden && stale()) load(false); }, 15e3);
 // Cache keyed by item AND revision: a print file replaced by someone else must never show the old preview.
 const ukey = i => i.id + ':' + i.revision;
