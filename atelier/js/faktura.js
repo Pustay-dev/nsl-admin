@@ -99,6 +99,8 @@ export const invoiceActs = {
 function printInvoice() {
   const n = inv.d?.invoice?.number, title = document.title;
   requestAnimationFrame(() => {
+    // Dialog closed while the invoice was being issued: printing now would give a blank PDF.
+    if (!document.querySelector('.inv-sheet')) { toast(`Faktura ${n || ''} je vystavená. PDF stáhnete, když ji znovu otevřete.`, { ico: 'check', ms: 6000 }); return; }
     document.title = 'Faktura ' + (n || '') + ' ' + (inv.d?.order?.order_name || '');
     document.body.classList.add('printing-invoice');
     const done = () => { document.body.classList.remove('printing-invoice'); document.title = title; removeEventListener('afterprint', done); };
