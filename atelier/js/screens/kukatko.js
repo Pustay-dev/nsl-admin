@@ -1,5 +1,5 @@
 // Kukátko: hravý přehled "jak nám jde web" pro Lukyho a Vojtu. Pár velkých čísel, trend po dnech, nejhezčí portréty.
-// Čísla: RPC admin_analytics (skutečné relace, portréty a objednávky z databáze, bez cookies). Od 27. 11. = jednostránkový funnel.
+// Čísla: RPC admin_kukatko (skutečné relace, portréty a objednávky z databáze, bez cookies; migrace 20261212030000). Od 27. 11. = jednostránkový funnel.
 // Obrázky: admin_wall (hotové portréty zaplacených objednávek). Clarity se otevírá v nové záložce.
 import { ui, set, empty } from '../ui.js';
 import { esc, num, pct, NB } from '../format.js';
@@ -24,7 +24,7 @@ function trend(daily) {
       ${d.orders ? `<span class="kk-ord">${d.orders}</span>` : '<span class="kk-ord"></span>'}
       <span class="kk-stick"><i data-css="height:${Math.max(2, (d.generated / mx) * 100)}%"></i></span>
       <span class="kk-day">${i % step === 0 ? esc(dm(d.day)) : ''}</span></div>`).join('')}</div>
-    <p class="muted small kk-legend"><span class="kk-dot"></span> portréty za den · číslo nad sloupcem = objednávky</p>`;
+    <p class="muted small kk-legend"><span class="kk-dot"></span> portréty za den · číslo nad sloupcem = objednané portréty</p>`;
 }
 
 function portraits() {
@@ -46,10 +46,10 @@ function render() {
       <button type="button" class="btn" data-act="kk-reload">${icon('refresh', 18)}Obnovit</button></div></header>`;
   if (!data.analytics) return `<div class="page kukatko">${head('Jak nám jde web.')}${empty({ title: 'Kukátko ukazuje jen živá data', text: 'Otevři Ateliér na admin.pustay.cz/atelier/ a přihlas se.' })}</div>`;
   const r = use('kukatko:an:' + days, () => data.analytics(days));
-  if (!r.data) return `<div class="page kukatko">${head(r.status === 'error' ? 'Čísla se nepodařilo načíst.' : 'Načítám…')}${r.status === 'error' ? `<section class="card"><p class="muted">${esc(r.error?.message || 'Chyba')}</p></section>` : ''}</div>`;
+  if (!r.data) return `<div class="page kukatko">${head(r.status === 'error' ? (/PGRST202|Could not find/.test(String(r.error?.message) + r.error?.code) ? 'Čeká na zapnutí v databázi.' : 'Čísla se nepodařilo načíst.') : 'Načítám…')}${r.status === 'error' ? `<section class="card"><p class="muted">${esc(r.error?.message || 'Chyba')}</p></section>` : ''}</div>`;
   const a = r.data, F = a.funnel || {}, daily = a.daily || [];
   const gen = daily.reduce((s, d) => s + d.generated, 0), ord = daily.reduce((s, d) => s + d.orders, 0);
-  const per100 = F.sessions ? Math.round((ord / F.sessions) * 1000) / 10 : 0;
+  const per100 = F.sessions ? Math.round(((F.paid || 0) / F.sessions) * 1000) / 10 : 0;
   const best = (a.heatmap || []).reduce((m, x) => (x.n > (m?.n || 0) ? x : m), null);
   const styles = (a.styles || []).slice(0, 6), smx = Math.max(1, ...styles.map(s => s.generated));
   const lede = f.since ? 'Od spuštění jednostránkového funnelu, 27. 11. Žádné cookies, jen skutečné relace a objednávky.' : 'Posledních 7 dní.';
@@ -58,7 +58,7 @@ function render() {
       ${big('kukatko-navstevy', 'eye', 'návštěv', num(F.sessions || 0), 'lidí, co otevřeli generátor')}
       ${big('kukatko-portrety', 'spark', 'portrétů', num(gen), F.generated ? `${num(F.generated)}${NB}lidí si nechalo nakreslit` : '', 'lilac')}
       ${big('kukatko-kosik', 'bag', 'v košíku', num(F.carted || 0), F.sessions ? pct(((F.carted || 0) / F.sessions) * 100) + ' návštěv' : '', 'peach')}
-      ${big('kukatko-objednavky', 'coins', 'objednávek', num(ord), `ze 100 návštěv ${String(per100).replace('.', ',')}${NB}objednávek`, 'mint')}
+      ${big('kukatko-objednavky', 'coins', 'objednaných portrétů', num(ord), `zaplatilo ${num(F.paid || 0)}${NB}lidí · ${String(per100).replace('.', ',')}${NB}% návštěv`, 'mint')}
     </div>
     <div class="kk-two">
       <section class="card"><div class="card-head"><h2>Den po dni</h2></div>${trend(daily)}</section>
