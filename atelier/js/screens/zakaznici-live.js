@@ -44,7 +44,7 @@ async function load(append = false) {
     const r = await data.sessions({ q: S.q.trim(), filter: S.filter, sort: S.sort, offset, limit: append ? PAGE : Math.max(PAGE, S.rows && S.keepAll ? S.rows.length : PAGE) });
     if (gen !== S.gen) return;
     const rows = r?.rows || [];
-    const sig = a => a.map(x => x.id + x.last_at + x.generations + x.orders + x.cart + (x.safety || 0)).join('|');
+    const sig = a => JSON.stringify(a); // every field the list shows (contact, restriction, cart value…), not just a few
     if (!append && !S.busy && S.rows && sig(rows) === sig(S.rows.slice(0, rows.length)) && rows.length === S.rows.length) { S.at = Date.now(); thumbs(); return; } // nothing new: no repaint (only failed pictures get another try)
     if (append) S.rows = S.rows.concat(rows.filter(x => !S.rows.some(y => y.id === x.id)));
     else {
