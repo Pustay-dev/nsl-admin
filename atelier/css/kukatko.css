@@ -1,26 +1,24 @@
-/* Kukátko: Clarity + retargeting + organic. Hravé, ale pořád tokeny Ateliéru. */
-.kukatko .kk-h { font-family: var(--font-display); font-size: var(--fs-24); margin: var(--s-8) 0 var(--s-3); display: flex; align-items: center; gap: var(--s-2); }
-.kukatko .kk-h::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--lilac-600); box-shadow: 0 0 0 4px var(--lilac-100); }
-.kk-note { margin: 0 0 var(--s-3); }
-.kk-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
-.kk-doors { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--gap); }
-.kk-door { display: flex; flex-direction: column; gap: var(--s-2); text-decoration: none; color: var(--ink); transition: transform var(--t) var(--ease), box-shadow var(--t) var(--ease); }
-.kk-door:hover { transform: translateY(-3px) rotate(-.6deg); box-shadow: var(--s1-hover); }
-.kk-door-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--lilac-100); color: var(--lilac-700); }
-.kk-out { color: var(--lilac-700); font-weight: 500; margin-top: auto; }
-.kk-auds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
-.kk-aud { border-left: 5px solid var(--lilac-300); }
-.kk-aud.kk-peach { border-left-color: #F0A53A; } .kk-aud.kk-bad { border-left-color: var(--bad-dot); } .kk-aud.kk-mint { border-left-color: var(--ok-dot); }
-.kk-aud-head { display: flex; align-items: center; gap: var(--s-3); }
-.kk-aud-head h3 { font-size: var(--fs-17); margin: 0; }
-.kk-aud-ico { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--tone-lilac); }
-.kk-peach .kk-aud-ico { background: var(--tone-peach); } .kk-mint .kk-aud-ico { background: var(--tone-mint); } .kk-bad .kk-aud-ico { background: var(--bad-soft); }
-.kk-n { font-family: var(--font-display); font-size: var(--fs-24); }
-.kk-recipe { background: var(--mist); border-radius: var(--r-chip); padding: var(--s-2) var(--s-3); margin-top: var(--s-2); font-size: var(--fs-13); }
-.kk-tag { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 2px; }
-.kk-actions { display: flex; gap: var(--s-2); margin-top: var(--s-3); flex-wrap: wrap; }
-.kk-org { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
-.kk-col { display: flex; flex-direction: column; gap: var(--gap); }
+/* Kukátko: hravý přehled. Tokeny Ateliéru, velká čísla, pár barev. */
+.kk-bigs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
+.kk-big { position: relative; display: flex; flex-direction: column; gap: 2px; padding: var(--pad); border-radius: var(--r-hero); background: var(--sheet); box-shadow: var(--s1); overflow: hidden; transition: transform var(--t) var(--ease); }
+.kk-big:hover { transform: translateY(-3px) rotate(-.5deg); }
+.kk-big-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--lilac-100); color: var(--lilac-700); margin-bottom: var(--s-3); }
+.kk-big.lilac .kk-big-ico { background: var(--tone-lilac); } .kk-big.peach .kk-big-ico { background: var(--tone-peach); } .kk-big.mint .kk-big-ico { background: var(--tone-mint); }
+.kk-big-n { font-family: var(--font-display); font-size: 52px; line-height: 1; letter-spacing: -.02em; }
+.kk-big-l { font-size: var(--fs-17); font-weight: 600; }
+.kk-big-s { font-size: var(--fs-13); color: var(--ink-3); }
+.kk-two { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--gap); margin-top: var(--gap); align-items: start; }
+.kk-chart { display: flex; align-items: flex-end; gap: 4px; height: 200px; }
+.kk-col-bar { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.kk-stick { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+.kk-stick i { display: block; width: 100%; background: var(--lilac-600); border-radius: 6px 6px 2px 2px; }
+.kk-ord { height: 18px; font-size: 12px; font-weight: 700; color: var(--ok); }
+.kk-day { height: 14px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.kk-legend { margin: var(--s-3) 0 0; display: flex; align-items: center; gap: 6px; }
+.kk-dot { width: 10px; height: 10px; border-radius: 3px; background: var(--lilac-600); display: inline-block; }
+.kk-fun p { margin: 0 0 var(--s-3); font-size: var(--fs-15); }
+.kk-fun p:empty { display: none; }
+.kk-actions { display: flex; gap: var(--s-2); margin-top: var(--s-4); flex-wrap: wrap; }
 .kk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--s-2); }
 .kk-img { aspect-ratio: 2 / 3; border-radius: var(--r-chip); overflow: hidden; background: var(--mist-2); }
 .kk-img img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--t) var(--ease); }
@@ -28,6 +26,5 @@
 .kk-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s-3); padding: 6px 0; font-size: var(--fs-14); }
 .kk-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--mist-2); overflow: hidden; }
 .kk-bar i { display: block; height: 100%; background: var(--lilac-600); border-radius: 3px; }
-.kk-todo { display: flex; gap: var(--s-3); align-items: flex-start; padding: 6px 0; font-size: var(--fs-14); }
-@media (max-width: 900px) { .kk-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kk-auds, .kk-org { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .kk-door, .kk-img img { transition: none; } .kk-door:hover { transform: none; } }
+@media (max-width: 900px) { .kk-bigs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kk-two { grid-template-columns: 1fr; } .kk-big-n { font-size: 40px; } }
+@media (prefers-reduced-motion: reduce) { .kk-big, .kk-img img { transition: none; } .kk-big:hover { transform: none; } }
