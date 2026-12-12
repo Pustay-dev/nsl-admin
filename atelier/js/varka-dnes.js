@@ -29,7 +29,7 @@ async function load() {
   D.st = D.d ? 'refresh' : 'loading';
   if (Date.now() - (D.thAt || 0) > 50 * 60e3) { // signed thumbnails live 1 h: drop the signer's cache too, so the next sign is really new
     if (data.forget) Object.keys(D.th).forEach(id => { const p = D.paths?.[id]; if (p) data.forget(p); });
-    D.th = {}; D.thAt = Date.now(); }
+    D.th = {}; D.thFail = {}; D.thAt = Date.now(); }
   try {
     const [d, all, sel] = await Promise.all([data.batchToday(), D.paths ? null : data.items().catch(() => []),
       !D.selLoaded && data.prefGet ? data.prefGet(SEL_KEY).catch(() => null) : null]);
@@ -55,7 +55,12 @@ async function load() {
 function thumb(id) {
   if (id in D.th) return D.th[id];
   D.th[id] = null; const p = D.paths?.[id];
-  if (p) data.signed(p).then(u => { D.th[id] = u; set({}); }).catch(() => {});
+  if (p) data.signed(p).then(u => u, () => null).then(u => {
+    if (u) { D.th[id] = u; set({}); return; }
+    // Signing failed (null or error): retry after 30 s, at most 3 times; meanwhile D.th[id] stays null (= placeholder, no duplicate request).
+    const f = (D.thFail ||= {}); f[id] = (f[id] || 0) + 1;
+    if (f[id] <= 3) setTimeout(() => { if (D.th[id] === null) { delete D.th[id]; set({}); } }, 30e3);
+  });
   return null;
 }
 // Ring without inline styles (CSP style-src 'self'): SVG attributes only.
