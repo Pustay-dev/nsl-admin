@@ -1,0 +1,33 @@
+/* Kukátko: Clarity + retargeting + organic. Hravé, ale pořád tokeny Ateliéru. */
+.kukatko .kk-h { font-family: var(--font-display); font-size: var(--fs-24); margin: var(--s-8) 0 var(--s-3); display: flex; align-items: center; gap: var(--s-2); }
+.kukatko .kk-h::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--lilac-600); box-shadow: 0 0 0 4px var(--lilac-100); }
+.kk-note { margin: 0 0 var(--s-3); }
+.kk-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
+.kk-doors { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--gap); }
+.kk-door { display: flex; flex-direction: column; gap: var(--s-2); text-decoration: none; color: var(--ink); transition: transform var(--t) var(--ease), box-shadow var(--t) var(--ease); }
+.kk-door:hover { transform: translateY(-3px) rotate(-.6deg); box-shadow: var(--s1-hover); }
+.kk-door-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--lilac-100); color: var(--lilac-700); }
+.kk-out { color: var(--lilac-700); font-weight: 500; margin-top: auto; }
+.kk-auds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+.kk-aud { border-left: 5px solid var(--lilac-300); }
+.kk-aud.kk-peach { border-left-color: #F0A53A; } .kk-aud.kk-bad { border-left-color: var(--bad-dot); } .kk-aud.kk-mint { border-left-color: var(--ok-dot); }
+.kk-aud-head { display: flex; align-items: center; gap: var(--s-3); }
+.kk-aud-head h3 { font-size: var(--fs-17); margin: 0; }
+.kk-aud-ico { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--tone-lilac); }
+.kk-peach .kk-aud-ico { background: var(--tone-peach); } .kk-mint .kk-aud-ico { background: var(--tone-mint); } .kk-bad .kk-aud-ico { background: var(--bad-soft); }
+.kk-n { font-family: var(--font-display); font-size: var(--fs-24); }
+.kk-recipe { background: var(--mist); border-radius: var(--r-chip); padding: var(--s-2) var(--s-3); margin-top: var(--s-2); font-size: var(--fs-13); }
+.kk-tag { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 2px; }
+.kk-actions { display: flex; gap: var(--s-2); margin-top: var(--s-3); flex-wrap: wrap; }
+.kk-org { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
+.kk-col { display: flex; flex-direction: column; gap: var(--gap); }
+.kk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--s-2); }
+.kk-img { aspect-ratio: 2 / 3; border-radius: var(--r-chip); overflow: hidden; background: var(--mist-2); }
+.kk-img img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--t) var(--ease); }
+.kk-img:hover img { transform: scale(1.05); }
+.kk-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s-3); padding: 6px 0; font-size: var(--fs-14); }
+.kk-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--mist-2); overflow: hidden; }
+.kk-bar i { display: block; height: 100%; background: var(--lilac-600); border-radius: 3px; }
+.kk-todo { display: flex; gap: var(--s-3); align-items: flex-start; padding: 6px 0; font-size: var(--fs-14); }
+@media (max-width: 900px) { .kk-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kk-auds, .kk-org { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .kk-door, .kk-img img { transition: none; } .kk-door:hover { transform: none; } }

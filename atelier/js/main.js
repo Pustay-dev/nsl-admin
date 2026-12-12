@@ -19,6 +19,7 @@ import provozLive, { healthBad } from './screens/provoz-live.js';
 import styly from './screens/styly.js';
 import tuzka from './screens/tuzka.js';
 import zed from './screens/zed.js';
+import kukatko from './screens/kukatko.js';
 import zpetnaVazba from './screens/zpetna-vazba.js';
 import { gateHtml } from './screens/prihlaseni.js';
 import { auth, init as authInit, signIn, verifyTotp, signOut } from './auth.js';
@@ -31,7 +32,7 @@ import { available as tuzkaOn } from './tuzka.js';
 import { profitPill } from './profit-pill.js';
 import { startTasksSync } from './tasks-sync.js';
 
-const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba };
+const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko };
 // In live modes the counts come from the live overview; sample counts would lie.
 const liveInbox = () => { const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
 const NAV = [
@@ -51,6 +52,7 @@ const NAV = [
     { id: 'finance', label: 'Finance', icon: 'coins', key: 'f' },
     { id: 'provoz', label: 'Provoz', icon: 'pulse', key: 'p', dot: () => (data.health ? healthBad() : !LIVE && store.get().services.some(s => s.status !== 'ok')) },
     { id: 'styly', label: 'Styly', icon: 'palette', key: 's' },
+    { id: 'kukatko', label: 'Kukátko', icon: 'eye', key: 'k' },
   ] },
 ];
 const ALL = NAV.flatMap(g => g.items);
