@@ -24,6 +24,7 @@ const blockers = (k, d) => [
   ...(d.tuzka?.kroky || []).map(p => KROK[p.typ] || p.typ),
   ...(d.akce || []).filter(a => a.stav === 'proposed').map(a => 'Akce: ' + a.druh),
   ...(/\{\{/.test(k.body) ? ['V textu je nevyplněné pole {{…}}'] : []),
+  ...(d.prilohy_odpovedi ? ['Odpověď má přiložené soubory'] : []), // shown and synced only in the conversation
 ];
 
 export function render(all) {
