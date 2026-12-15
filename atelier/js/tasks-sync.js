@@ -11,6 +11,10 @@ import { typing } from './remote.js';
 const J = x => JSON.stringify(x);
 const clean = ts => (Array.isArray(ts) ? ts : []).map(t => ({ id: String(t.id), title: String(t.title || ''), who: Array.isArray(t.who) ? t.who : [], pinned: !!t.pinned, done: !!t.done }));
 const DONE_KEY = 'nk-studio:tasks-shared';
+// Last list known to be on the server: after a reload, a local list that differs from it holds unsent edits (merged, not dropped).
+const BASE_KEY = 'nk-studio:tasks-synced';
+const saveBase = () => { try { localStorage.setItem(BASE_KEY, base); } catch { /* private mode */ } };
+const lastBase = () => { try { return localStorage.getItem(BASE_KEY); } catch { return null; } };
 let boot = null; // local list as it was before the first server answer: edits made while loading are merged, not dropped
 let base = null, rev = null, busy = false, applying = false, timer = 0, failed = false;
 
@@ -32,16 +36,17 @@ async function pull() {
   try {
     const r = await data.tasksGet(), s = clean(r.tasks), local = clean(store.get().tasks);
     if (base === null) { // page load: server wins; only the very first time in this browser are its local-only tasks added once
-      base = J(s); rev = r.revision;
+      const synced = lastBase(); base = J(s); rev = r.revision;
       let once = false; try { once = !localStorage.getItem(DONE_KEY); localStorage.setItem(DONE_KEY, '1'); } catch { /* private mode */ }
-      const merged = once && local.length ? merge([], local, s) : boot !== null && J(local) !== boot ? merge(JSON.parse(boot), local, s) : s;
-      apply(merged); if (J(merged) !== base) later(0);
+      const merged = once && local.length ? merge([], local, s) : boot !== null && J(local) !== boot ? merge(JSON.parse(boot), local, s)
+        : synced && J(local) !== synced ? merge(JSON.parse(synced), local, s) : s;
+      saveBase(); apply(merged); if (J(merged) !== base) later(0);
       return;
     }
     if (r.revision === rev) { if (J(local) !== base) later(0); return; }
     if (typing()) return; // don't wipe a half-typed task, next round
     const merged = J(local) === base ? s : merge(JSON.parse(base), local, s);
-    base = J(s); rev = r.revision; apply(merged);
+    base = J(s); rev = r.revision; saveBase(); apply(merged);
     if (J(merged) !== base) later(0);
   } catch { /* offline / signed out: next round */ } finally { busy = false; }
 }
@@ -51,7 +56,7 @@ async function push() {
   if (busy) { later(300); return; }
   const local = clean(store.get().tasks); if (J(local) === base) return;
   busy = true;
-  try { const r = await data.tasksSave(local, rev); rev = r.revision; base = J(local); failed = false; }
+  try { const r = await data.tasksSave(local, rev); rev = r.revision; base = J(local); saveBase(); failed = false; }
   catch (e) {
     if (/TASKS_CHANGED/.test(String(e?.code || e?.message))) { busy = false; await pull(); return; }
     if (!failed) toast('Úkol se nepodařilo uložit pro tým. Zkusím to znovu.', { tone: 'warn', ico: 'alert' });
