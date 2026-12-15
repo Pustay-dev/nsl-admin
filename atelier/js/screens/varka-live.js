@@ -65,7 +65,10 @@ function thumbs() {
     if (i.id in S.th && src[i.id] !== i.thumb) { delete S.th[i.id]; delete src[i.id]; } // source changed (repair, new revision)
     if (!i.thumb || i.id in S.th) continue;
     const p = i.thumb; S.th[i.id] = null; src[i.id] = p;
-    data.signed(p).then(u => { if (src[i.id] !== p) return; S.th[i.id] = u; scheduleSet(); }).catch(() => {}); // drop superseded responses
+    const fail = (S.thFail ||= {}), id = i.id;
+    // A failed signing is evicted after 30 s (at most 3 tries per path), so the tile recovers without "Obnovit".
+    const retry = () => { const n = fail[id]?.p === p ? fail[id].n + 1 : 1; fail[id] = { p, n }; if (n < 3) setTimeout(() => { if (src[id] === p && !S.th[id]) { delete S.th[id]; delete src[id]; scheduleSet(); } }, 30e3); };
+    data.signed(p).then(u => { if (src[id] !== p) return; S.th[id] = u; if (!u) retry(); scheduleSet(); }).catch(() => { if (src[id] === p) retry(); }); // drop superseded responses
   }
 }
 let setT = null;
