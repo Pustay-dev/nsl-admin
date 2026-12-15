@@ -127,7 +127,7 @@ function newForm(m, key = '', conv = null) {
     ${toolbar('nw-body')}<textarea class="textarea" id="nw-body" aria-label="Zpráva zákazníkovi na ${esc(m.email)}" data-k="nw-body" data-input="nw-body" data-arg="${esc(m.id)}" rows="4" data-autosize data-rt maxlength="8000" data-ctrl-enter placeholder="Dobrý den, …">${esc(f.body)}</textarea>${preview('nw-body', f.body)}
     ${conv ? tzPlan(conv) : ''}
     <div class="row wrap-row composer-foot">${(conv && tzBar(conv, '', m.id)) || '<span class="grow"></span>'}
-      <button type="button" class="btn btn-quiet" data-act="in-new-x" data-arg="${esc(m.id)}">Zrušit</button>
+      <button type="button" class="btn btn-quiet" data-act="in-new-x" data-arg="${esc(m.id)}" ${f.busy ? 'disabled' : ''}>Zrušit</button>
       <button class="btn btn-primary" data-k="nw-send" ${f.body.trim() && f.subject.trim() && !f.busy ? '' : 'disabled'}>${icon('send', 18)}${f.busy === 'send' ? 'Odesílám…' : 'Odeslat'}</button></div>
   </form>`;
 }
@@ -289,11 +289,13 @@ export default {
     'in-file-x': el => { const e = ed()[el.dataset.draft]; if (!e || e.sending) return; e.files.splice(Number(el.dataset.arg), 1); set({}); },
     'in-action': el => { const e = ed()[el.dataset.draft]; if (!e) return; e.actions = el.checked ? [...new Set([...e.actions, el.dataset.arg])] : e.actions.filter(x => x !== el.dataset.arg); },
     'in-new': el => { const id = el.dataset.arg; newForm({ id, predmet: use('message:' + id, () => data.message(id)).data?.predmet }); nw()[id].open = true; set({}); setTimeout(() => document.querySelector('[data-k="nw-body"]')?.focus(), 0); },
-    'in-new-x': el => { delete nw()[el.dataset.arg]; set({}); },
+    'in-new-x': el => { if (nw()[el.dataset.arg]?.busy) return; delete nw()[el.dataset.arg]; set({}); }, // never while sending: the plan keeps running
     'in-new-send': async form => {
       const id = form.dataset.arg, f = nw()[id]; if (!f || f.busy || !f.body.trim() || !f.subject.trim()) return;
+      if (tz(form.dataset.key).sending) { toast('V konverzaci se právě odesílá, počkejte.', { ico: 'alert' }); return; } // one send per conversation
       const to = use('message:' + id, () => data.message(id)).data?.email || 'zákazníkovi';
       if (!(await confirm({ title: 'Odeslat zprávu zákazníkovi?', ok: 'Odeslat', el: 'potvrdit-novou', body: `${planList(form.dataset.key)}<p>Zpráva odejde na ${esc(to)} do minuty.</p>` }))) return;
+      if (f.busy || tz(form.dataset.key).sending) return; // another send started while the dialog was open
       const subject = f.subject.trim(), body = f.body.trim(), t = tz(form.dataset.key); // frozen at confirmation: a late Tužka rewrite must not change what is sent
       f.busy = 'send'; t.sending = true; set({});
       if (!(await runPlan(form.dataset.key))) { f.busy = ''; t.sending = false; set({}); return; }
@@ -330,11 +332,12 @@ export default {
     },
     'in-approve': async form => {
       const id = form.dataset.draft, e = ed()[id]; if (!e || !e.body.trim() || !e.subject.trim()) return;
-      if (e.sending) return;
+      if (e.sending || tz(form.dataset.key).sending) return; // one send per conversation
       if (e.busy) { toast('Počkejte, až se nahrají přílohy.', { ico: 'alert' }); return; } // otherwise the reply leaves without (some) attachments
       const res = use('message:' + form.dataset.arg, () => data.message(form.dataset.arg)), to = res.data?.email || 'zákazníkovi';
       if (!(await confirm({ title: 'Schválit a odeslat odpověď?', ok: 'Schválit a odeslat', el: 'potvrdit-odpoved', body: `${planList(form.dataset.key)}<p>Odpověď odejde na ${esc(to)} do minuty.${(form.dataset.others || '') ? ' Ostatní nevyřízené zprávy v konverzaci se označí jako odpovězené a jejich koncepty se zahodí.' : ''}${e.files.length ? ` Přiloží se ${count(e.files.length, 'soubor', 'soubory', 'souborů')}.` : ''}${e.actions.length ? ` Provede se i: ${esc(e.actions.map(x => { const a = (res.data?.koncepty || []).flatMap(k => k.akce || []).find(y => y.id === x); return a ? (AKCE[a.druh] || a.druh) + akceCastka(a) : 'akce'; }).join(', '))}.` : ''}</p>` }))) return;
       if (e.busy) { toast('Počkejte, až se nahrají přílohy.', { ico: 'alert' }); return; } // an upload started while the dialog was open
+      if (e.sending || tz(form.dataset.key).sending) return;
       const subject = e.subject.trim(), body = e.body.trim(), actions = [...e.actions], t = tz(form.dataset.key); // frozen at confirmation
       e.sending = true; t.sending = true; set({}); // locks attachments and the send button for the whole operation (steps, files, approve)
       let ok = false;
