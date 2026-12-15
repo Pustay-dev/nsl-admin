@@ -502,3 +502,6 @@ export const feedbackModerate = (id, status) => rpc('admin_feedback_moderate', {
 
 // Kukátko: skutečné relace, portréty a objednávky po dnech (admin_kukatko: jedno rychlé čtení místo admin_analytics, které na 16 dnech vyprší).
 export const analytics = (days, channel = null, device = null, visitor = null) => rpc('admin_kukatko', { p_days: days, p_channel: channel, p_device: device, p_visitor: visitor });
+
+// GLS přehled: objednávky předané KvikTisku + stav zásilky ze Shopify (private.gls_order_status, Edge gls-status-sync).
+export const glsBoard = () => rpc('admin_gls_board');

@@ -755,3 +755,14 @@ td.neg { color: var(--bad); }
 .vd-focus { container-type: inline-size; }
 @container (max-width: 640px) { .vd-f-body { grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); } }
 @container (max-width: 420px) { .vd-f-body { grid-template-columns: minmax(0, 1fr); } }
+
+/* GLS přehled (15. 12.) */
+.gls-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-bottom: var(--s-4); }
+.gls-tools .search { flex: 1 1 240px; }
+.gls-tools .seg { max-width: 100%; overflow-x: auto; }
+.gls-table .gls-cust { display: flex; flex-direction: column; max-width: 240px; }
+.gls-num { margin-right: 6px; }
+.gls-when { margin-left: 8px; }
+.gls-late { color: var(--warn); font-weight: 600; }
+.gls-none { padding: var(--s-6) 0; text-align: center; }
+.gls-foot { margin-top: var(--s-4); }
