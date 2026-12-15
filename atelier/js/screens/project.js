@@ -59,7 +59,7 @@ function payForm(today, x) { // x = výběr k úpravě
 }
 
 export function payoutsCard() {
-  if (!data.teamPayouts || !canSeeShare()) return '';
+  if (!data.teamPayouts) return '';
   const r = use('payouts', () => data.teamPayouts());
   const head = meta => `<div class="card-head"><h2 id="h-pay">Výplaty</h2><span class="meta">${meta}</span></div>`;
   if (r.status === 'loading') return `<section class="card a-payouts" aria-labelledby="h-pay" data-el="vyplaty">${head('načítám…')}</section>`;
@@ -67,7 +67,8 @@ export function payoutsCard() {
     const off = /PGRST202|Could not find|NOT_DEPLOYED/.test(String(r.error?.message) + r.error?.code);
     return `<section class="card a-payouts" aria-labelledby="h-pay" data-el="vyplaty">${head('')}<p class="muted small">${off ? 'Ještě není zapnuté v databázi.' : esc(r.error?.message || 'Nepodařilo se načíst.')}</p></section>`;
   }
-  const d = r.data, share = Number(d.share || 0), today = dayKey(Date.now()), rows = d.rows || [];
+  // Podíl vidí jen Jakub, Tonda a Oliver: ostatním ho DB nepošle (share_visible false), zbytek karty vidí všichni.
+  const d = r.data, vis = d.share != null && d.share_visible !== false && canSeeShare(), share = vis ? Number(d.share || 0) : 0, today = dayKey(Date.now()), rows = d.rows || [];
   // Výběr jde nejdřív z poskytnutého kapitálu (vrácení), pak z podílu na zisku. Záznamy kapitálu se tím nemění.
   const member = m => {
     const paid = Number(m.paid || 0), cap = Number(m.capital || 0), total = cap + share;
@@ -75,10 +76,10 @@ export function payoutsCard() {
     return `<li class="pay-member"><span class="grow"><b>${esc(m.name)}</b>${m.mine ? ' <span class="muted small">(vy)</span>' : m.company ? ' <span class="muted small">(zůstává ve firmě)</span>' : ''}
         <span class="progress thin cap-bar pay-stack" aria-hidden="true"><span class="pay-paid" data-css="width:${w(Math.min(paid, total))}%"></span><span class="pay-cap" data-css="width:${w(capLeft)}%"></span><span class="pay-share" data-css="width:${w(shareLeft)}%"></span></span>
         <span class="muted tiny">vybráno ${kc(paid)}</span></span>
-      <span class="cap-amt">${cap ? `<span class="tiny cap-line"><i class="cap-dot cap-exp"></i>kapitál <b class="tnum">${flap('pay-cap-' + m.name, kc(capLeft))}</b></span>` : ''}<span class="tiny cap-line"><i class="cap-dot pj-profit"></i>podíl <b class="tnum">${flap('pay-share-' + m.name, kc(shareLeft))}</b></span>
-        <span class="tiny cap-line">k výběru <b class="tnum">${flap('pay-left-' + m.name, kc(capLeft + shareLeft))}</b></span></span></li>`; };
+      <span class="cap-amt">${cap ? `<span class="tiny cap-line"><i class="cap-dot cap-exp"></i>kapitál <b class="tnum">${flap('pay-cap-' + m.name, kc(capLeft))}</b></span>` : ''}${vis ? `<span class="tiny cap-line"><i class="cap-dot pj-profit"></i>podíl <b class="tnum">${flap('pay-share-' + m.name, kc(shareLeft))}</b></span>
+        <span class="tiny cap-line">k výběru <b class="tnum">${flap('pay-left-' + m.name, kc(capLeft + shareLeft))}</b></span>` : ''}</span></li>`; };
   return `<section class="card a-payouts" aria-labelledby="h-pay" data-el="vyplaty">
-    ${head(`podíl <b>${flap('pay-share', kc(share))}</b>`)}
+    ${head(vis ? `podíl <b>${flap('pay-share', kc(share))}</b>` : '')}
     ${(d.members || []).length ? `<ul class="pay-members">${d.members.map(member).join('')}</ul>` : '<p class="muted small">Zatím nikdo nemá zapsané jméno v Kapitálu týmu.</p>'}
     ${WRITES ? (ui.f.payNew ? payForm(today) : `<button type="button" class="btn btn-sm btn-soft cap-add" data-act="pay-new">${icon('coins', 16)}Zapsat výběr</button>`) : ''}
     ${rows.length ? `<div class="pay-hist"><button type="button" class="btn btn-sm btn-quiet pay-hist-btn" data-act="pay-hist" aria-expanded="${!!ui.f.payHist}"><span class="cap-chev ${ui.f.payHist ? 'is-open' : ''}">${icon('chevR', 14)}</span>Historie výběrů (${rows.length})</button>${ui.f.payHist ? `<ul class="cap-entries pay-rows">${rows.map(x => ui.f.payEdit === x.id ? `<li class="cap-entry">${payForm(today, x)}</li>` : `<li class="cap-entry">
