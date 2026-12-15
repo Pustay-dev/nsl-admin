@@ -11,6 +11,7 @@ import { data } from '../data/index.js';
 import { use, reload } from '../remote.js';
 import { rowsOf } from './finance-live.js';
 import { WRITES } from '../config.js';
+import { canSeeShare } from '../profit-pill.js';
 
 const parse = v => { if (/[-−–]/.test(String(v || ''))) return NaN; const t = String(v || '').replace(/[^\d.,]/g, ''); if (!/\d/.test(t)) return NaN; const m = t.match(/^(.*)[.,](\d{1,2})$/); return m ? Number(m[1].replace(/[.,]/g, '') + '.' + m[2]) : Number(t.replace(/[.,]/g, '')); };
 const draft = () => (ui.f.payDraft ||= {});
@@ -58,7 +59,7 @@ function payForm(today, x) { // x = výběr k úpravě
 }
 
 export function payoutsCard() {
-  if (!data.teamPayouts) return '';
+  if (!data.teamPayouts || !canSeeShare()) return '';
   const r = use('payouts', () => data.teamPayouts());
   const head = meta => `<div class="card-head"><h2 id="h-pay">Výplaty</h2><span class="meta">${meta}</span></div>`;
   if (r.status === 'loading') return `<section class="card a-payouts" aria-labelledby="h-pay" data-el="vyplaty">${head('načítám…')}</section>`;

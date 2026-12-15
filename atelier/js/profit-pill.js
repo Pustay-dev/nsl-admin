@@ -7,9 +7,12 @@ import { rowsOf } from './screens/finance-live.js';
 import { flap } from './flap.js';
 
 const MEMBERS = 4;
+// Podíl na člena vidí jen Jakub, Tonda a Oliver (Jakub 15. 12.). Jen skrytí v UI, ne ochrana dat.
+const SHARE_VIEWERS = ['pustay.jakub@gmail.com', 'antmediabuying@gmail.com', 'sebekoliver@icloud.com'];
+export const canSeeShare = () => { try { return SHARE_VIEWERS.includes(String(JSON.parse(localStorage.getItem('nsl-admin-auth') || 'null')?.user?.email || '').toLowerCase()); } catch { return false; } };
 
 export function profitPill() {
-  if (!data.finance) return '';
+  if (!data.finance || !canSeeShare()) return '';
   const r = use('finance', () => data.finance());
   if (r.status !== 'ok' || !r.data) return '';
   const rows = rowsOf(r.data, 0), profit = rows.reduce((a, x) => a + x.margin, 0);
