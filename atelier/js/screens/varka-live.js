@@ -44,10 +44,14 @@ function urls(i) {
   if (!i) return {};
   const k = ukey(i);
   // Signed URLs live 1 h: re-sign after 50 min so a long review session never shows (or approves) a dead link.
-  if (S.urls[k] && !(S.urls[k].at && Date.now() - S.urls[k].at > 50 * 60e3)) return S.urls[k];
+  // A failed signing (print or thumbnail missing) is retried after 30 s, not kept like a good signature.
+  const u0 = S.urls[k], ttl = u0?.failed ? 30e3 : 50 * 60e3;
+  if (u0 && !(u0.at && Date.now() - u0.at > ttl)) return u0;
   S.urls[k] = { loading: true };
   Promise.all([i.has_file ? data.printUrl(i.id).catch(() => null) : null, i.thumb ? data.signed(i.thumb).catch(() => null) : null])
-    .then(([print, thumb]) => { S.urls[k] = { print, thumb, at: Date.now() }; set({}); });
+    .then(([print, thumb]) => { const failed = (i.has_file && !print) || (i.thumb && !thumb);
+      S.urls[k] = { print, thumb, at: Date.now(), failed }; set({});
+      if (failed) setTimeout(() => { if (S.urls[k]?.failed) set({}); }, 31e3); }); // re-render so urls() signs again
   return S.urls[k];
 }
 const checks = i => [[!!i.has_file, 'Tiskový soubor je uložený'], [i.payment === 'paid', 'Zaplaceno'], [!i.hold, 'Bez pozastavení'], [i.test === false, 'Ostrá objednávka']];
