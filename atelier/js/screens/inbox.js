@@ -19,6 +19,11 @@ import O, { detail as orderDetail, lightbox } from './objednavky.js';
 import * as PT from '../priloha-tisk.js';
 
 const VIEWS = [['open', 'Nevyřízené'], ['answered', 'Odpovězené'], ['all', 'Vše']];
+// Topic filter (Jakub 17. 12.): Tužka's tagger sorts every incoming mail; a conversation matches when any of its mails does.
+const TAGS = [['', 'Vše'], ['angry', '😠 Naštvaní'], ['praise', '😊 Pochvaly'], ['thanks', '🙏 Děkovačky'], ['delay', '🚚 Doprava a zpoždění'], ['change', '✏️ Změny'],
+  ['complaint', '⚠️ Reklamace'], ['refund', '💸 Storno a peníze'], ['question', '❓ Dotazy'], ['consent', '✅ Svolení k referenci']];
+const tagHit = (m, k) => k === 'angry' ? m.nalada === 'angry' : k === 'consent' ? m.svoleni === 'yes' : k === 'delay' ? ['delay', 'shipping'].includes(m.tema) : m.tema === k;
+const convTag = (c, k) => !k || c.msgs.some(m => tagHit(m, k));
 const view = () => (ui.f.inbox === 'unread' ? (ui.f.inbox = 'open') : (ui.f.inbox ||= 'open'));
 const br = s => esc(s).replace(/\n/g, '<br>');
 const ed = () => (ui.f.inEdit ||= {}); // per draft: { subject, body, actions:Set }
@@ -90,15 +95,19 @@ function list(all, cur) {
   const q = norm(ui.q.inbox || ''), v = view(), curC = cur ? convOf(all, cur) : null;
   let cs = conversations(all);
   cs = v === 'open' ? cs.filter(c => c.open.length) : v === 'answered' ? cs.filter(c => !c.open.length && c.msgs.some(m => m.stav === 'answered' || m.odesila)) : cs;
+  const tagBase = cs;
+  if (ui.f.inTag) cs = cs.filter(c => convTag(c, ui.f.inTag));
   if (q) cs = cs.filter(c => norm(c.msgs.map(m => [m.predmet, m.od, m.uryvek, m.objednavka, m.email].join(' ')).join(' ')).includes(q));
   cs = v === 'open' ? [...cs].sort((a, b) => T(a.oldestOpen) - T(b.oldestOpen)) : [...cs].sort((a, b) => T(b.last.kdy) - T(a.last.kdy)); // open: longest wait first
-  return { ms: cs, html: cs.length ? `<ul class="threads" data-scroll="threads">${cs.map(c => { const m = c.last, open = c.open.length > 0, unread = convUnread(c), active = curC && curC.key === c.key, [l, tone] = c.odesila && !open ? ['Odesílá se', 'info'] : MSG[c.stav] || [c.stav, 'neutral'];
+  const tags = TAGS.map(([k, l]) => [k, l, k ? tagBase.filter(c => convTag(c, k)).length : tagBase.length]).filter(([k, , n]) => !k || n || ui.f.inTag === k);
+  const tagHtml = all.some(m => m.tema) ? `<div class="chips in-tags" role="group" aria-label="Téma zprávy" data-el="filtr-tema">${tags.map(([k, l, n]) => `<button type="button" class="chip" aria-pressed="${(ui.f.inTag || '') === k}" data-act="in-tag" data-arg="${k}">${esc(l)} <span class="n">${n}</span></button>`).join('')}</div>` : '';
+  return { ms: cs, html: tagHtml + (cs.length ? `<ul class="threads" data-scroll="threads">${cs.map(c => { const m = c.last, open = c.open.length > 0, unread = convUnread(c), active = curC && curC.key === c.key, [l, tone] = c.odesila && !open ? ['Odesílá se', 'info'] : MSG[c.stav] || [c.stav, 'neutral'];
     return `<li><a class="thread ${active ? 'is-active' : ''} ${unread ? 'is-unread' : 'is-read'}" href="#/inbox/${esc(c.last.id)}" data-el="zprava" ${active ? 'aria-current="true"' : ''} data-k="th-${esc(c.key)}">
       <span class="av cust">${esc(initials(c.od || c.email || '?'))}${unread ? '<span class="th-new" aria-hidden="true"></span>' : ''}</span>
-      <span class="grow"><span class="row th-top"><b class="trunc">${esc(c.od || c.email || 'Neznámý odesílatel')}</b>${c.msgs.length > 1 ? `<span class="th-n" title="Zpráv v konverzaci">${c.msgs.length}</span>` : ''}<span class="muted tiny nowrap">${tShort(m.kdy)}</span></span>
+      <span class="grow"><span class="row th-top"><b class="trunc">${c.msgs.some(x => x.nalada === 'angry') ? '<span title="Naštvaný zákazník">😠 </span>' : ''}${esc(c.od || c.email || 'Neznámý odesílatel')}</b>${c.msgs.length > 1 ? `<span class="th-n" title="Zpráv v konverzaci">${c.msgs.length}</span>` : ''}<span class="muted tiny nowrap">${tShort(m.kdy)}</span></span>
         <span class="th-subj trunc">${open ? `<span class="dot ${tone === 'bad' ? 'bad' : tone === 'warn' ? 'warn' : 'lilac'}" aria-hidden="true"></span>` : ''}${unread ? '<span class="sr">Nepřečtené: </span>' : ''}${esc(m.predmet || '(bez předmětu)')}</span>
         <span class="muted small trunc">${esc(l)}${c.objednavky.length ? ' · ' + esc(c.objednavky.join(', ')) : ''}</span></span></a></li>`; }).join('')}</ul>`
-    : empty({ art: q ? artSearch() : artInbox(), title: q ? 'Nic nenalezeno' : v === 'open' ? 'Všechno je vyřízené' : 'Žádné zprávy', text: q ? 'Zkuste jiné jméno, e-mail nebo číslo objednávky.' : v === 'open' ? 'Nové zprávy zákazníků se tu objeví i s konceptem odpovědi.' : '' }) };
+    : empty({ art: q ? artSearch() : artInbox(), title: q ? 'Nic nenalezeno' : v === 'open' ? 'Všechno je vyřízené' : 'Žádné zprávy', text: q ? 'Zkuste jiné jméno, e-mail nebo číslo objednávky.' : v === 'open' ? 'Nové zprávy zákazníků se tu objeví i s konceptem odpovědi.' : '' })) };
 }
 
 function draftHtml(k, last) {
@@ -108,6 +117,10 @@ function draftHtml(k, last) {
       <div class="msg-meta">${who} · ${tShort(k.odeslano || k.vytvoreno)}${k.upraveno_clovekem ? ' · upraveno člověkem' : ''} <span class="badge ${tone}">${esc(DRAFT[k.stav] || k.stav)}</span></div>
       ${(k.akce || []).length ? `<div class="chips">${k.akce.map(a => `<span class="badge ${a.stav === 'done' ? 'ok' : a.stav === 'failed' || a.stav === 'needs_review' ? 'bad' : 'warn'}">${esc(AKCE[a.druh] || a.druh)}${akceCastka(a)} · ${esc(AKCE_STAV[a.stav] || a.stav)}</span>`).join('')}</div>` : ''}</li>`;
 }
+
+// Reference found by the tagger: the sentence we would show on the web, and whether the customer said yes.
+const refLine = (all, id) => { const t = (all || []).find(x => x.id === id); if (!t || !(t.reference || t.svoleni)) return '';
+  return `<div class="msg-meta in-ref">${t.svoleni === 'yes' ? '<span class="badge ok">✅ Souhlasí s referencí</span>' : t.svoleni === 'no' ? '<span class="badge neutral">Nesouhlasí se zveřejněním</span>' : '<span class="badge info">Hodí se jako reference</span>'}${t.citace ? ' „' + esc(t.citace) + '“' : ''}</div>`; };
 
 // Thumbnails for images, plain links for other files (signed URLs, 15 min).
 function files(list, draft, conv) {
@@ -209,7 +222,7 @@ function conversation(id, all) {
   const subjects = new Set();
   const timeline = ms.map(m => { const subj = (m.predmet || '').replace(/^(re|fwd?|aw):\s*/i, '').trim(), showSubj = ms.length > 1 && !subjects.has(subj); subjects.add(subj);
     return `${showSubj ? `<li class="conv-sep muted tiny"><span>${esc(m.predmet || '(bez předmětu)')}${m.objednavka ? ' · ' + esc(m.objednavka) : ''}</span></li>` : ''}
-      <li class="msg"><div class="bubble">${br(m.text_zakaznika || '(prázdná zpráva)')}</div>${files(m.prilohy, null, c.key)}<div class="msg-meta">${esc(m.od || 'Zákazník')} · ${tShort(m.kdy)}${(m.prilohy || []).length ? ' · ' + count(m.prilohy.length, 'příloha', 'přílohy', 'příloh') : ''}${ms.length > 1 ? ' ' + msgBadge(m.stav) : ''}</div></li>
+      <li class="msg"><div class="bubble">${br(m.text_zakaznika || '(prázdná zpráva)')}</div>${files(m.prilohy, null, c.key)}<div class="msg-meta">${esc(m.od || 'Zákazník')} · ${tShort(m.kdy)}${(m.prilohy || []).length ? ' · ' + count(m.prilohy.length, 'příloha', 'přílohy', 'příloh') : ''}${ms.length > 1 ? ' ' + msgBadge(m.stav) : ''}</div>${refLine(all, m.id)}</li>
       ${(m.koncepty || []).map((k, i, ks) => k === live ? '' : draftHtml(k, m === last && i === ks.length - 1)).join('')}`; }).join('');
   return `<div class="conv-wrap">
   <div class="conv" data-el="konverzace" data-scroll="conv-${esc(c.key)}">
@@ -277,6 +290,7 @@ export default {
     ...PT.act,
     ...Object.fromEntries(Object.entries(O.act).filter(([k]) => /^(o-print|o-addr|o-cancel|o-inv|sm-|discuss)/.test(k))),
     view: el => { ui.f.inbox = el.dataset.arg; set({}); },
+    'in-tag': el => { ui.f.inTag = el.dataset.arg || ''; set({}); },
     'in-reload': () => { reload('inbox'); reload('message'); },
     'in-file': async el => {
       const e = ed()[el.dataset.draft]; if (!e) return;

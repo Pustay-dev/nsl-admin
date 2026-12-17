@@ -57,3 +57,7 @@
 .rt-prev[hidden] { display: none; }
 .rt-prev-body { line-height: 1.5; max-height: 22vh; overflow: auto; overflow-wrap: anywhere; }
 .rt-prev-body a, .msg .bubble a { color: inherit; text-decoration: underline; }
+/* Topic chips (Jakub 17. 12.): compact, wrapping under the view switch */
+.inbox .in-tags { gap: 4px; margin: var(--s-2) 0; }
+.inbox .in-tags .chip { flex: none; height: 28px; padding: 0 10px; font-size: 12px; }
+.in-ref { margin-top: 4px; white-space: normal; }
