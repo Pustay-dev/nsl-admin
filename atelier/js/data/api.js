@@ -505,3 +505,5 @@ export const analytics = (days, channel = null, device = null, visitor = null) =
 
 // GLS přehled: objednávky předané KvikTisku + stav zásilky ze Shopify (private.gls_order_status, Edge gls-status-sync).
 export const glsBoard = () => rpc('admin_gls_board');
+// Doručovací adresa jedné objednávky (GLS: PSČ pro odkaz na živý stav, když ho admin_gls_board ještě nevrací).
+export const orderRecipient = order => rpc('admin_order_recipient', { p_order: String(order) });
