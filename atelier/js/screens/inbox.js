@@ -16,6 +16,7 @@ import { KROK } from './tuzka.js';
 import * as IB from '../inbox-hromadne.js';
 import { toolbar, preview, rich } from '../richtext.js';
 import O, { detail as orderDetail, lightbox } from './objednavky.js';
+import * as PT from '../priloha-tisk.js';
 
 const VIEWS = [['open', 'Nevyřízené'], ['answered', 'Odpovězené'], ['all', 'Vše']];
 const view = () => (ui.f.inbox === 'unread' ? (ui.f.inbox = 'open') : (ui.f.inbox ||= 'open'));
@@ -109,11 +110,11 @@ function draftHtml(k, last) {
 }
 
 // Thumbnails for images, plain links for other files (signed URLs, 15 min).
-function files(list, draft) {
+function files(list, draft, conv) {
   if (!(list || []).length) return '';
-  return `<div class="att-list">${list.map((a, i) => `<span class="att">${(a.mime || '').startsWith('image/') && a.url
+  return `<div class="att-list">${list.map((a, i) => `<span class="att${conv && PT.button(a, conv) ? ' att-col' : ''}">${(a.mime || '').startsWith('image/') && a.url
     ? `<a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.filename)}"><img class="att-img" src="${esc(a.url)}" alt="${esc(a.filename)}" loading="lazy"></a>`
-    : `<a class="link att-file" href="${esc(a.url || '#')}" target="_blank" rel="noopener">${esc(a.filename)}</a>`}${draft ? `<button type="button" class="btn btn-icon btn-quiet att-x" data-act="in-file-x" data-draft="${esc(draft)}" data-arg="${i}" aria-label="Odebrat ${esc(a.filename)}">×</button>` : ''}</span>`).join('')}</div>`;
+    : `<a class="link att-file" href="${esc(a.url || '#')}" target="_blank" rel="noopener">${esc(a.filename)}</a>`}${draft ? `<button type="button" class="btn btn-icon btn-quiet att-x" data-act="in-file-x" data-draft="${esc(draft)}" data-arg="${i}" aria-label="Odebrat ${esc(a.filename)}">×</button>` : ''}${conv ? PT.button(a, conv) : ''}</span>`).join('')}</div>`;
 }
 
 // New message in the thread: allowed when nothing is pending, being sent or waiting for manual review.
@@ -208,7 +209,7 @@ function conversation(id, all) {
   const subjects = new Set();
   const timeline = ms.map(m => { const subj = (m.predmet || '').replace(/^(re|fwd?|aw):\s*/i, '').trim(), showSubj = ms.length > 1 && !subjects.has(subj); subjects.add(subj);
     return `${showSubj ? `<li class="conv-sep muted tiny"><span>${esc(m.predmet || '(bez předmětu)')}${m.objednavka ? ' · ' + esc(m.objednavka) : ''}</span></li>` : ''}
-      <li class="msg"><div class="bubble">${br(m.text_zakaznika || '(prázdná zpráva)')}</div>${files(m.prilohy)}<div class="msg-meta">${esc(m.od || 'Zákazník')} · ${tShort(m.kdy)}${(m.prilohy || []).length ? ' · ' + count(m.prilohy.length, 'příloha', 'přílohy', 'příloh') : ''}${ms.length > 1 ? ' ' + msgBadge(m.stav) : ''}</div></li>
+      <li class="msg"><div class="bubble">${br(m.text_zakaznika || '(prázdná zpráva)')}</div>${files(m.prilohy, null, c.key)}<div class="msg-meta">${esc(m.od || 'Zákazník')} · ${tShort(m.kdy)}${(m.prilohy || []).length ? ' · ' + count(m.prilohy.length, 'příloha', 'přílohy', 'příloh') : ''}${ms.length > 1 ? ' ' + msgBadge(m.stav) : ''}</div></li>
       ${(m.koncepty || []).map((k, i, ks) => k === live ? '' : draftHtml(k, m === last && i === ks.length - 1)).join('')}`; }).join('');
   return `<div class="conv-wrap">
   <div class="conv" data-el="konverzace" data-scroll="conv-${esc(c.key)}">
@@ -273,6 +274,7 @@ export default {
   escape: r => { if (r.params[1] !== 'o') return false; location.hash = '#/inbox/' + r.params[0]; return true; },
   act: {
     ...IB.act,
+    ...PT.act,
     ...Object.fromEntries(Object.entries(O.act).filter(([k]) => /^(o-print|o-addr|o-cancel|o-inv|sm-|discuss)/.test(k))),
     view: el => { ui.f.inbox = el.dataset.arg; set({}); },
     'in-reload': () => { reload('inbox'); reload('message'); },
@@ -359,6 +361,7 @@ export default {
   },
   keys(e) { IB.keys(e); },
   input: {
+    ...PT.input,
     ...IB.input,
     'o-addr': O.input['o-addr'], 'o-cancel': O.input['o-cancel'], 'o-inv': O.input['o-inv'], sm: O.input.sm,
     q: el => { ui.q.inbox = el.value; set({}); },

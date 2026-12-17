@@ -781,3 +781,17 @@ td.neg { color: var(--bad); }
 .urg-note textarea { resize: vertical; min-height: 38px; field-sizing: content; }
 .urg.is-done .urg-order b { text-decoration: line-through; opacity: .6; }
 @media (max-width: 640px) { .urg { grid-template-columns: auto 1fr auto; } .urg-note { grid-column: 2 / 4; } }
+/* Inbox: customer's picture → print (priloha-tisk.js) */
+.att.att-col { flex-direction: column; align-items: stretch; }
+.att-print { justify-content: center; }
+.pt-dialog { width: min(560px, calc(100vw - 32px)); }
+.pt-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.pt-item { display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 12px; border: 2px solid var(--line); background: var(--sheet); color: inherit; text-align: left; cursor: pointer; }
+.pt-item img, .pt-item .pt-ph { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; background: var(--line); display: block; }
+.pt-item.is-on { border-color: var(--lilac-600); }
+.pt-item:disabled { opacity: .45; cursor: not-allowed; }
+.pt-crop { margin: 0 auto; border-radius: 10px; overflow: hidden; background: var(--line); }
+.pt-crop.portrait { width: min(220px, 60vw); aspect-ratio: 2 / 3; }
+.pt-crop.landscape { width: min(330px, 80vw); aspect-ratio: 3 / 2; }
+.pt-crop img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pt-dialog input[type=range] { width: 100%; }

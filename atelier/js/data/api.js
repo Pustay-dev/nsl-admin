@@ -69,6 +69,12 @@ const MESSAGES = {
   ORDER_CANCELLED_IN_SHOPIFY: 'Objednávka je v Shopify stornovaná, ve výrobě pokračovat nejde.',
   INVALID_STATUS: 'Označení jako odpovězené ještě není v databázi zapnuté (čeká na schválení).',
   SUPPORT_STATUS_LOCKED: 'Zprávu teď označit nejde: odpověď se právě odesílá nebo ji Tužka zpracovává.',
+  ATTACHMENT_SIZE_INVALID: 'Obrázek se nepodařilo připravit ve správném rozměru.',
+  ATTACHMENT_NOT_FOUND: 'Příloha už neexistuje nebo to není obrázek.',
+  ATTACHMENT_UPLOAD_MISSING: 'Nahrání obrázku se nepovedlo. Zkuste to znovu.',
+  PRINT_PREPARING: 'Portrét se právě připravuje k tisku. Zkuste to za pár minut.',
+  ORDER_ON_HOLD: 'Objednávka je pozastavená (storno nebo vrácení peněz).',
+  ORDERED_SOURCE_MISMATCH: 'U původního portrétu chybí údaje o generování, nahradit ho takhle nejde.',
   NOT_DEPLOYED_RPC: 'Tahle akce ještě není v databázi zapnutá (čeká na schválení).',
   DIRECTOR_SOURCE_CHANGED: 'Styl se mezitím změnil. Návrh je zastaralý, bot pošle nový.',
   DIRECTOR_EXPIRED: 'Návrh vypršel. Bot pošle nový.',
@@ -431,7 +437,7 @@ export async function customer({ email = '', orders = [], sessions = [] }) {
   const its = all.filter(i => (e && String(i.email || '').toLowerCase() === e) || on.has(digits(i.order_name)));
   const by = group(its);
   const objednavky = [...by.values()].map(g => ({ id: String(g[0].shopify_order_id), cislo: nameOf(g[0]), at: g.reduce((a, i) => (ms(i.at) < ms(a) ? i.at : a), g[0].at),
-    polozky: g.map(i => ({ id: i.id, kod: i.code || null, thumb: i.thumb, stav: i.production, styl: i.style, material: i.material, rozmer: i.size, gls: i.tracking || null })) }))
+    polozky: g.map(i => ({ id: i.id, rev: i.revision, kod: i.code || null, thumb: i.thumb, stav: i.production, styl: i.style, material: i.material, rozmer: i.size, gls: i.tracking || null })) }))
     .sort((a, b) => ms(b.at) - ms(a.at));
   return { jmeno: its.find(i => i.customer_name)?.customer_name || null, email: e || its[0]?.email || null, objednavky,
     sessions: [...new Set([...sessions, ...its.map(i => i.session)].filter(Boolean))] };
@@ -513,3 +519,36 @@ export const glsBoard = () => rpc('admin_gls_board');
 export const urgentList = () => rpc('admin_urgent_list');
 export const urgentSave = (id, order, note, done, del = false) => rpc('admin_urgent_save', { p_id: id ?? null, p_order_name: order ?? null, p_note: note ?? null, p_done: done ?? null, p_delete: del });
 export const orderRecipient = order => rpc('admin_order_recipient', { p_order: String(order) });
+
+// Inbox → print: the customer's picture becomes a portrait of their order (replace one item or add a piece).
+// The browser crops it to 2:3 at 1024×1536 (what every generated original is), uploads it as a new original + preview
+// of the order's session and the RPC swaps / inserts the item. The print worker verifies the SHA-256 we send.
+export async function attachmentToOrder({ attachment, url, order, mode, item, revision, size, orient, pos }) {
+  const blob = await cropForPrint(url, orient, pos);
+  const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const t = await rpc('admin_attachment_target', { p_order: order, p_item: mode === 'replace' ? item : null });
+  const c = await sb();
+  for (const [bucket, name] of [['originals', 'original'], ['previews', 'preview']]) {
+    const { error } = await c.storage.from(bucket).upload(`${t.session_id}/${t.image_id}/${name}.jpg`, blob, { contentType: 'image/jpeg', upsert: false });
+    if (error) throw new Error('Nahrání obrázku se nepovedlo: ' + error.message);
+  }
+  const [w, h] = orient === 'landscape' ? [1536, 1024] : [1024, 1536];
+  try { return await rpc('admin_attachment_to_order', { p_attachment: attachment, p_order: order, p_mode: mode, p_item: mode === 'replace' ? item : null, p_revision: mode === 'replace' ? revision : null,
+    p_size: mode === 'add' ? size : null, p_image: t.image_id, p_sha256: sha, p_width: w, p_height: h }); }
+  catch (e) { if (/PGRST202|Could not find the function/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }
+  finally { itemsP = null; }
+}
+// Center-weighted 2:3 crop (pos 0..1 along the axis that is cut), scaled to 1024×1536 / 1536×1024, JPEG 95 %.
+export async function cropForPrint(url, orient, pos = 0.5) {
+  const res = await fetch(url); if (!res.ok) throw new Error('Přílohu se nepodařilo stáhnout.');
+  let bmp; try { bmp = await createImageBitmap(await res.blob(), { imageOrientation: 'from-image' }); } catch { throw new Error('Tenhle formát obrázku prohlížeč neumí otevřít (např. HEIC). Požádejte zákazníka o JPG.'); }
+  const [W, H] = orient === 'landscape' ? [1536, 1024] : [1024, 1536], a = W / H, sw = bmp.width, sh = bmp.height;
+  let cw = sw, ch = sh, x = 0, y = 0;
+  if (sw / sh > a) { cw = sh * a; x = (sw - cw) * pos; } else { ch = sw / a; y = (sh - ch) * pos; }
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.imageSmoothingQuality = 'high';
+  g.drawImage(bmp, x, y, cw, ch, 0, 0, W, H); bmp.close?.();
+  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.95));
+  if (!blob) throw new Error('Obrázek se nepodařilo připravit.');
+  return blob;
+}
