@@ -766,3 +766,18 @@ td.neg { color: var(--bad); }
 .gls-late { color: var(--warn); font-weight: 600; }
 .gls-none { padding: var(--s-6) 0; text-align: center; }
 .gls-foot { margin-top: var(--s-4); }
+/* GLS · Urgentní objednávky (17. 12.) */
+.gls .page-head .actions { display: flex; gap: var(--s-3); align-items: center; flex-wrap: wrap; }
+.urg-new { display: flex; gap: var(--s-3); flex-wrap: wrap; margin-bottom: var(--s-4); }
+.urg-new .urg-in-order { flex: 0 0 160px; }
+.urg-new .grow { flex: 1 1 260px; }
+.urg-list { list-style: none; margin: 0; padding: 0; }
+.urg { display: grid; grid-template-columns: auto minmax(140px, 220px) 1fr auto; gap: var(--s-3); align-items: start; padding: var(--s-3) 0; border-top: 1px solid var(--line); }
+.urg:first-child { border-top: 0; }
+.urg .check { padding-top: 8px; }
+.urg-order { display: flex; flex-direction: column; gap: 2px; padding-top: 6px; min-width: 0; }
+.urg-order .urg-st { display: flex; align-items: center; flex-wrap: wrap; }
+.urg-note { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.urg-note textarea { resize: vertical; min-height: 38px; field-sizing: content; }
+.urg.is-done .urg-order b { text-decoration: line-through; opacity: .6; }
+@media (max-width: 640px) { .urg { grid-template-columns: auto 1fr auto; } .urg-note { grid-column: 2 / 4; } }

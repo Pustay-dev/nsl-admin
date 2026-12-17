@@ -1,11 +1,11 @@
 // GLS (Jakub 15. 12.): stav každé objednávky předané KvikTisku podle GLS čísla. Zdroj = RPC admin_gls_board:
 // naše data (předáno, GLS číslo z mailů KvikTisku) + stav zásilky, který Shopify sám stahuje od GLS
 // (Edge gls-status-sync á 10 min přes n8n). Nic se neodhaduje: když Shopify od GLS nic nemá, píšeme to tak.
-import { ui, set, empty } from '../ui.js';
+import { ui, set, empty, toast, confirm } from '../ui.js';
 import { esc, num, dateShort, ago, count, daysAgo, NB } from '../format.js';
 import { icon } from '../icons.js';
 import { data } from '../data/index.js';
-import { use, reload } from '../remote.js';
+import { use, reload, peek } from '../remote.js';
 
 const MOVING = new Set(['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'PICKED_UP', 'READY_FOR_PICKUP']);
 const TROUBLE = new Set(['ATTEMPTED_DELIVERY', 'DELAYED', 'FAILURE', 'NOT_DELIVERED', 'CANCELED', 'LABEL_VOIDED']);
@@ -26,7 +26,7 @@ const bucket = x => {
   return 'ceka';
 };
 const TONE = { bez: 'warn', ceka: 'neutral', cesta: 'info', problem: 'bad', doruceno: 'ok' };
-const st = () => (ui.f.gls ||= { b: 'all', q: '' });
+const st = () => (ui.f.gls ||= { b: 'all', q: '', v: 'zasilky' });
 // Živý stav u GLS: číslo + PSČ bez mezery (Jakub 17. 12.) = GLS rovnou ukáže podrobnou historii přepravy.
 // PSČ: původní (před změnou adresy, z admin_gls_board), jinak aktuální z admin_order_recipient.
 const glsUrl = (nums, country, zip) => (country === 'SK'
@@ -70,9 +70,60 @@ function row(x) {
   </tr>`;
 }
 
+// ---------- Urgentní objednávky (Jakub 17. 12.): Jakub a Vojta si píšou číslo, poznámku a odškrtnou hotové. ----------
+const who = e => { const n = String(e || '').split('@')[0]; return n ? n[0].toUpperCase() + n.slice(1) : ''; };
+const normName = s => { const t = String(s || '').replace(/\s+/g, ''); return /^\d+$/.test(t) ? '#' + t : t; };
+
+function urgentRow(u, byName) {
+  const o = byName.get(normName(u.order_name).toLowerCase()), b = o && bucket(o);
+  const meta = [`přidal ${who(u.created_by)} ${dateShort(Date.parse(u.created_at))}`]
+    .concat(u.done && u.done_by ? [`hotovo ${who(u.done_by)} ${dateShort(Date.parse(u.done_at))}`] : [])
+    .concat(u.updated_by !== u.created_by || u.updated_at !== u.created_at ? [`naposledy ${who(u.updated_by)} ${esc(ago(Date.parse(u.updated_at)))}`] : []);
+  return `<li class="urg ${u.done ? 'is-done' : ''}" data-el="urgent-${u.id}">
+    <label class="check" title="${u.done ? 'Vrátit mezi nehotové' : 'Označit jako hotové'}"><input type="checkbox" data-change="urg-done" data-arg="${u.id}" data-k="urg-done-${u.id}" ${u.done ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span class="sr">Hotovo</span></label>
+    <span class="urg-order">${o ? `<a href="#/objednavky/${esc(o.id)}"><b>${esc(u.order_name)}</b></a>` : `<b>${esc(u.order_name)}</b>`}
+      ${o ? `<span class="urg-st">${statusCell(o, b)}</span>` : ''}${o?.customer ? `<span class="muted small trunc">${esc(o.customer)}</span>` : ''}</span>
+    <span class="urg-note"><textarea class="input" rows="1" data-change="urg-note" data-arg="${u.id}" data-k="urg-note-${u.id}" maxlength="2000" placeholder="Poznámka…" aria-label="Poznámka k ${esc(u.order_name)}">${esc(u.note)}</textarea>
+      <span class="muted tiny">${meta.join(' · ')}</span></span>
+    <button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="urg-del" data-arg="${u.id}" data-name="${esc(u.order_name)}" aria-label="Smazat ${esc(u.order_name)}" title="Smazat">${icon('trash', 16)}</button>
+  </li>`;
+}
+
+function urgentPage(head) {
+  const r = use('gls-urgent', () => data.urgentList());
+  const board = data.glsBoard ? use('gls', () => data.glsBoard()).data : null;
+  const byName = new Map((board?.rows || []).map(x => [String(x.name || '').toLowerCase(), x]));
+  if (!r.data) {
+    const off = /PGRST202|Could not find/.test(String(r.error?.message) + r.error?.code);
+    return `<div class="page gls">${head(r.status === 'error' ? (off ? 'Urgentní objednávky ještě nejsou zapnuté v databázi.' : 'Nepodařilo se načíst.') : 'Načítám…')}<section class="card">${r.status === 'error' ? `<p class="muted">${esc(r.error?.message || '')}</p>` : '<div class="skeleton sk-block"></div>'}</section></div>`;
+  }
+  const all = r.data, open = all.filter(u => !u.done), done = all.filter(u => u.done), f = st();
+  const lede = open.length ? `<b>${count(open.length, 'urgentní objednávka čeká', 'urgentní objednávky čekají', 'urgentních objednávek čeká')}</b>${done.length ? ` · ${num(done.length)} hotovo` : ''}. <span class="muted">Sdílené pro celý tým.</span>` : 'Žádná urgentní objednávka nečeká.';
+  return `<div class="page gls">${head(lede)}
+    <section class="card" data-el="urgentni">
+      <form class="urg-new" data-submit="urg-add" data-el="urgent-novy">
+        <input class="input urg-in-order" name="order" data-k="urg-new-order" value="${esc(f.uo || '')}" placeholder="Číslo, např. 1234" aria-label="Číslo objednávky" autocomplete="off" maxlength="40" ${f.busy ? 'disabled' : ''}>
+        <input class="input grow" name="note" data-k="urg-new-note" value="${esc(f.un || '')}" placeholder="Poznámka (co je potřeba, komu volat…)" aria-label="Poznámka" autocomplete="off" maxlength="2000" ${f.busy ? 'disabled' : ''}>
+        <button class="btn btn-primary" ${f.busy ? 'disabled' : ''}>${icon('plus', 18)}Přidat</button>
+      </form>
+      ${open.length ? `<ul class="urg-list">${open.map(u => urgentRow(u, byName)).join('')}</ul>` : `<p class="muted gls-none">Nic urgentního. Přidejte číslo objednávky nahoře.</p>`}
+      ${done.length ? `<details class="done-list"${f.uOpen ? ' open' : ''}><summary data-act="urg-done-toggle">${icon('chevR', 16)}Hotové (${done.length})</summary><ul class="urg-list">${done.map(u => urgentRow(u, byName)).join('')}</ul></details>` : ''}
+      <p class="muted small gls-foot">Poznámka se uloží, když kliknete mimo pole. Stav u GLS se doplní sám, pokud objednávka už byla předaná do tisku.</p>
+    </section></div>`;
+}
+
+async function urgSave(args, ok) {
+  try { await data.urgentSave(...args); if (ok) toast(ok); }
+  catch (e) { toast(e?.message || 'Uložení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
+  reload('gls-urgent');
+}
+
 function render() {
+  const f0 = st(), un = (peek('gls-urgent') || []).filter(u => !u.done).length;
   const head = lede => `<header class="page-head"><div class="titles"><h1>GLS</h1><p class="lede">${lede}</p></div>
-    <div class="actions"><button type="button" class="btn" data-act="gls-reload">${icon('refresh', 18)}Obnovit</button></div></header>`;
+    <div class="actions"><div class="seg" role="group" aria-label="Zobrazení">${[['zasilky', 'Zásilky'], ['urgent', 'Urgentní']].map(([k, l]) => `<button type="button" aria-pressed="${f0.v === k}" data-act="gls-v" data-arg="${k}" data-el="gls-${k}">${l}${k === 'urgent' && un ? ` <span class="badge bad">${un}</span>` : ''}</button>`).join('')}</div>
+    <button type="button" class="btn" data-act="gls-reload">${icon('refresh', 18)}Obnovit</button></div></header>`;
+  if (f0.v === 'urgent' && data.urgentList) return urgentPage(head);
   if (!data.glsBoard) return `<div class="page">${head('Stav zásilek podle GLS čísel.')}${empty({ title: 'GLS ukazuje jen živá data', text: 'Otevřete Ateliér na admin.pustay.cz/atelier/ a přihlaste se.' })}</div>`;
   const r = use('gls', () => data.glsBoard());
   if (!r.data) {
@@ -109,5 +160,22 @@ export default {
     'gls-reload': () => reload('gls'),
     'gls-open': el => { openGls(el.dataset.arg, el.dataset.n, !!el.dataset.alt); },
     'gls-b': el => { st().b = el.dataset.arg; set({}); },
+    'gls-v': el => { st().v = el.dataset.arg; set({}); },
+    'urg-add': async form => {
+      const f = st(), order = form.order.value.trim(), note = form.note.value.trim();
+      if (!order) { form.order.focus(); return toast('Doplňte číslo objednávky.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
+      f.busy = true; f.uo = order; f.un = note; set({});
+      try { await data.urgentSave(null, order, note, false); f.uo = ''; f.un = ''; toast('Přidáno mezi urgentní'); }
+      catch (e) { toast(e?.message || 'Uložení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
+      f.busy = false; reload('gls-urgent');
+      queueMicrotask(() => document.querySelector('[data-k="urg-new-order"]')?.focus());
+    },
+    'urg-done-toggle': () => { const f = st(); f.uOpen = !f.uOpen; set({}); },
+    'urg-done': el => urgSave([el.dataset.arg, null, null, el.checked], el.checked ? 'Označeno jako hotové' : 'Vráceno mezi nehotové'),
+    'urg-note': el => urgSave([el.dataset.arg, null, el.value, null], 'Poznámka uložena'),
+    'urg-del': async el => {
+      if (!await confirm({ title: `Smazat ${el.dataset.name} z urgentních?`, body: 'Řádek zmizí pro celý tým. Pokud je jen vyřízený, stačí ho odškrtnout.', ok: 'Smazat', tone: 'danger' })) return;
+      urgSave([el.dataset.arg, null, null, null, true], `Smazáno: ${el.dataset.name}`);
+    },
   },
 };

@@ -55,3 +55,13 @@ export const capitalEntries = () => wait({ me: 'ukazka@studio', has_name: true, 
 export const styleSave = async () => ({ ok: true });
 export const variantSave = async () => ({ ok: true });
 export const styleImageUpload = async () => 'https://nfurbsycuufhfgfnaiej.supabase.co/storage/v1/object/public/style-assets/mock.webp';
+// GLS · Urgentní objednávky: vzorová data jen v prohlížeči.
+let URG = [{ id: 1, order_name: '#1201', note: 'Zákaznice volala, potřebuje do pátku. Ověřit u tiskárny.', done: false, created_by: 'jakub@ukazka', created_at: new Date(Date.now() - 864e5).toISOString(), updated_by: 'vojta@ukazka', updated_at: new Date().toISOString(), done_by: null, done_at: null },
+  { id: 2, order_name: '#1188', note: 'Nová adresa poslána tiskárně.', done: true, created_by: 'vojta@ukazka', created_at: new Date(Date.now() - 2 * 864e5).toISOString(), updated_by: 'vojta@ukazka', updated_at: new Date().toISOString(), done_by: 'vojta@ukazka', done_at: new Date().toISOString() }];
+export const urgentList = () => wait(URG.map(u => ({ ...u })));
+export const urgentSave = async (id, order, note, done, del = false) => {
+  const now = new Date().toISOString(), me = 'ukazka@studio';
+  if (id == null) { const n = String(order).replace(/\s+/g, ''); const u = { id: Date.now(), order_name: /^\d+$/.test(n) ? '#' + n : n, note: note || '', done: false, created_by: me, created_at: now, updated_by: me, updated_at: now, done_by: null, done_at: null }; URG.unshift(u); return u; }
+  URG = URG.flatMap(u => String(u.id) !== String(id) ? [u] : del ? [] : [{ ...u, note: note ?? u.note, done: done ?? u.done, done_by: done ? me : done === false ? null : u.done_by, done_at: done ? now : done === false ? null : u.done_at, updated_by: me, updated_at: now }]);
+  return {};
+};

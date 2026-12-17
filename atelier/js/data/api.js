@@ -57,6 +57,9 @@ const MESSAGES = {
   NO_RELEASABLE_HOLD: 'Objednávka nemá pozastavení, které by šlo uvolnit tady (systémové holdy a storna ze Shopify se uvolňují jinde).',
   AUTO_DISPATCH_NOT_PENDING: 'Žádné automatické odeslání nečeká.',
   TRACKING_LINE_NOT_PENDING: 'GLS řádek už někdo vyřešil.',
+  URGENT_ORDER_REQUIRED: 'Doplňte číslo objednávky.',
+  URGENT_NOT_FOUND: 'Řádek už mezitím někdo smazal.',
+  URGENT_INVALID: 'Číslo nebo poznámka je moc dlouhá.',
   ORDER_NUMBER_NOT_FOUND: 'Objednávka s tímto číslem neexistuje.',
   MAIL_NOT_RESOLVABLE: 'Tenhle mail už vyřešit nejde (stav se mezitím změnil).',
   MAIL_NOT_FOUND: 'Mail neexistuje.',
@@ -506,4 +509,7 @@ export const analytics = (days, channel = null, device = null, visitor = null) =
 // GLS přehled: objednávky předané KvikTisku + stav zásilky ze Shopify (private.gls_order_status, Edge gls-status-sync).
 export const glsBoard = () => rpc('admin_gls_board');
 // Doručovací adresa jedné objednávky (GLS: PSČ pro odkaz na živý stav, když ho admin_gls_board ještě nevrací).
+// Urgentní objednávky (Jakub 17. 12.): sdílený seznam Jakuba a Vojty v sekci GLS. Řádek = číslo, poznámka, hotovo.
+export const urgentList = () => rpc('admin_urgent_list');
+export const urgentSave = (id, order, note, done, del = false) => rpc('admin_urgent_save', { p_id: id ?? null, p_order_name: order ?? null, p_note: note ?? null, p_done: done ?? null, p_delete: del });
 export const orderRecipient = order => rpc('admin_order_recipient', { p_order: String(order) });
