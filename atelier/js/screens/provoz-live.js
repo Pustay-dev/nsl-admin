@@ -53,7 +53,7 @@ const EXPLAIN = {
   'shopify_fulfilment': ['Nepodařilo se v Shopify označit objednávku (rozpracováno / předáno / odesláno s GLS). Výroby se to netýká, jen stavu v Shopify.', 'Sync to zkouší znovu sám. Když chyba trvá, otevři objednávku v Shopify a označ ji ručně, nebo se zeptej Tužky.'],
   'shopify_contacts': ['Nepodařilo se uložit kontakt zákazníka do Shopify (typicky neplatný e-mail nebo už existující zákazník).', 'Výrobě ani doručení to nevadí. Můžeš ztlumit.'],
   'support': ['Odeslání odpovědi zákazníkovi nebo akce podpory (refund, sleva, Mini) selhalo.', 'Otevři Inbox, zkontroluj koncept a zkus to znovu ručně.'],
-  'meta': ['Stahování útraty z Meta Ads padá, Finance nemají aktuální náklady na reklamu.', 'Nejspíš chybí nebo vypršel META_ACCESS_TOKEN v Supabase secrets.'],
+  'meta': ['Stahování útraty z Meta Ads padá, Finance nemají aktuální náklady na reklamu.', 'Útratu stahuje n8n (workflow „Finance sync“ zSBfkiasfRmfswUL, credential „Meta Ads system user“). Zkontroluj tam token; nový zadává Jakub přímo v n8n.'],
   'n8n': ['Workflow v n8n skončilo chybou. Odkaz vede na poslední chybný běh.', 'Otevři běh v n8n. Když jde o placenou nebo fyzickou akci, neopakuj ji naslepo.'],
 };
 const explain = f => EXPLAIN[fkey(f)] || EXPLAIN[f.source + '|' + String(f.code).split(/[ :]/)[0]] || EXPLAIN[f.source] || [f.fix || 'Bez popisu.', ''];

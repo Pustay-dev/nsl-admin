@@ -561,8 +561,8 @@ export async function feedbackUpload(file, onProgress) {
   return rpc('admin_feedback_wall_add', { p_path: path, p_kind: kind, p_mime: mime, p_bytes: file.size, p_filename: file.name });
 }
 
-// Kukátko: skutečné relace, portréty a objednávky po dnech (admin_kukatko: jedno rychlé čtení místo admin_analytics, které na 16 dnech vyprší).
-export const analytics = (days, channel = null, device = null, visitor = null) => rpc('admin_kukatko', { p_days: days, p_channel: channel, p_device: device, p_visitor: visitor });
+// Kukátko: skutečné relace, portréty a objednávky po dnech. admin_kukatko_cached = výsledek z cache (cron á 10 min), přímý výpočet trval přes limit 8 s.
+export const analytics = (days, channel = null, device = null, visitor = null) => rpc('admin_kukatko_cached', { p_days: days, p_channel: channel, p_device: device, p_visitor: visitor });
 
 // GLS přehled: objednávky předané KvikTisku + stav zásilky ze Shopify (private.gls_order_status, Edge gls-status-sync).
 export const glsBoard = () => rpc('admin_gls_board');
@@ -664,6 +664,10 @@ export async function chatTranscribe(id, path) {
   if (!r.ok) throw new ApiError(d.error || 'TRANSCRIBE_FAILED');
   return d.text || '';
 }
-// Sdílený profil člena týmu (jméno, profilovka, nastavení jako zkratky spodní lišty).
+// Účet (Jakub 18. 12.): sdílený profil týmu (jméno + profilovka vidí všichni, prefs jen já) a změna hesla.
 export const profileGet = () => rpc('admin_profile_get');
-export const profileSave = ({ name = null, avatar = null, prefs = null } = {}) => rpc('admin_profile_save', { p_name: name, p_avatar: avatar, p_prefs: prefs });
+export const profileSave = (name, avatar, prefs = null) => rpc('admin_profile_save', { p_name: name, p_avatar: avatar, p_prefs: prefs });
+export async function changePassword(password) {
+  const { error } = await (await sb()).auth.updateUser({ password });
+  if (error) throw new Error(/same|different/i.test(error.message) ? 'Nové heslo musí být jiné než současné.' : /weak|short|least/i.test(error.message) ? 'Heslo je moc slabé. Zkuste delší.' : error.message);
+}

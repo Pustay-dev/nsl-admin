@@ -1,0 +1,62 @@
+/* Značka nechsenakreslit.cz admin (18. 12.): logo, oranžové akcenty natvrdo dané ve starších stylech, menu a účet.
+   Načítá se před dark.css, tmavé varianty jsou dole. */
+
+/* ---------- logo ---------- */
+.brand { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: var(--r-ctl); text-decoration: none; position: relative; }
+.brand:focus-visible { box-shadow: var(--ring); outline: 0; }
+.logo-img { display: block; width: 100%; max-width: 188px; height: auto; }
+.logo-d, .logo-fav { display: none; }
+[data-theme="dark"] .logo-l { display: none; }
+[data-theme="dark"] .logo-d { display: block; }
+.brand-rail { flex-direction: column; align-items: flex-start; gap: 2px; padding: 0 var(--s-2); }
+.brand-rail .brand-tag { margin: 0 0 0 4px; font: 600 11px/1 var(--font-text); letter-spacing: .14em; text-transform: uppercase; color: var(--brand-dark, #B84328); }
+.brand-top { flex: 1 1 auto; min-width: 0; padding: 0; }
+.brand-top .logo-img { max-width: 150px; }
+.brand-gate { justify-content: center; }
+.brand-gate .logo-img { max-width: 260px; }
+.gate-brand { display: flex; justify-content: center; }
+@media (max-width: 1024px) {
+  .brand-rail .logo-img, .brand-rail .brand-tag { display: none !important; }
+  .brand-rail .logo-fav { display: block; width: 36px; height: 36px; }
+}
+
+/* ---------- menu ---------- */
+.nav-bare { padding-bottom: var(--s-1); }
+.rail .nav-fold-btn { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.nav-item[aria-current="page"] { background: var(--lilac-100); }
+.nav-item[aria-current="page"]::before { content: ""; position: absolute; left: -10px; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--brand, #EA653F); }
+@media (max-width: 1024px) { .nav-item[aria-current="page"]::before { display: none; } }
+
+/* ---------- akcenty natvrdo ---------- */
+.btn-primary { box-shadow: 0 8px 18px -8px rgb(201 74 34 / .5); }
+.hero { background: radial-gradient(120% 140% at 100% 0%, #FFDCC6 0%, var(--lilac-100) 38%, var(--lilac-50) 100%); box-shadow: var(--s1), inset 0 0 0 1px rgb(201 74 34 / .07); }
+.vd-send:hover { box-shadow: 0 14px 26px -10px rgb(201 74 34 / .7); }
+.profit-pill:focus-visible { outline-color: var(--brand, #EA653F); }
+
+/* ---------- účet ---------- */
+.me-btn { width: 100%; border: 1px solid transparent; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit; transition: background var(--t) var(--ease), border-color var(--t) var(--ease); }
+.me-btn:hover { background: var(--mist); border-color: var(--line); }
+.me-btn .me-txt { flex: 1 1 auto; min-width: 0; }
+.me-btn .me-txt b, .me-btn .me-txt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-btn > .i { color: var(--ink-3); flex: none; }
+.av-img { object-fit: cover; padding: 0; }
+.av.av-xl { width: 72px; height: 72px; font-size: 28px; flex: none; }
+@media (max-width: 1024px) { .me-btn { width: auto; padding: 0; } .me-btn > .i, .me-btn .me-txt { display: none; } }
+
+.dialog.ucet { width: min(460px, calc(100vw - 24px)); }
+.ucet .body { display: flex; flex-direction: column; gap: var(--s-5); }
+.ucet form { display: flex; flex-direction: column; gap: var(--s-3); }
+.ucet-foto { display: flex; align-items: center; gap: var(--s-4); }
+.ucet-foto-akce { display: flex; gap: var(--s-2); flex-wrap: wrap; }
+.ucet-foto-akce label { cursor: pointer; }
+.ucet-mail { font-size: var(--fs-14); color: var(--ink-2); padding: 2px 0; word-break: break-all; }
+.ucet-heslo { padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.ucet-heslo h3 { font-size: var(--fs-15); font-weight: 600; }
+.ucet-row { display: flex; justify-content: flex-end; }
+.ucet .foot { display: flex; align-items: center; gap: var(--s-2); }
+@media (max-width: 640px) { .ucet-row .btn { width: 100%; justify-content: center; } }
+
+/* Graf Po dnech: tržby = oranžová značky, reklama modře, ať se ve světlém režimu neslijí. */
+:root:not([data-theme="dark"]) .bar.rev, :root:not([data-theme="dark"]) .sw.rev { background: var(--brand, #EA653F); }
+i.ads, .sw.ads { background: #7FA6F2; }
+i.prod, .sw.prod { background: #D9CFC6; }

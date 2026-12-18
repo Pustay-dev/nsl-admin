@@ -3,7 +3,7 @@ import * as store from './store.js';
 import { ui, set, onUi, toast, undoToast, dismiss, settle, confirmHtml, renderToasts } from './ui.js';
 import { esc, czTypo, norm } from './format.js';
 import { icon } from './icons.js';
-import { logo } from './art.js';
+import { brand, account, act as ucetAct } from './ucet.js';
 import { route as routeOf, go, openOrder } from './router.js';
 import dnes from './screens/dnes.js';
 import varka from './screens/varka.js';
@@ -41,25 +41,26 @@ const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox
 // In live modes the counts come from the live overview; sample counts would lie.
 const liveInbox = () => { const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
 // Fulfilment (Jakub 18. 12.): sekce výroby a odbavení v jedné rozbalovací skupině, nově s Fulfilment 2.0 (tisk přes API).
+// Menu (Jakub 18. 12.): Dnes jen jako homepage pod logem, Tužka samostatně, všechny skupiny rozbalovací.
+const HOME = { id: 'dnes', label: 'Dnes', icon: 'sun', key: 'd' };
 const NAV = [
-  { group: 'Den', items: [
-    { id: 'dnes', label: 'Dnes', icon: 'sun', key: 'd' },
+  { group: 'Tužka', bare: true, items: [
     { id: 'chat', label: 'Chat', icon: 'chat', key: 'c' },
     { id: 'tuzka', label: 'Tužka', icon: 'spark', key: 't' },
   ] },
   { group: 'Fulfilment', fold: true, items: [
     { id: 'tisk', label: 'Fulfilment 2.0', icon: 'printer', key: 'u', count: () => (LIVE ? (peek('mge-overview')?.counts?.needs_review || 0) : 0) },
     { id: 'varka', label: 'Kontrola várky', icon: 'stack', key: 'v', count: () => (LIVE ? (peek('overview')?.vyroba?.awaiting_qc || 0) : data.items ? 0 : store.batchQueue().length) },
+    { id: 'objednavky', label: 'Objednávky', icon: 'box', key: 'o' },
     { id: 'gls', label: 'GLS', icon: 'truck', key: 'l' },
   ] },
-  { group: 'Zakázky', items: [
-    { id: 'objednavky', label: 'Objednávky', icon: 'box', key: 'o' },
+  { group: 'Zákazníci', fold: true, items: [
     { id: 'inbox', label: 'Inbox', icon: 'chat', key: 'i', count: () => (LIVE ? liveInbox() : store.unreadCount()) },
     { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' },
     { id: 'zed', label: 'Zeď', icon: 'grid', key: 'w' },
     { id: 'zpetna-vazba', label: 'Zpětná vazba', icon: 'star', key: 'r', count: () => (LIVE ? peek('feedback')?.counts?.pending || 0 : 0) },
   ] },
-  { group: 'Studio', items: [
+  { group: 'Analytika', fold: true, items: [
     { id: 'finance', label: 'Finance', icon: 'coins', key: 'f' },
     { id: 'provoz', label: 'Provoz', icon: 'pulse', key: 'p', dot: () => (data.health ? healthBad() : !LIVE && store.get().services.some(s => s.status !== 'ok')) },
     { id: 'styly', label: 'Styly', icon: 'palette', key: 's' },
@@ -69,12 +70,13 @@ const NAV = [
 const foldKey = g => 'atelier.nav.' + g.group;
 const folded = g => { try { return localStorage.getItem(foldKey(g)) === 'closed'; } catch { return false; } };
 const navGroup = (g, cur) => {
+  if (g.bare) return `<div class="nav-group nav-bare">${g.items.map(n => navItem(n, cur)).join('')}</div>`;
   if (!g.fold) return `<div class="nav-group"><div class="nav-label">${g.group}</div>${g.items.map(n => navItem(n, cur)).join('')}</div>`;
   const inside = g.items.some(n => n.id === cur), open = inside || !folded(g);
   const sum = g.items.reduce((s, n) => s + (n.count?.() || 0), 0);
   return `<div class="nav-group nav-fold${open ? ' is-open' : ''}"><button type="button" class="nav-label nav-fold-btn" data-act="nav-fold" data-arg="${esc(g.group)}" aria-expanded="${open}" ${inside ? 'aria-disabled="true" title="Otevřená sekce je uvnitř"' : ''}>${icon('chevR', 14)}<span>${g.group}</span>${!open && sum ? `<span class="nav-count">${sum}</span>` : ''}</button>${g.items.map(n => navItem(n, cur)).join('')}</div>`;
 };
-const ALL = NAV.flatMap(g => g.items);
+const ALL = [HOME, ...NAV.flatMap(g => g.items)]; // HOME is not in the menu (logo opens it), but stays a screen + g d shortcut
 
 const route = () => routeOf(SCREENS);
 
@@ -87,7 +89,7 @@ const dark = () => document.documentElement.dataset.theme === 'dark';
 function setTheme(on) {
   if (on) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
   try { localStorage.setItem('atelier.theme', on ? 'dark' : 'light'); } catch { /* private mode */ }
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', on ? '#111113' : '#FBFAFE');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', on ? '#111113' : '#FFFDFB');
 }
 if (dark()) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#111113');
 
@@ -95,17 +97,15 @@ function shell(r, body) {
   const me = store.member(store.ME);
   return `<div class="shell">
     <nav class="rail" aria-label="Hlavní navigace" data-el="navigace">
-      <a class="brand" href="#/dnes" aria-label="nechsenakreslit.cz Ateliér, Dnes">${logo()}<span class="brand-text"><span class="brand-name">nechsenakreslit.cz</span><span class="brand-tag">Ateliér · interní</span></span></a>
+      ${brand()}
       ${NAV.map(g => navGroup(g, r.id)).join('')}
       <div class="rail-foot">
         <button type="button" class="theme-sw" role="switch" aria-checked="${dark()}" data-act="theme" data-el="tmavy-rezim">${icon('moon', 18)}<span>Tmavý režim</span><span class="sw-track" aria-hidden="true"></span></button>
         <button type="button" class="search-btn" data-act="palette" data-el="hledat" title="Hledat a příkazy (Ctrl K)">${icon('search', 18)}<span>Hledat</span><kbd>Ctrl K</kbd></button>
-        ${mode === 'artifact' ? '<div class="me" data-el="uzivatel"><span class="av lilac">Ž</span><span><b>Živá data</b><small>jen čtení</small></span></div>'
-          : mode === 'api' ? `<div class="me" data-el="uzivatel"><span class="av lilac">${esc((auth.who?.email || '?')[0].toUpperCase())}</span><span><b class="trunc">${esc((auth.who?.email || '').split('@')[0])}</b><small><button type="button" class="link" data-act="auth-out">Odhlásit</button></small></span></div>`
-          : `<div class="me" data-el="uzivatel"><span class="av ${me.tone}">${me.name[0]}</span><span><b>${esc(me.name)}</b><small>${esc(me.role)}</small></span></div>`}
+        ${account(me)}
       </div>
     </nav>
-    <header class="topbar">${logo()}<span class="brand-name grow">nechsenakreslit.cz</span>
+    <header class="topbar">${brand('top')}
       <button type="button" class="btn btn-icon btn-quiet" data-act="palette" aria-label="Hledat a příkazy">${icon('search')}</button>
       <button type="button" class="btn btn-icon btn-quiet" data-act="theme" aria-label="${dark() ? 'Světlý režim' : 'Tmavý režim'}">${icon(dark() ? 'sun' : 'moon')}</button>
       <button type="button" class="btn btn-icon btn-quiet" data-act="help" aria-label="Klávesové zkratky">${icon('keyboard')}</button></header>
@@ -188,7 +188,7 @@ function render() {
   if (auth.step !== 'ok') { // api mode, not signed in yet
     const a = document.activeElement, fk = a?.dataset?.k, val = a && 'value' in a ? a.value : null;
     const keep = Object.fromEntries([...app.querySelectorAll('.gate input[type=email]')].map(i => [i.dataset.k, i.value]));
-    app.className = ''; app.innerHTML = gateHtml(); layer.innerHTML = ''; app._html = layer._html = null; lastLayerKey = lastBaseKey = ''; /* the gate replaced both: next real render must rebuild them */ document.body.style.overflow = ''; document.title = 'Přihlášení · nechsenakreslit.cz Ateliér';
+    app.className = ''; app.innerHTML = gateHtml(); layer.innerHTML = ''; app._html = layer._html = null; lastLayerKey = lastBaseKey = ''; /* the gate replaced both: next real render must rebuild them */ document.body.style.overflow = ''; document.title = 'Přihlášení · nechsenakreslit.cz admin';
     for (const [k, v] of Object.entries(keep)) { const i = app.querySelector(`[data-k="${k}"]`); if (i) i.value = v; }
     const el = (fk && app.querySelector(`[data-k="${CSS.escape(fk)}"]`)) || app.querySelector('.gate input');
     if (el) { if (fk && val != null && el.type !== 'password' && !el.value) el.value = val; el.focus({ preventScroll: true }); }
@@ -219,7 +219,7 @@ function render() {
   for (const el of document.querySelectorAll('[data-css]')) for (const decl of el.dataset.css.split(';')) { const i = decl.indexOf(':'); if (i > 0) el.style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim()); } // CSP-safe inline styles
   if (!appSame) czTypo(app); czTypo(layer);
   countryFlags(app); countryFlags(layer); loadCountries(schedule); // 🇸🇰 před číslem objednávky
-  document.title = (scr.title?.(ctx) || 'Studio') + ' · nechsenakreslit.cz Ateliér';
+  document.title = (scr.title?.(ctx) || 'Studio') + ' · nechsenakreslit.cz admin';
 
   document.querySelectorAll('[data-scroll]').forEach(el => { const v = SCROLLS[el.dataset.scroll]; if (v != null && el.scrollTop !== v) el.scrollTop = v; });
   const layerKey = m ? 'm:' + m.type : layerHtml ? 'd:' + r.id + '/' + r.params.join('/') + (r.o ? '?o=' + r.o : '') : '';
@@ -262,6 +262,7 @@ const GLOBAL = {
   'auth-out': () => signOut(),
   ...rtAct,
   ...mobileAct,
+  ...ucetAct,
   pcode: el => { const c = el.dataset.arg; (navigator.clipboard?.writeText(c) || Promise.reject()).then(() => toast('Kód ' + c + ' zkopírován', { ico: 'check', ms: 2000 }), () => toast('Kód portrétu: ' + c, { ms: 4000 })); },
   'pal-run': el => { const c = paletteResults()[Number(el.dataset.arg)]; set({ modal: null }); c?.run(); },
 };

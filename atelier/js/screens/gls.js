@@ -142,7 +142,7 @@ function render() {
     <div class="actions"><div class="seg" role="group" aria-label="Zobrazení">${[['zasilky', 'Zásilky'], ['urgent', 'Urgentní']].map(([k, l]) => `<button type="button" aria-pressed="${f0.v === k}" data-act="gls-v" data-arg="${k}" data-el="gls-${k}">${l}${k === 'urgent' && un ? ` <span class="badge bad">${un}</span>` : ''}</button>`).join('')}</div>
     <button type="button" class="btn" data-act="gls-reload">${icon('refresh', 18)}Obnovit</button></div></header>`;
   if (f0.v === 'urgent' && data.urgentList) return urgentPage(head);
-  if (!data.glsBoard) return `<div class="page">${head('Stav zásilek podle GLS čísel.')}${empty({ title: 'GLS ukazuje jen živá data', text: 'Otevřete Ateliér na admin.pustay.cz/atelier/ a přihlaste se.' })}</div>`;
+  if (!data.glsBoard) return `<div class="page">${head('Stav zásilek podle GLS čísel.')}${empty({ title: 'GLS ukazuje jen živá data', text: 'Otevřete admin na admin.pustay.cz/atelier/ a přihlaste se.' })}</div>`;
   const r = use('gls', () => data.glsBoard());
   if (!r.data) {
     const off = /PGRST202|Could not find/.test(String(r.error?.message) + r.error?.code);

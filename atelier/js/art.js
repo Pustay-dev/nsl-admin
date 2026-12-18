@@ -1,12 +1,12 @@
 // Studio's own drawings: generated portrait previews (stand-ins for customer portraits) and quiet line illustrations.
 let uid = 0;
-const INK = '#1D1630';
+const INK = '#27211E';
 
 export const STYLE_LOOK = {
   akvarel: { bg: ['#E6F0FB', '#F6E9F3'], stroke: 0 },
   pop: { bg: ['#FFE16B', '#FF8FB1'], stroke: 2.4, dots: true },
   linie: { bg: ['#FBF8F1', '#FBF8F1'], stroke: 1.6, line: true },
-  pastel: { bg: ['#EDE6FF', '#FCE8DF'], stroke: 0 },
+  pastel: { bg: ['#FFF1E6', '#FCE8DF'], stroke: 0 },
   komiks: { bg: ['#BFE6FF', '#E3F4FF'], stroke: 3, burst: true },
   olej: { bg: ['#5B3B2E', '#C9925C'], stroke: 0, rich: true },
   foto: { bg: ['#D9D6DE', '#C7C3CD'], stroke: 0 },
@@ -86,34 +86,34 @@ export function portrait(p, style = 'pastel', { cls = '', label = '' } = {}) {
 const S = `fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"`;
 
 export const artPrinted = () => `<svg class="art" viewBox="0 0 200 150" aria-hidden="true">
-  <ellipse cx="100" cy="134" rx="74" ry="8" fill="#EEE7FF"/>
+  <ellipse cx="100" cy="134" rx="74" ry="8" fill="#FFEDE0"/>
   <path d="M60 30h80v34H60z" fill="#fff" ${S}/><path d="M70 40h40M70 48h28" ${S}/>
-  <rect x="36" y="60" width="128" height="52" rx="12" fill="#DDD0FF" ${S}/>
+  <rect x="36" y="60" width="128" height="52" rx="12" fill="#FFD6BF" ${S}/>
   <path d="M58 96h84v34H58z" fill="#fff" ${S}/>
-  <rect x="66" y="102" width="30" height="22" rx="3" fill="#EEE7FF"/><circle cx="81" cy="110" r="5" fill="#B9A6F5"/>
+  <rect x="66" y="102" width="30" height="22" rx="3" fill="#FFEDE0"/><circle cx="81" cy="110" r="5" fill="#F29B78"/>
   <path d="M104 106h28M104 114h20" ${S}/><circle cx="148" cy="76" r="3" fill="${INK}"/>
-  <path d="M162 26l4-10M172 34l9-5M174 46h10" stroke="#5A43DE" stroke-width="3" stroke-linecap="round"/>
+  <path d="M162 26l4-10M172 34l9-5M174 46h10" stroke="#EA653F" stroke-width="3" stroke-linecap="round"/>
 </svg>`;
 
 export const artInbox = () => `<svg class="art" viewBox="0 0 200 150" aria-hidden="true">
-  <ellipse cx="100" cy="134" rx="70" ry="8" fill="#EEE7FF"/>
-  <path d="M44 56l56-34 56 34v64H44z" fill="#DDD0FF" ${S}/>
+  <ellipse cx="100" cy="134" rx="70" ry="8" fill="#FFEDE0"/>
+  <path d="M44 56l56-34 56 34v64H44z" fill="#FFD6BF" ${S}/>
   <path d="M60 46h80v52H60z" fill="#fff" ${S}/><path d="M84 70l10 10 22-22" stroke="#1C8A5E" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M44 56l56 40 56-40v64H44z" fill="#EEE7FF" ${S}/><path d="M44 120l44-32M156 120l-44-32" ${S}/>
+  <path d="M44 56l56 40 56-40v64H44z" fill="#FFEDE0" ${S}/><path d="M44 120l44-32M156 120l-44-32" ${S}/>
 </svg>`;
 
 export const artDone = () => `<svg class="art" viewBox="0 0 200 150" aria-hidden="true">
-  <ellipse cx="100" cy="134" rx="70" ry="8" fill="#EEE7FF"/>
+  <ellipse cx="100" cy="134" rx="70" ry="8" fill="#FFEDE0"/>
   <path d="M58 22h70l18 18v86H58z" fill="#fff" ${S}/><path d="M128 22v18h18" ${S}/>
   <path d="M74 58h44M74 70h52M74 82h36" ${S} opacity=".5"/>
   <circle cx="122" cy="104" r="18" fill="#E2F4EB" ${S}/><path d="M113 104l6 6 12-12" stroke="#1C8A5E" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M150 40l18-18 8 8-18 18-11 3z" fill="#DDD0FF" ${S}/>
+  <path d="M150 40l18-18 8 8-18 18-11 3z" fill="#FFD6BF" ${S}/>
 </svg>`;
 
 export const artSearch = () => `<svg class="art" viewBox="0 0 200 150" aria-hidden="true">
-  <ellipse cx="100" cy="134" rx="66" ry="8" fill="#EEE7FF"/>
+  <ellipse cx="100" cy="134" rx="66" ry="8" fill="#FFEDE0"/>
   <path d="M56 26h64v92H56z" fill="#fff" ${S}/><path d="M68 44h40M68 56h30M68 68h36" ${S} opacity=".45"/>
-  <circle cx="120" cy="86" r="22" fill="#EEE7FF" fill-opacity=".8" ${S}/><path d="M136 102l18 18" stroke="${INK}" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="120" cy="86" r="22" fill="#FFEDE0" fill-opacity=".8" ${S}/><path d="M136 102l18 18" stroke="${INK}" stroke-width="5" stroke-linecap="round"/>
 </svg>`;
 
-export const logo = () => `<svg class="logo-mark" viewBox="0 0 40 26" aria-hidden="true"><path d="M3 19.5c3.6-10.4 7.9-14.4 10.4-12s-3.3 10 .3 10c3.4 0 6.1-10.4 14-13.1" fill="none" stroke="#5A43DE" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="34.5" cy="5" r="2.2" fill="#B9A6F5"/></svg>`;
+export const logo = () => `<svg class="logo-mark" viewBox="0 0 40 26" aria-hidden="true"><path d="M3 19.5c3.6-10.4 7.9-14.4 10.4-12s-3.3 10 .3 10c3.4 0 6.1-10.4 14-13.1" fill="none" stroke="#EA653F" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="34.5" cy="5" r="2.2" fill="#F29B78"/></svg>`;

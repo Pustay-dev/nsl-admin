@@ -39,7 +39,7 @@ function row(x) {
 function reviews(tabs) {
   const head = lede => `<header class="page-head"><div class="titles"><h1>Zpětná vazba</h1><p class="lede">${lede}</p></div>
     <div class="actions">${tabs}<button type="button" class="btn" data-act="fb-reload">${icon('refresh', 18)}Obnovit</button></div></header>`;
-  if (!data.feedback) return `<div class="page">${head('Co nám zákazníci píšou.')}${empty({ title: 'Zpětná vazba ukazuje jen živá data', text: 'Otevřete Ateliér na admin.pustay.cz/atelier/ a přihlaste se.' })}</div>`;
+  if (!data.feedback) return `<div class="page">${head('Co nám zákazníci píšou.')}${empty({ title: 'Zpětná vazba ukazuje jen živá data', text: 'Otevřete admin na admin.pustay.cz/atelier/ a přihlaste se.' })}</div>`;
   const r = use('feedback', () => data.feedback());
   if (!r.data) {
     const off = /PGRST202|Could not find/.test(String(r.error?.message) + r.error?.code);

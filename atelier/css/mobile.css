@@ -1,6 +1,7 @@
 /* Admin na telefonu jako aplikace (Jakub 18. 12.): spodní lišta se zkratkami, menu „Další“, úprava zkratek. */
 @media (max-width: 640px) {
   .shell { grid-template-rows: auto 1fr; align-content: start; } /* krátká stránka nezačíná uprostřed obrazovky */
+  .topbar [data-act="help"] { display: none; } /* klávesové zkratky na telefonu nedávají smysl */
   .tabbar { grid-template-columns: repeat(var(--tabs, 5), 1fr); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .tabbar-2 { --tabs: 2; } .tabbar-3 { --tabs: 3; } .tabbar-4 { --tabs: 4; } .tabbar-5 { --tabs: 5; }
   .tab { min-height: 52px; justify-content: center; text-decoration: none; }

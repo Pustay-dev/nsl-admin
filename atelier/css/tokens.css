@@ -1,21 +1,23 @@
-/* Studio design tokens: "Ateliér". See DESIGN.md. */
+/* Design tokens. Barvy značky nechsenakreslit.cz (18. 12.): oranžová #EA653F, tmavá #B84328, inkoust #27211E, papír #FFFDFB, krém #FFF4E9.
+   Názvy --lilac-* zůstávají kvůli kompatibilitě, nesou teď oranžovou značky. */
 :root {
   /* paper & ink */
-  --paper: #FBFAFE;
+  --paper: #FFFDFB;
   --sheet: #FFFFFF;
-  --mist: #F5F2FC;
-  --mist-2: #EFEBF8;
-  --lilac-50: #F7F3FF;
-  --lilac-100: #EEE7FF;
-  --lilac-200: #DDD0FF;
-  --lilac-300: #B9A6F5;
-  --lilac-600: #5A43DE;
-  --lilac-700: #4733C2;
-  --ink: #1D1630;
-  --ink-2: #4B4462;
-  --ink-3: #6B6484;
-  --line: #ECE8F4;
-  --line-2: #DFD9EC;
+  --mist: #FAF4EE;
+  --mist-2: #F3EBE3;
+  --lilac-50: #FFF8F2;
+  --lilac-100: #FFEDE0;
+  --lilac-200: #FFD6BF;
+  --lilac-300: #F29B78;
+  --lilac-600: #C94A22; /* oranžová značky ztmavená na kontrast 4.6:1 s bílou */
+  --brand: #EA653F; --brand-dark: #B84328;
+  --lilac-700: #B84328;
+  --ink: #27211E;
+  --ink-2: #4E4541;
+  --ink-3: #6E645E;
+  --line: #EFE7DF;
+  --line-2: #E3D8CE;
 
   /* status: text colour on white ≥ 4.5:1, soft fills for backgrounds */
   --ok: #15774F;     --ok-soft: #E2F4EB;   --ok-dot: #3DBE86;
@@ -24,7 +26,7 @@
   --info: #2D62C8;   --info-soft: #E5EEFD; --info-dot: #5B8DEF;
 
   /* people */
-  --tone-lilac: #E4DAFF; --tone-mint: #D4F1E3; --tone-peach: #FFE2D3;
+  --tone-lilac: #FFE1CF; --tone-mint: #D4F1E3; --tone-peach: #FFE2D3;
 
   /* type */
   --font-display: "Bricolage Grotesque", "Segoe UI Variable Display", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
@@ -40,9 +42,9 @@
   --r-chip: 8px; --r-ctl: 12px; --r-card: 18px; --r-hero: 26px; --r-pill: 999px;
 
   /* depth */
-  --s1: 0 1px 2px rgb(29 22 48 / .04), 0 6px 18px -6px rgb(29 22 48 / .08);
-  --s1-hover: 0 1px 2px rgb(29 22 48 / .05), 0 12px 28px -10px rgb(29 22 48 / .14);
-  --s2: 0 18px 48px -16px rgb(29 22 48 / .22), 0 2px 6px rgb(29 22 48 / .05);
+  --s1: 0 1px 2px rgb(39 33 30 / .04), 0 6px 18px -6px rgb(39 33 30 / .08);
+  --s1-hover: 0 1px 2px rgb(39 33 30 / .05), 0 12px 28px -10px rgb(39 33 30 / .14);
+  --s2: 0 18px 48px -16px rgb(39 33 30 / .22), 0 2px 6px rgb(39 33 30 / .05);
   --ring: 0 0 0 2px var(--paper), 0 0 0 4px var(--lilac-600);
 
   /* motion */

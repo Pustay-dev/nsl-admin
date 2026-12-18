@@ -17,7 +17,7 @@ const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); if (
 export const shortcuts = () => (load() || DEFAULT).filter(id => all.some(n => n.id === id) && !SKIP.has(id)).slice(0, MAX);
 function save(list) {
   try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* private mode */ }
-  if (LIVE && data.profileSave) data.profileSave({ prefs: { zkratky: list } }).catch(() => { /* zůstane aspoň v tomhle prohlížeči */ });
+  if (LIVE && data.profileSave) data.profileSave(null, null, { zkratky: list }).catch(() => { /* zůstane aspoň v tomhle prohlížeči */ });
 }
 // Při prvním načtení převzít zkratky ze sdíleného profilu (nastavené na jiném zařízení).
 let synced = false;

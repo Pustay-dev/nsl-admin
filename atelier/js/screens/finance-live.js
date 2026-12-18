@@ -29,7 +29,7 @@ const PRESETS = {
 };
 const QUICK = ['today', 'yesterday', 'd7', 'd30', 'month', 'all'];
 const MORE = ['d14', 'week', 'lastweek', 'lastmonth'];
-const rangeState = () => (ui.f.finRange ??= { preset: 'd14' });
+const rangeState = () => (ui.f.finRange ??= { preset: 'all' });
 // { from, to, label, prev: [from, to] | null } for the summary s (from/to null = since the start).
 function rangeOf(s) {
   const st = rangeState(), t = todayKey(), start = s?.from || '2026-10-12';
