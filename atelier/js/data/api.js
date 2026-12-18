@@ -86,6 +86,10 @@ const MESSAGES = {
   DIRECTOR_WORKFLOW_CHANGED: 'Generování se mezitím změnilo (model nebo funkce). Návrh je zastaralý.',
   DIRECTOR_COMPLETED_TEST_REQUIRED: 'Chybí dokončený test pro některou variantu. Nic se nezměnilo.',
   DIRECTOR_TEST_RECIPE_MISMATCH: 'Prompt se od testu změnil. Nic se nezměnilo.',
+  LESSON_LENGTH_INVALID: 'Pravidlo musí mít 3 až 500 znaků.',
+  LESSON_DUPLICATE: 'Tohle už Tužka umí.',
+  LESSON_LIMIT_REACHED: 'Tužka už má 60 aktivních pravidel. Nějaké vypněte.',
+  LESSON_NOT_FOUND: 'Pravidlo už neexistuje.',
 };
 export class ApiError extends Error { constructor(code) { super(MESSAGES[code] || code); this.code = code; } }
 const codeOf = err => { const m = String(err?.message || err || 'REQUEST_FAILED'); return (m.match(/[A-Z][A-Z0-9_]{5,}/) || [m])[0]; };
@@ -268,7 +272,12 @@ const STEP = {
   gls_priradit: p => ['admin_supplier_tracking_resolve', { p_line: p.gls_radek, p_order_name: p.cislo_cil || null }],
   zmena_velikosti: p => ['admin_order_change_size', { p_item: p.polozka, p_revision: p.revize, p_size: p.velikost, p_note: 'Tužka: ' + (p.popis || '') }],
   mail_vyresit: p => ['admin_mail_outbox_resolve', { p_id: p.mail, p_action: p.akce, p_confirmation: p.potvrzeni || null }],
+  naucit: p => ['admin_tuzka_lesson_add', { p_text: p.text, p_source: 'chat' }],
 };
+// What the team taught Tužka (private.tuzka_lessons). Tužka reads the active ones before every answer and every draft.
+export const tuzkaLessons = () => rpc('admin_tuzka_lessons', { p_all: true });
+export const tuzkaLessonAdd = text => rpc('admin_tuzka_lesson_add', { p_text: text, p_source: 'atelier' });
+export const tuzkaLessonSet = (id, on) => rpc('admin_tuzka_lesson_set_active', { p_id: id, p_active: on });
 export async function runStep(p) {
   if (p?.typ === 'nahradit_prilohou') {
     const url = await signed(p.priloha_path, 'support-attachments'); if (!url) throw new Error('Přílohu se nepodařilo otevřít.');

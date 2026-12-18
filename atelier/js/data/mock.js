@@ -95,3 +95,9 @@ const FBW = {
 export const feedbackWall = () => wait(structuredClone(FBW));
 export const feedbackWallSet = async (ref, patch) => { for (const x of [...FBW.media, ...FBW.quotes]) if (x.ref === ref) { if ('consent' in patch) patch.consent = patch.consent == null ? 'waiting' : String(patch.consent); Object.assign(x, patch); } return { ok: true }; };
 export const feedbackUpload = async (file, onProgress) => { for (let p = 0; p <= 1; p += .25) { onProgress?.(p); await new Promise(r => setTimeout(r, 150)); } FBW.media.unshift({ ref: 'up:' + Date.now(), kind: /^image/.test(file.type) ? 'image' : 'video', url: URL.createObjectURL(file), source: 'upload', filename: file.name, at: new Date().toISOString(), hidden: false, pinned: false }); return { ok: true }; };
+
+// Tužka lessons (Naučeno).
+let LES = [{ id: 'l1', text: 'Na poděkování odpovídej jen díkem, bez stavu dalších objednávek.', kdo: 'pustay.jakub', kdy: '2026-12-18T02:00:00Z', zdroj: 'chat', aktivni: true }];
+export const tuzkaLessons = () => wait(LES.map(l => ({ ...l })));
+export const tuzkaLessonAdd = async text => { LES.unshift({ id: 'l' + Date.now(), text, kdo: 'ukazka', kdy: new Date().toISOString(), zdroj: 'atelier', aktivni: true }); return { ok: true }; };
+export const tuzkaLessonSet = async (id, on) => { LES = LES.map(l => l.id === id ? { ...l, aktivni: on } : l); return { ok: true }; };

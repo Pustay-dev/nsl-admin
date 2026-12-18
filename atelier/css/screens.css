@@ -866,3 +866,13 @@ td.neg { color: var(--bad); }
 .pm-bigbtn:hover .pm-big { transform: translateY(-2px); box-shadow: 0 10px 22px rgb(0 0 0 / .18); }
 .pm-bigtip { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; background: rgb(0 0 0 / .6); color: #fff; font-size: 11px; opacity: 0; transition: opacity var(--t) var(--ease); }
 .pm-bigbtn:hover .pm-bigtip, .pm-bigbtn:focus-visible .pm-bigtip { opacity: 1; }
+
+/* Tužka → Naučeno (18. 12.) */
+.tz-learn { margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+.tz-learn h3 { margin: 0; }
+.tz-learn-add .row { margin-top: 6px; }
+.tz-rules { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow: auto; }
+.tz-rules li { border: 1px solid var(--line, rgba(0,0,0,.1)); border-radius: 10px; padding: 8px 10px; }
+.tz-rules li p { margin: 0 0 4px; }
+.tz-rules li.is-off { opacity: .55; }
+.tz-rule { font-style: italic; }
