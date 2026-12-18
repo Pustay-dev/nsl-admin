@@ -25,7 +25,7 @@
 /* subject without label: the field takes the whole row */
 .conv-side .subj-row { display: flex; }
 .conv-side .subj-row .input { flex: 1; width: 100%; }
-.inbox .conv-wrap { grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); height: 100%; min-height: 0; }
+.inbox .conv-wrap { grid-template-columns: minmax(0, 1fr) minmax(400px, 520px); height: 100%; min-height: 0; }
 /* left: messages only, own scroll, newest at the bottom */
 .inbox .conv { overflow: hidden; }
 .inbox .conv .msgs { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--s-4) var(--s-5); gap: var(--s-3); }
@@ -72,7 +72,7 @@
 /* laptop: list narrower, side a bit narrower */
 @container page (max-width: 1250px) {
   .inbox .inbox-card, .inbox .inbox-card.has-conv { grid-template-columns: minmax(240px, 290px) minmax(0, 1fr); }
-  .inbox .conv-wrap { grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); }
+  .inbox .conv-wrap { grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); }
 }
 /* narrower page: the list hides while a conversation is open (back arrow returns), conversation | reply stay side by side */
 @container page (max-width: 1100px) {
@@ -112,3 +112,17 @@
 .pr-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 .pr-sec { display: flex; flex-direction: column; gap: 8px; }
 @media (max-width: 560px) { .pr-top { flex-direction: column; } .pr-shot { width: 140px; } }
+
+/* 18. 12. (Jakub): more room for writing. Customer card head sticks, quick chips in one row, no count line;
+   attach + rewrite + send in one row under the editor; mail pictures keep their own shape. */
+.conv-side .cust-card { overflow-y: auto; padding-top: 0; }
+.cust-head { position: sticky; top: 0; z-index: 3; background: var(--sheet); display: flex; flex-direction: column; gap: 6px; padding: var(--s-3) 0 6px; }
+.cust-quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.cust-quick .chip { flex: none; }
+.conv-side .composer-foot { flex-wrap: nowrap; align-items: center; }
+.conv-side .composer-foot .tz-bar { flex: 0 1 auto; }
+.conv-side .composer-foot .tz-bar:has(.input) { flex: 1 1 auto; }
+.conv-side .composer-foot > .btn-primary { flex: 1 1 auto; white-space: nowrap; }
+.foot-att { flex: none; cursor: pointer; }
+.conv-side .rt-ed { flex: 1 0 220px !important; }
+.att-img { width: auto; height: auto; max-width: 220px; max-height: 180px; object-fit: contain; background: var(--mist); }
