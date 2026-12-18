@@ -767,3 +767,7 @@ export async function qrVideoApprove(id) {
   if (!r.ok || !d?.ok) throw new Error((QR_ERR[d?.error] || d?.error || 'Chyba (HTTP ' + r.status + ').') + (d?.detail ? ' ' + d.detail : ''));
   return d;
 }
+
+// Zálohy Shopify témat (Jakub 18. 12.): Edge theme-backup á 5 min, obnova = nové nezveřejněné téma (jen vlastník).
+export const themeBackups = () => rpc('admin_theme_backups');
+export const themeRestore = (snapshotId, name) => rpc('admin_theme_restore', { p_snapshot_id: snapshotId, p_name: name || null });

@@ -164,3 +164,20 @@ export const qrVideoReject = async id => { const x = QRV.rows.find(r => r.id ===
 export const qrVideoReopen = async id => { const x = QRV.rows.find(r => r.id === id); if (x) x.status = 'pending'; return { ok: true }; };
 export const qrVideoConfig = async auto => { QRV.auto_send_mail = !!auto; return { ok: true }; };
 export const qrVideoApprove = async id => { const x = QRV.rows.find(r => r.id === id); const code = 'VIDEO-UKAZKA12'; Object.assign(x, { status: 'approved', mini_code: code, mini_link: 'https://nechsenakreslit.cz/pages/mini-zdarma?kod=' + code, draft_status: QRV.auto_send_mail ? 'approved' : 'pending' }); return { ok: true, code, draft_status: x.draft_status }; };
+
+// Zálohy témat: ukázka pro audit vzhledu.
+const ZAL_NOW = Date.now(), zm = m => new Date(ZAL_NOW - m * 60000).toISOString();
+const ZAL = { at: zm(0), last_run_at: zm(3), enabled: true, stored_bytes: 187_000_000, last_result: { errors: [], more: false },
+  restores: [{ id: 1, snapshot_id: 3, name: 'Obnoveno: Funnel 2.10 – záloha bez Vánoc (18.12. 15:40)', status: 'done', new_theme_id: 203900000000, requested_at: zm(40), error: null }],
+  themes: [
+    { theme_id: 1, name: 'Funnel 2.11 – Vánoce do 22.12. + 60×80', role: 'MAIN', gone_at: null, versions: [
+      { id: 5, name: 'Funnel 2.11 – Vánoce do 22.12. + 60×80', taken_at: zm(12), files: 612, bytes: 148_000_000 },
+      { id: 4, name: 'Funnel 2.11 – Vánoce do 22.12. + 60×80', taken_at: zm(95), files: 611, bytes: 147_900_000 },
+      { id: 2, name: 'Funnel 2.7 – bez Vánoc', taken_at: zm(400), files: 605, bytes: 146_000_000 }] },
+    { theme_id: 2, name: 'Funnel 2.10 – záloha bez Vánoc', role: 'UNPUBLISHED', gone_at: zm(70), versions: [
+      { id: 3, name: 'Funnel 2.10 – záloha bez Vánoc', taken_at: zm(200), files: 608, bytes: 147_000_000 }] },
+    { theme_id: 3, name: 'Funnel 2.9 – dárkový list (Claude, 17.12.)', role: 'UNPUBLISHED', gone_at: null, versions: [
+      { id: 1, name: 'Funnel 2.9 – dárkový list (Claude, 17.12.)', taken_at: zm(900), files: 598, bytes: 140_000_000 }] },
+  ] };
+export const themeBackups = () => wait(ZAL);
+export const themeRestore = async id => ({ ok: true, id: 2, name: 'Obnoveno: ukázka' });

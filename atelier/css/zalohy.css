@@ -1,0 +1,24 @@
+/* Zálohy Shopify témat (screens/zalohy.js) */
+.zal-list { display: grid; gap: 10px; }
+.zal-theme { padding: 0; overflow: hidden; }
+.zal-theme.is-gone { border: 1px dashed color-mix(in srgb, currentColor 30%, transparent); box-shadow: none; }
+.zal-head { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 14px 16px; min-height: 56px; cursor: pointer; }
+.zal-head > svg { grid-row: 1 / span 2; grid-column: 2; color: var(--ink-3, #888); }
+.zal-head:focus-visible { outline: 2px solid var(--brand, #EA653F); outline-offset: -2px; border-radius: inherit; }
+.zal-name { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.zal-name b { min-width: 0; max-width: 100%; }
+.zal-versions { list-style: none; margin: 0; padding: 0 16px 8px; border-top: 1px solid var(--line, rgba(0,0,0,.08)); }
+.zal-versions li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line, rgba(0,0,0,.06)); }
+.zal-versions li:last-child { border-bottom: 0; }
+.zal-vinfo { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.zal-versions .btn { flex: none; min-height: 40px; }
+.zal-restore { display: grid; gap: 6px; margin-bottom: 14px; }
+.zal-restore.is-running { border-color: var(--brand, #EA653F); }
+.zal-row { display: flex; align-items: center; gap: 10px; justify-content: space-between; min-width: 0; }
+.zal-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.zal-alert { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 14px; border-color: var(--warn); background: var(--warn-soft); }
+.zal-alert > svg { flex: none; color: var(--warn); margin-top: 2px; }
+.zal-alert p { margin: 4px 0 0; }
+.zal-warn { color: var(--bad); }
+.zal-errs, .zal p.small.muted { display: flex; gap: 6px; align-items: flex-start; }
+.zal-foot { margin-top: 18px; }
