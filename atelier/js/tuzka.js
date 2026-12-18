@@ -9,6 +9,8 @@ import { WRITES } from './config.js';
 // Several conversations at once: a new one never waits for (or wipes) one that is still answering.
 let seq = 0, curId = 0;
 const mk = () => ({ id: ++seq, log: [], busy: false, draft: '', title: '' }); // log: { role: 'user'|'assistant'|'looked'|'error', text }
+// Text sometimes arrives with HTML entities ("Dobr&#253;"); show real letters (Jakub 18. 12.).
+const unent = t => String(t || '').replace(/&#(x?)([0-9a-f]+);/gi, (_, x, n) => String.fromCodePoint(parseInt(n, x ? 16 : 10))).replace(/&(nbsp|amp|lt|gt|quot|apos);/g, (_, n) => ({ nbsp: '\u00a0', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[n]));
 export const chats = [mk()];
 curId = chats[0].id;
 export const current = () => chats.find(c => c.id === curId) || chats[0];
@@ -30,8 +32,8 @@ let loaded = false, loading = false, fails = 0, saveT = null, who = '', gen = 0;
 const slim = c => ({ title: c.title, draft: c.draft || '', log: c.log.filter(m => !m.pending).slice(-60).map(m => ({ role: m.role, text: String(m.text || '').slice(0, 12000),
   ...(m.q ? { q: String(m.q).slice(0, 400) } : {}), ...(m.proposals?.length ? { proposals: m.proposals.map(p => ({ ...p })) } : {}), ...(m.kreativy ? { kreativy: { ...m.kreativy } } : {}) })) });
 function revive(v) { // a step that was running when the page closed has an unknown outcome: never offer a blind retry without saying so
-  return (v?.chats || []).filter(c => c?.log?.length).slice(0, 8).map(c => ({ ...mk(), title: String(c.title || ''), draft: String(c.draft || ''),
-    log: c.log.map(m => ({ ...m, proposals: m.proposals?.map(p => p.state === 'busy' ? { ...p, state: 'new', error: 'Stránka se zavřela během provádění. Než to zkusíte znovu, ověřte, jestli se krok neprovedl.' } : p) })) }));
+  return (v?.chats || []).filter(c => c?.log?.length).slice(0, 8).map(c => ({ ...mk(), title: unent(c.title), draft: String(c.draft || ''),
+    log: c.log.map(m => ({ ...m, text: m.role === 'user' ? unent(m.text) : m.text, proposals: m.proposals?.map(p => p.state === 'busy' ? { ...p, state: 'new', error: 'Stránka se zavřela během provádění. Než to zkusíte znovu, ověřte, jestli se krok neprovedl.' } : p) })) }));
 }
 function adopt(v) {
   const got = revive(v); if (!got.length) return false;
@@ -125,7 +127,7 @@ const TOOLS = [
 ];
 
 export async function send(text, c = current()) {
-  load(); text = String(text || '').trim();
+  load(); text = unent(text).trim();
   if (!text || c.busy) return;
   c.draft = ''; if (!c.title) c.title = text.slice(0, 40);
   c.log.push({ role: 'user', text }); save();

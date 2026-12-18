@@ -32,6 +32,7 @@
   .table-wrap:not(.m-keep):not(:has(th.r)) .table tr:last-child { border-bottom: 0; }
   .table-wrap:not(.m-keep):not(:has(th.r)) .table td { display: block; padding: 0; border: 0; white-space: normal; min-width: 0; max-width: 100%; width: auto; text-align: left; }
   .table-wrap:not(.m-keep):not(:has(th.r)) .table td:empty { display: none; }
+  .table-wrap:not(.m-keep):not(:has(th.r)) .table td.gls-cust { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; } /* jméno a město se neslévají */
   .table-wrap:not(.m-keep):not(:has(th.r)) .table td.r { margin-left: auto; }
   .table-wrap:not(.m-keep):not(:has(th.r)) .table tbody tr.click td { border-radius: 0 !important; background: none !important; }
   .table-wrap:not(.m-keep):not(:has(th.r)) .table td:last-child:has(.btn) { width: 100%; display: flex; gap: 6px; flex-wrap: wrap; }

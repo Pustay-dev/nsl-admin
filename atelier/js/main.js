@@ -29,7 +29,7 @@ import { gateHtml } from './screens/prihlaseni.js';
 import { auth, init as authInit, signIn, verifyTotp, signOut } from './auth.js';
 import { mode, data } from './data/index.js';
 import { CONNECTED, LIVE } from './config.js';
-import { peek, beginRender } from './remote.js';
+import { peek, beginRender, hydrate } from './remote.js';
 import { syncFlaps } from './flap.js';
 import { act as rtAct, caretGet, caretSet } from './richtext.js';
 import { available as tuzkaOn } from './tuzka.js';
@@ -354,6 +354,8 @@ document.addEventListener('keydown', e => {
 // a style image that fails to load leaves the plain tile behind it
 document.addEventListener('error', e => { if (e.target instanceof HTMLImageElement) e.target.classList.add('img-failed'); }, true);
 
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {}); // kód offline + vždy aktuální
+await hydrate(); // saved data from last time: first screen shows at once, then refreshes
 authInit();
 startTasksSync();
 render();
