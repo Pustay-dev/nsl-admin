@@ -16,7 +16,7 @@ const CHANNELS = [['meta', 'Meta (FB/IG)'], ['direct', 'Přímo'], ['organic_sea
 const CH = Object.fromEntries(CHANNELS);
 const DEV = { mobile: 'Telefon', desktop: 'Počítač', tablet: 'Tablet' };
 const sinceDays = () => Math.max(1, Math.ceil((Date.now() - new Date(FUNNEL_SINCE).getTime()) / 864e5));
-const st = () => (ui.f.kk ||= { range: 'since', channel: '', device: '', visitor: '', styles: 'popular', metric: 'generated', hours: 'generated', fresh: 0 });
+const st = () => (ui.f.kk ||= { range: 'since', channel: '', device: '', visitor: '', styles: 'score', metric: 'generated', hours: 'generated', fresh: 0 });
 const dm = d => { const x = new Date(d); return x.getDate() + '.' + NB + (x.getMonth() + 1) + '.'; };
 const p1 = (a, b) => (b ? (Math.round((a / b) * 1000) / 10).toLocaleString('cs-CZ') + NB + '%' : '–');
 const seg = (act, cur, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" aria-pressed="${cur === v}" data-act="${act}" data-arg="${esc(v)}">${l}</button>`).join('')}</div>`;
@@ -40,16 +40,38 @@ function trend(daily, m) {
       <span class="kk-day">${i % step === 0 ? esc(dm(d.day)) : ''}</span></div>`).join('')}</div>`;
 }
 
+// Hodnocení stylu: kolik Kč styl vydělal navíc (+) nebo méně (−) proti průměrnému stylu se stejným počtem lidí.
+// Tržba na člověka je vyhlazená k průměru (K lidí „průměrného“ stylu navíc), takže styl s pár lidmi zůstane blízko nuly
+// a velké skóre dostane jen styl, který je zároveň populární a vydělává líp (nebo hůř) než ostatní.
+const K = 100;
+function scored(list) {
+  const ses = list.reduce((a, r) => a + (r.sessions || 0), 0), rev = list.reduce((a, r) => a + (r.revenue || 0), 0);
+  const avg = ses ? rev / ses : 0;
+  return list.map(s => ({ ...s, conv: s.sessions ? s.buyers / s.sessions : 0,
+    score: s.sessions ? (s.sessions / (s.sessions + K)) * ((s.revenue || 0) - s.sessions * avg) : 0 }));
+}
+const sc = v => (v >= 0 ? '+' : '−') + kc(Math.abs(Math.round(v)));
+
 function styles(list, mode) {
   const MIN = 30; // styl s méně lidmi nechává konverzi náhodě
-  const rows = list.map(s => ({ ...s, conv: s.sessions ? s.buyers / s.sessions : 0 }));
+  const rows = scored(list);
+  if (mode === 'score') {
+    const all = [...rows].sort((a, b) => b.score - a.score), top = all.slice(0, 6), low = all.length > 9 ? all.slice(-3) : [];
+    const mx = Math.max(1, ...all.map(r => Math.abs(r.score)));
+    const row = (r, i) => `<div class="kk-row"><span class="trunc"><span class="muted">${i}.</span> ${esc(r.name)}</span><b>${sc(r.score)}</b>
+      <span class="kk-bar"><i data-css="width:${Math.max(3, (Math.abs(r.score) / mx) * 100)}%${r.score < 0 ? ';background:var(--bad-dot)' : ''}"></i></span>
+      <span class="muted small kk-sub">${num(r.sessions)} lidí zkusilo · ${num(r.buyers)} koupilo (${p1(r.buyers, r.sessions)}) · ${kc(r.revenue)}</span></div>`;
+    return `<div class="kk-styles">${top.map((r, i) => row(r, i + 1)).join('') || '<p class="muted">Zatím bez dat.</p>'}
+      ${low.length ? `<h3 class="kk-h3">Nejvíc ztrácí</h3>${low.map((r, i) => row(r, all.length - low.length + i + 1)).join('')}` : ''}</div>
+      <p class="muted small kk-note">Skóre = o kolik Kč styl vydělal víc (+) nebo míň (−) než průměrný styl při stejném počtu lidí. Styly s málo lidmi zůstávají blízko nuly.</p>`;
+  }
   const key = mode === 'convert' ? r => r.conv : mode === 'revenue' ? r => r.revenue : r => r.generated;
   const shown = (mode === 'convert' ? rows.filter(r => r.sessions >= MIN) : rows).sort((a, b) => key(b) - key(a)).slice(0, 8);
   const mx = Math.max(1e-9, ...shown.map(key));
   const val = r => (mode === 'convert' ? p1(r.buyers, r.sessions) : mode === 'revenue' ? kc(r.revenue) : num(r.generated));
   return `<div class="kk-styles">${shown.map((r, i) => `<div class="kk-row"><span class="trunc"><span class="muted">${i + 1}.</span> ${esc(r.name)}</span><b>${val(r)}</b>
     <span class="kk-bar"><i data-css="width:${Math.max(3, (key(r) / mx) * 100)}%"></i></span>
-    <span class="muted small kk-sub">${num(r.sessions)} lidí zkusilo · ${num(r.buyers)} koupilo · ${num(r.orders)} portrétů · ${kc(r.revenue)}</span></div>`).join('') || '<p class="muted">Zatím bez dat.</p>'}</div>
+    <span class="muted small kk-sub">${num(r.sessions)} lidí zkusilo · ${num(r.buyers)} koupilo · ${num(r.orders)} portrétů · ${kc(r.revenue)} · skóre ${sc(r.score)}</span></div>`).join('') || '<p class="muted">Zatím bez dat.</p>'}</div>
     ${mode === 'convert' ? `<p class="muted small kk-note">Jen styly, které zkusilo aspoň ${MIN} lidí, ať konverzi nehýbe náhoda.</p>` : ''}`;
 }
 
@@ -122,7 +144,7 @@ function render() {
       <section class="card"><div class="card-head"><h2>Den po dni</h2>${seg('kk-metric', f.metric, METRICS)}</div>${trend(daily, f.metric)}</section>
     </div>
     <div class="kk-two">
-      <section class="card"><div class="card-head"><h2>Styly</h2>${seg('kk-styles', f.styles, [['popular', 'Nejoblíbenější'], ['convert', 'Nejvíc konvertující'], ['revenue', 'Tržby']])}</div>${styles(a.styles || [], f.styles)}</section>
+      <section class="card"><div class="card-head"><h2>Styly</h2>${seg('kk-styles', f.styles, [['score', 'Hodnocení'], ['popular', 'Nejoblíbenější'], ['convert', 'Konverze'], ['revenue', 'Tržby']])}</div>${styles(a.styles || [], f.styles)}</section>
       <section class="card"><div class="card-head"><h2>Kolik pokusů, tolik kupců</h2></div>${attempts(a.attempts || [])}
         <p class="muted small kk-note">Podíl lidí, kteří koupili, podle počtu portrétů, které si nechali nakreslit.</p></section>
     </div>
