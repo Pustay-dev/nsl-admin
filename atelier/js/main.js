@@ -24,6 +24,7 @@ import zpetnaVazba from './screens/zpetna-vazba.js';
 import gls from './screens/gls.js';
 import tisk from './screens/tisk.js';
 import chat from './screens/chat.js';
+import { maybeAsk as pushAsk, initPush } from './push.js';
 import { tabbarHtml, moreHtml as moreSheet, menuScreen, act as mobileAct } from './mobile.js';
 import { gateHtml } from './screens/prihlaseni.js';
 import { auth, init as authInit, signIn, verifyTotp, signOut } from './auth.js';
@@ -355,10 +356,13 @@ document.addEventListener('keydown', e => {
 // a style image that fails to load leaves the plain tile behind it
 document.addEventListener('error', e => { if (e.target instanceof HTMLImageElement) e.target.classList.add('img-failed'); }, true);
 
-// Service worker je vypnutý (iPhone 18. 12.): kdo ho má, ten se ho zbaví.
-if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
+// Starý cachovací service worker (sw.js) je vypnutý (iPhone 18. 12.): kdo ho má, ten se ho zbaví.
+// push-sw.js (jen notifikace, bez cache) zůstává.
+if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => { const u = (r.active || r.waiting || r.installing)?.scriptURL || ''; if (!/push-sw\.js/.test(u)) r.unregister(); })).catch(() => {});
 await hydrate(); // saved data from last time: first screen shows at once, then refreshes
 authInit();
 startTasksSync();
 render();
+initPush();
+onUi(pushAsk); pushAsk();
 renderToasts();

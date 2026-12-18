@@ -18,6 +18,8 @@ Lokálně běží ukázková data (`?data=mock`), živá data jen na admin.pusta
 
 ## Nasazení
 - Push na gh-pages; CDN drží soubory ~10 min, ověřuj s `?x=čas`.
-- `atelier/sw.js` (service worker): kód se vždy ověří u serveru, písma a obrázky z telefonu. Při změně cest ve `fonts/` nebo `img/` změň název souboru nebo zvedni `C` v sw.js.
+- `atelier/sw.js` je VYPNUTÝ (18. 12. zablokoval iPhone), sám se odinstaluje. Necachovat přes service worker.
+- `atelier/push-sw.js` = jen notifikace (push, notificationclick), ŽÁDNÝ fetch handler ani cache. Registruje ho `js/push.js` až po zapnutí upozornění. Backend: `admin_push_*` RPC, fronta `private.push_outbox`, Edge `atelier-push` (VAPID klíč v Supabase Vault), triggery na Chat a Inbox. Nastavení v `admin_profiles.prefs.notify` ({chat, inbox, muted:[id konverzací]}).
+- Aplikace na plochu: `atelier/manifest.webmanifest`, ikony `img/app-*.png`, `apple-touch-icon.png`.
 - Data se ukládají v telefonu (IndexedDB `atelier-cache`, `js/remote.js`), při odhlášení se smažou.
 - Na gh-pages zapisuje víc vláken: před pushem `git fetch` a rebase, jeden zapisovatel na soubor.

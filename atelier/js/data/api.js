@@ -97,6 +97,7 @@ const MESSAGES = {
   LESSON_DUPLICATE: 'Tohle už Tužka umí.',
   LESSON_LIMIT_REACHED: 'Tužka už má 60 aktivních pravidel. Nějaké vypněte.',
   LESSON_NOT_FOUND: 'Pravidlo už neexistuje.',
+  PUSH_BAD_ENDPOINT: 'Tenhle prohlížeč poslal neznámou adresu pro upozornění.',
 };
 export class ApiError extends Error { constructor(code) { super(MESSAGES[code] || code); this.code = code; } }
 const codeOf = err => { const m = String(err?.message || err || 'REQUEST_FAILED'); return (m.match(/[A-Z][A-Z0-9_]{5,}/) || [m])[0]; };
@@ -679,3 +680,9 @@ export async function changePassword(password) {
   const { error } = await (await sb()).auth.updateUser({ password });
   if (error) throw new Error(/same|different/i.test(error.message) ? 'Nové heslo musí být jiné než současné.' : /weak|short|least/i.test(error.message) ? 'Heslo je moc slabé. Zkuste delší.' : error.message);
 }
+
+// Notifikace (Web Push), 18. 12.: odběry zařízení + zkušební upozornění. Nastavení v admin_profiles.prefs.notify.
+export const pushKey = () => rpc('admin_push_key');
+export const pushSubscribe = (endpoint, p256dh, auth, ua) => rpc('admin_push_subscribe', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_ua: ua || null });
+export const pushUnsubscribe = endpoint => rpc('admin_push_unsubscribe', { p_endpoint: endpoint });
+export const pushTest = () => rpc('admin_push_test');

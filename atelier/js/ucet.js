@@ -5,6 +5,7 @@ import { esc } from './format.js';
 import { icon } from './icons.js';
 import { mode, data } from './data/index.js';
 import { auth, signOut } from './auth.js';
+import { accountSection as pushSection, act as pushAct } from './push.js';
 
 export const brand = (where = 'rail') => `<a class="brand brand-${where}" href="#/dnes" aria-label="nechsenakreslit.cz admin, úvod" data-el="logo">
   <img class="logo-img logo-l" src="img/logo.webp" alt="" width="560" height="123"><img class="logo-img logo-d" src="img/logo-dark.webp" alt="" width="560" height="123"><img class="logo-fav" src="favicon.svg" alt="" width="32" height="32">${where === 'rail' ? '<span class="brand-tag">admin</span>' : ''}</a>`;
@@ -88,6 +89,7 @@ function dialog() {
         <div class="field"><label>Přihlašovací e-mail</label><div class="ucet-mail">${esc(p.email)}</div></div>
         <div class="ucet-row"><button class="btn btn-primary" ${draft.busy ? 'disabled' : ''}>Uložit profil</button></div>
       </form>` : ''}
+      ${pushSection()}
       <section class="ucet-vzhled" aria-label="Vzhled">
         ${mode === 'api' ? '<h3 id="ucet-vz-t">Vzhled</h3>' : ''}
         ${segs('Režim', 'theme', [['light', 'Světlý'], ['dark', 'Tmavý'], ['auto', 'Podle systému']])}
@@ -123,6 +125,7 @@ function shrink(file) {
 }
 
 export const act = {
+  ...pushAct,
   'ucet-look': el => { const [k, v] = el.dataset.arg.split(':'); setLook({ [k]: v }); refresh(); },
   ucet: () => { draft.foto = undefined; draft.err = ''; draft.busy = false; load(true); set({ modal: { type: 'ucet', html: dialog } }); },
   'ucet-foto': async el => { const f = el.files?.[0]; if (!f) return; try { draft.foto = await shrink(f); draft.err = ''; } catch (e) { draft.err = e.message; } refresh(); },
