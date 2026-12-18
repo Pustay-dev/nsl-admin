@@ -36,3 +36,27 @@
 /* co je jen pro počítač / jen pro telefon */
 @media (max-width: 640px) { .m-hide { display: none !important; } }
 @media (min-width: 641px) { .m-only { display: none !important; } }
+/* Tabulky na telefonu = karty: bez hlavičky, buňky za sebou, prázdné pryč, nic neujíždí do strany. */
+@media (max-width: 640px) {
+  .table-wrap:not(.m-keep):not(:has(th.r)) { overflow: visible; margin: 0; padding: 0; }
+  .table-wrap:not(.m-keep):not(:has(th.r)) .table { display: block; width: 100%; }
+  .table-wrap:not(.m-keep):not(:has(th.r)) .table thead { display: none; }
+  .table-wrap:not(.m-keep):not(:has(th.r)) .table tbody { display: flex; flex-direction: column; }
+  .table-wrap:not(.m-keep):not(:has(th.r)) .table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
+  .table-wrap:not(.m-keep):not(:has(th.r)) .table tr:last-child { border-bottom: 0; }
+  .table-wrap:not(.m-keep):not(:has(th.r)) .table td { display: block; padding: 0; border: 0; white-space: normal; min-width: 0; max-width: 100%; width: auto; text-align: left; }
+  .table-wrap:not(.m-keep):not(:has(th.r)) .table td:empty { display: none; }
+  .table-wrap:not(.m-keep):not(:has(th.r)) .table td.r { margin-left: auto; }
+  .table-wrap:not(.m-keep):not(:has(th.r)) .table tbody tr.click td { border-radius: 0 !important; background: none !important; }
+  .table-wrap:not(.m-keep):not(:has(th.r)) .table td:last-child:has(.btn) { width: 100%; display: flex; gap: 6px; flex-wrap: wrap; }
+  .table-wrap:not(.m-keep):not(:has(th.r)) .table .tisk-sep { border-bottom: 2px solid var(--line-2); padding-bottom: 6px; }
+  .table-wrap:not(.m-keep):not(:has(th.r)) .table .tisk-sep td { padding: 0 !important; border: 0 !important; }
+  .table-wrap:not(.m-keep):not(:has(th.r)) .table .tisk-acts { text-align: left; }
+}
+/* Kratší texty na telefonu: vysvětlivky a nápovědy pod tabulkami jen na počítači. */
+@media (max-width: 640px) {
+  .page-head .lede > br + .muted, .page-head .lede > br, .gls-foot { display: none; }
+  .page-head .lede { font-size: var(--fs-14); }
+  .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .tisk-add .input { min-width: 0; }
+}
