@@ -45,6 +45,11 @@ const convEmoji = c => c.msgs.some(m => m.nalada === 'angry') ? ['😠', 'Naštv
 const view = () => (ui.f.inbox === 'unread' ? (ui.f.inbox = 'open') : (ui.f.inbox ||= 'open'));
 const br = s => esc(s).replace(/\n/g, '<br>');
 const ed = () => (ui.f.inEdit ||= {}); // per draft: { subject, body, actions:Set }
+// Unsent edits survive a reload or a new version of Ateliér (Jakub 18. 12.): kept on this device per draft until sent.
+const KEEP = 'atelier.inbox.edit:';
+const kept = id => { try { return JSON.parse(localStorage.getItem(KEEP + id) || 'null'); } catch { return null; } };
+const keep = (id, e) => { try { localStorage.setItem(KEEP + id, JSON.stringify({ subject: e.subject, body: e.body, at: Date.now() })); } catch { /* full or private */ } };
+const unkeep = id => { try { localStorage.removeItem(KEEP + id); } catch { /* ignore */ } };
 const nw = () => (ui.f.inNew ||= {}); // per message: a new message written by hand or by Tužka
 // Full-screen picture with a close button (Esc, click outside or ×).
 const grow = el => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight + 2, 520) + 'px'; }; // reply box follows its text
@@ -246,7 +251,7 @@ function conversation(id, all) {
   const live = liveMsg ? liveMsg.koncepty.find(k => k.stav === 'pending' && k.id) : null;
   // A draft Tužka wrote in the background brings its plan along: show it as if she had just proposed it here.
   if (live?.tuzka) { const t = tz(c.key); if (t.from !== live.id && !t.busy) { t.from = live.id; t.shrnuti = live.tuzka.shrnuti || ''; t.kroky = (live.tuzka.kroky || []).map(p => ({ ...p, on: true, state: '' })); } }
-  const e = live ? (ed()[live.id] ||= { subject: brandSubject(live.predmet || liveMsg.predmet, liveMsg.objednavka || c.objednavky[0]), body: live.text || '', actions: [], files: [...(live.soubory_odpovedi || [])] }) : null;
+  const e = live ? (ed()[live.id] ||= (k => ({ subject: k?.subject ?? brandSubject(live.predmet || liveMsg.predmet, liveMsg.objednavka || c.objednavky[0]), body: k?.body ?? (live.text || ''), restored: !!k, actions: [], files: [...(live.soubory_odpovedi || [])] }))(kept(live.id))) : null;
   const openIds = c.open.map(m => m.id), others = live ? openIds.filter(x => x !== liveMsg.id && (c.msgs.find(m => m.id === x)?.stav !== 'drafting')) : [];
   const subjects = new Set();
   const timeline = ms.map(m => { const subj = (m.predmet || '').replace(/^(re|fwd?|aw):\s*/i, '').trim(), showSubj = ms.length > 1 && !subjects.has(subj); subjects.add(subj);
@@ -273,6 +278,7 @@ function conversation(id, all) {
   ${custCard(c)}
     ${live ? `<form class="composer" data-submit="in-approve" data-arg="${esc(liveMsg.id)}" data-draft="${esc(live.id)}" data-key="${esc(c.key)}" data-others="${esc(others.join(','))}" data-el="schvaleni-odpovedi">
       <div class="subj-row"><input class="input input-sm" id="in-subj" aria-label="Předmět" placeholder="Předmět" data-k="in-subj" data-input="in-subj" data-arg="${esc(live.id)}" value="${esc(e.subject)}" maxlength="300"></div>
+      ${e.restored ? `<p class="muted tiny in-kept">Rozepsaná verze z tohoto zařízení. <button type="button" class="link" data-act="in-unkeep" data-arg="${esc(live.id)}">Vrátit koncept od Tužky</button></p>` : ''}
       ${editor('in-body', e.body, `data-input="in-body" data-arg="${esc(live.id)}" maxlength="8000"`, 'Odpověď zákazníkovi')}
       ${(live.akce || []).filter(a => a.stav === 'proposed').length ? `<fieldset class="rv-checks"><legend class="sr">Navržené akce</legend>${live.akce.filter(a => a.stav === 'proposed').map(a => `<label class="check"><input type="checkbox" data-change="in-action" data-draft="${esc(live.id)}" data-arg="${esc(a.id)}" ${e.actions.includes(a.id) ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span>${esc(AKCE[a.druh] || a.druh)}${akceCastka(a)}</span></label>`).join('')}</fieldset>` : ''}
       ${data.supportUpload && (e.files.length || e.busy) ? `<div class="att-pick">${files(e.files, live.id)}${e.busy ? '<span class="muted small">Nahrávám…</span>' : ''}</div>` : ''}
@@ -335,6 +341,7 @@ export default {
       catch (err) { toast(err.message || 'Nahrání se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
       finally { e.busy = false; set({}); }
     },
+    'in-unkeep': el => { unkeep(el.dataset.arg); delete ed()[el.dataset.arg]; set({}); },
     'in-file-x': el => { const e = ed()[el.dataset.draft]; if (!e || e.sending) return; e.files.splice(Number(el.dataset.arg), 1); set({}); },
     'in-action': el => { const e = ed()[el.dataset.draft]; if (!e) return; e.actions = el.checked ? [...new Set([...e.actions, el.dataset.arg])] : e.actions.filter(x => x !== el.dataset.arg); },
     'in-new': el => { const id = el.dataset.arg; newForm({ id, predmet: use('message:' + id, () => data.message(id)).data?.predmet }); nw()[id].open = true; set({}); setTimeout(() => document.querySelector('[data-k="nw-body"]')?.focus(), 0); },
@@ -363,7 +370,7 @@ export default {
         if (t.sending || tz(key) !== t) { toast('Odpověď se mezitím odeslala, návrh Tužky jsem zahodil.', { ico: 'alert', ms: 6000 }); return; }
         t.shrnuti = r.shrnuti; t.kroky = r.kroky.map(p => ({ ...p, on: true, state: '' }));
         const live = el.dataset.live, last = el.dataset.last;
-        if (live && ed()[live]) ed()[live].body = r.text;
+        if (live && ed()[live]) { ed()[live].body = r.text; keep(live, ed()[live]); }
         else { const m = use('message:' + last, () => data.message(last)).data; const f = nw()[last] ||= { subject: brandSubject(m?.predmet, m?.objednavka), body: '', hint: '', busy: '' }; f.open = true; f.body = r.text; }
       } catch (err) { toast(err.message || 'Tužka teď odpověď nepřipravila.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
       finally { t.busy = false; set({}); }
@@ -394,7 +401,7 @@ export default {
       let ok = false;
       try { if (!(await runPlan(form.dataset.key))) return;
         if (data.supportDraftFiles) await data.supportDraftFiles(id, e.files); // always, an empty list too: clears files saved by an earlier failed attempt
-        await data.supportApprove(id, subject, body, actions); delete ed()[id]; delete (ui.f.inTz || {})[form.dataset.key];
+        await data.supportApprove(id, subject, body, actions); delete ed()[id]; unkeep(id); delete (ui.f.inTz || {})[form.dataset.key];
         const others = (form.dataset.others || '').split(',').filter(Boolean);
         for (const o of others) await data.supportSetStatus(o, 'answered').catch(() => {});
         ok = true; toast('Schváleno, odpověď odejde do minuty', { ico: 'send' }); reload('inbox'); reload('message'); reload('overview'); }
@@ -426,7 +433,7 @@ export default {
     'nw-subj': el => { const f = nw()[el.dataset.arg]; if (f) { const had = !!f.subject.trim(); f.subject = el.value; if (had !== !!el.value.trim()) set({}); } },
     'tz-note': el => { tz(el.dataset.arg).note = el.value; },
     'nw-body': el => { grow(el); const f = nw()[el.dataset.arg]; if (f) { const had = !!f.body.trim(); f.body = el.value; if (had !== !!el.value.trim()) set({}); } },
-    'in-subj': el => { const e = ed()[el.dataset.arg]; if (e) { const had = !!e.subject.trim(); e.subject = el.value; if (had !== !!el.value.trim()) set({}); } },
-    'in-body': el => { grow(el); const e = ed()[el.dataset.arg]; if (e) { const had = !!e.body.trim(); e.body = el.value; if (had !== !!el.value.trim()) set({}); } },
+    'in-subj': el => { const e = ed()[el.dataset.arg]; if (e) { const had = !!e.subject.trim(); e.subject = el.value; keep(el.dataset.arg, e); if (had !== !!el.value.trim()) set({}); } },
+    'in-body': el => { grow(el); const e = ed()[el.dataset.arg]; if (e) { const had = !!e.body.trim(); e.body = el.value; keep(el.dataset.arg, e); if (had !== !!el.value.trim()) set({}); } },
   },
 };
