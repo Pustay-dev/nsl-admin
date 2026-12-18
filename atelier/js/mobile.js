@@ -72,6 +72,7 @@ function build() {
     <div class="wheel-o"><span class="wheel-disc" data-wd aria-hidden="true"></span></div>
     <div class="wheel-track"><div class="wheel-o" data-base role="tablist" aria-label="Rychlá navigace"></div></div>
     <div class="wheel-o"><span class="wheel-lens-bg" data-lens></span><div class="wheel-lens" data-lens aria-hidden="true"><div class="wheel-lens-o" data-copies></div></div></div>
+    <div class="wheel-o wheel-nums" data-nums aria-hidden="true"></div>
   </div><button type="button" class="wheel-edit" data-wedit>${icon('grid', 14)}Upravit kolečko</button>`;
   document.body.append(el); D.el = el;
   el.addEventListener('pointerdown', down); el.addEventListener('contextmenu', e => e.preventDefault());
@@ -79,33 +80,35 @@ function build() {
 // Položky se nikdy nepřekreslují celé: podle id se jen doplní, odeberou nebo změní obsah (žádné probliknutí při navigaci).
 function sync() {
   if (!D.el) build();
-  const base = D.el.querySelector('[data-base]'), copies = D.el.querySelector('[data-copies]'), seen = new Set();
+  const base = D.el.querySelector('[data-base]'), copies = D.el.querySelector('[data-copies]'), nums = D.el.querySelector('[data-nums]'), seen = new Set();
   D.items.forEach((n, i) => {
     const c = countOf(n), dot = !c && n.dot?.(), key = `${n.icon}|${n.label}|${c}|${dot ? 1 : 0}`;
     let e = D.nodes.get(n.id);
     if (!e) {
-      e = { b: document.createElement('button'), c: document.createElement('span') };
-      e.b.type = 'button'; e.b.className = n.id === 'chat' ? 'wi is-main' : 'wi'; e.b.setAttribute('role', 'tab'); e.c.className = 'wc';
-      base.append(e.b); copies.append(e.c); D.nodes.set(n.id, e);
+      e = { b: document.createElement('button'), c: document.createElement('span'), n: document.createElement('span') };
+      e.b.type = 'button'; e.b.className = n.id === 'chat' ? 'wi is-main' : 'wi'; e.b.setAttribute('role', 'tab'); e.c.className = 'wc'; e.n.className = 'wn';
+      base.append(e.b); copies.append(e.c); nums.append(e.n); D.nodes.set(n.id, e);
     }
     if (e.key !== key) {
       e.key = key;
       const extra = `${badge(c)}${dot ? '<i class="dk-dot"></i>' : ''}`;
-      e.b.innerHTML = `<span class="wi-ic">${icon(n.icon, 22)}${extra}</span><span class="wi-l">${esc(short(n.label))}</span>`;
-      e.c.innerHTML = `${icon(n.icon, 22)}${extra}`;
+      // Odznak je ve vlastní vrstvě NAD čočkou: neořízne ho výřez čočky a nic ho nepřekryje (Jakub 18. 12.).
+      e.b.innerHTML = `<span class="wi-ic">${icon(n.icon, 22)}</span><span class="wi-l">${esc(short(n.label))}</span>`;
+      e.c.innerHTML = icon(n.icon, 22);
+      e.n.innerHTML = extra;
       e.b.setAttribute('aria-label', `${n.label}${c ? ', ' + c : ''}`);
     }
     e.i = i; e.b.dataset.wi = i; seen.add(n.id);
-    const cur = i === D.cur; e.b.classList.toggle('is-cur', cur); e.b.setAttribute('aria-selected', String(cur));
+    const cur = i === D.cur; e.b.classList.toggle('is-cur', cur); e.n.classList.toggle('is-cur', cur); e.b.setAttribute('aria-selected', String(cur));
   });
-  for (const [id, e] of D.nodes) if (!seen.has(id)) { e.b.remove(); e.c.remove(); D.nodes.delete(id); }
+  for (const [id, e] of D.nodes) if (!seen.has(id)) { e.b.remove(); e.c.remove(); e.n.remove(); D.nodes.delete(id); }
   place();
 }
 // Jen transformace (kompozitor), žádné překreslení. Spodní vrstva i bílá kopie v čočce mají stejnou pozici.
 function place() {
   for (const e of D.nodes.values()) {
     const d = e.i - D.pos, a = d * STEP, x = R * Math.sin(a), y = R * (1 - Math.cos(a)), s = 1 - 0.1 * Math.min(1, Math.abs(d));
-    e.b.style.transform = e.c.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) scale(${s.toFixed(3)})`;
+    e.b.style.transform = e.c.style.transform = e.n.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) scale(${s.toFixed(3)})`;
   }
 }
 // Pružina podle Apple (response = jak rychle, damping 1 = bez zákmitu; po švihu 0,85 = lehký dojezd).

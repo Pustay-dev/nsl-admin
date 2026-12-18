@@ -55,3 +55,35 @@
 }
 @keyframes tray-in { from { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) { #layer .drawer { animation: none; transition: none; } }
+
+/* ---------- Stažení dolů = obnovit (Jakub 18. 12.: pryč s tlačítky Obnovit na telefonu) ---------- */
+.pull-ind { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 58px); z-index: 60; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--sheet); color: var(--brand, #EA653F); box-shadow: 0 8px 22px -8px rgb(39 33 30 / .45); transform: translate(-50%, -52px); opacity: 0; pointer-events: none;
+  transition: transform 320ms cubic-bezier(.32, .72, 0, 1), opacity 200ms; }
+.pull-ind.is-on:not(.is-spin) { transition: none; }
+.pull-ind.is-armed { color: #fff; background: var(--brand, #EA653F); }
+.pull-ind.is-spin svg { animation: pull-spin 700ms linear infinite; }
+@keyframes pull-spin { to { transform: rotate(360deg); } }
+@media (max-width: 640px) and (pointer: coarse) {
+  .page-head .actions [data-act$="-reload"] { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .pull-ind { transition: none; } .pull-ind.is-spin svg { animation-duration: 1.6s; } }
+
+/* ---------- Typografie na telefonu (Impeccable typeset): nic pod 12 px, klávesové zkratky na dotyku pryč ---------- */
+@media (pointer: coarse) { .kbd, kbd { display: none !important; } }
+@media (max-width: 640px) {
+  .pcode, .rv-code { font-size: 12px; }
+  .th2 .th-ords { font-size: 12px; }
+  .cm-t { font-size: 12px; }
+}
+
+/* iPhone přiblíží stránku, když má pole písmo pod 16 px, a sám ji už nevrátí (Jakub 18. 12. v Chatu). Na dotyku vždy 16 px,
+   i při menším písmu ve Vzhledu (zoom .92 by z 16 px udělal 14,7). */
+@media (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea, select { font-size: 16px !important; }
+  :root[data-font="s"] :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea, select) { font-size: 17.4px !important; }
+  .stamp { display: none; }
+}
+@media (max-width: 640px) and (pointer: coarse) {
+  .page-head .actions:not(:has(> :not([data-act$="-reload"]):not(.stamp))) { display: none; } /* zbyl jen schovaný Obnovit */
+}

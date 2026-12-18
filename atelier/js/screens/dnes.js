@@ -22,7 +22,7 @@ const greet = h => (h < 10 ? 'Dobré ráno' : h < 18 ? 'Dobrý den' : 'Dobrý ve
 function heroCard(o) {
   const n = o.vyroba?.awaiting_qc || 0, days = o.qc_po_dnech || [], max = Math.max(1, ...days.map(d => d.n));
   if (!n) return `<section class="card hero is-calm a-batch" data-el="fronta-kontroly" aria-labelledby="h-batch">
-      <div class="hero-copy"><span class="hero-kicker">${icon('check', 16)}Kontrola je prázdná</span>
+      <div class="hero-copy">
         <h2 id="h-batch">Nic nečeká na kontrolu</h2>
         <p class="hero-sub">Poslední předání tiskárně ${tShort(o.posledni_predani)}. Nové objednávky se tu objeví po přípravě tiskového souboru.</p>
         <div class="hero-actions"><a class="btn btn-lg btn-soft" href="#/objednavky/s/submitted">${icon('printer', 18)}Zobrazit v${NB}tiskárně</a></div></div>
@@ -30,7 +30,6 @@ function heroCard(o) {
   const late = hoursBetween(o.qc_nejstarsi, o.at) > 48;
   return `<section class="card hero a-batch" data-el="fronta-kontroly" aria-labelledby="h-batch">
     <div class="hero-copy">
-      <span class="hero-kicker">${icon('stack', 16)}Kontrola před tiskem</span>
       <h2 id="h-batch">${count(n, 'portrét čeká', 'portréty čekají', 'portrétů čeká')} na kontrolu</h2>
       <p class="hero-sub">Nejstarší čeká od ${tShort(o.qc_nejstarsi)}${late ? `, už ${age(o.qc_nejstarsi, o.at)}` : ''}. ${o.posledni_predani ? `Poslední předání tiskárně ${tShort(o.posledni_predani)}.` : ''}</p>
       <div class="hero-actions">
@@ -147,15 +146,14 @@ export default {
   title: () => 'Dnes',
   render() {
     const res = use('overview', data.overview), o = res.data, n = Date.now();
-    const head = lede => `<header class="page-head" data-el="hlavicka-dnes"><div class="titles"><p class="eyebrow">${esc(weekday(n))} ${dateLong(n)}</p><h1>Dnes</h1><p class="lede">${lede}</p></div>
-      <div class="actions">${o ? `<span class="muted small">${LIVE ? 'Živá data z' : 'Ukázková data z'} ${tShort(o.at)}</span>` : ''}<button type="button" class="btn" data-act="dnes-reload" ${res.busy ? 'disabled' : ''}>${icon('refresh', 18)}Obnovit</button></div></header>`;
+    const head = lede => `<header class="page-head" data-el="hlavicka-dnes"><div class="titles"><h1>Dnes</h1><p class="lede">${lede}</p></div>
+      <div class="actions">${o ? `<span class="muted small stamp">${esc(weekday(n))} ${dateLong(n)} · ${LIVE ? 'data z' : 'ukázková data z'} ${tShort(o.at)}</span>` : ''}<button type="button" class="btn" data-act="dnes-reload" ${res.busy ? 'disabled' : ''}>${icon('refresh', 18)}Obnovit</button></div></header>`;
     if (!o) return `<div class="page dnes">${head(res.status === 'error' ? 'Data se nepodařilo načíst.' : 'Načítám stav výroby a podpory…')}
       ${res.status === 'error' ? `<section class="card">${empty({ art: artSearch(), title: 'Data nejsou k dispozici', text: res.error?.message || '', action: '<button type="button" class="btn" data-act="dnes-reload">Zkusit znovu</button>' })}</section>` : ''}</div>`;
-    const q = o.vyroba?.awaiting_qc || 0, msgs = (o.podpora?.awaiting_approval || 0) + (o.podpora?.needs_review || 0), bits = [];
-    if (q) bits.push(`<b>${count(q, 'portrét', 'portréty', 'portrétů')}</b> čeká na kontrolu`);
-    if (msgs) bits.push(`<b>${count(msgs, 'zpráva', 'zprávy', 'zpráv')}</b> čeká na vás v${NB}podpoře`);
+    // The control queue count lives in the hero card right below, so the lede only says what the hero doesn't (Impeccable: no duplicated numbers).
+    const q = o.vyroba?.awaiting_qc || 0, msgs = (o.podpora?.awaiting_approval || 0) + (o.podpora?.needs_review || 0);
     const late = o.bez_gls?.starsi_5_dni || 0;
-    const lede = `${greet(new Date(n).getHours())}. ${bits.length ? bits.join(' a ') + '.' : 'Všechno je vyřízené.'}${late ? ` <span class="lede-warn">${icon('alert', 16)}${count(late, 'objednávka', 'objednávky', 'objednávek')} bez čísla GLS déle než ${o.approx ? 'týden' : '5' + NB + 'dní'}.</span>` : ''}`;
+    const lede = `${greet(new Date(n).getHours())}. ${msgs ? `<b>${count(msgs, 'zpráva čeká', 'zprávy čekají', 'zpráv čeká')}</b> v${NB}podpoře.` : q ? '' : 'Všechno je vyřízené.'}${late ? ` <span class="lede-warn">${icon('alert', 16)}${count(late, 'objednávka', 'objednávky', 'objednávek')} bez čísla GLS déle než ${o.approx ? 'týden' : '5' + NB + 'dní'}.</span>` : ''}`;
     return `<div class="page dnes">${head(lede)}
       ${res.error ? `<div class="note warn">${icon('alert', 18)}<p><b>Obnovení se nepovedlo:</b> ${esc(res.error.message)} Zobrazuji poslední načtený stav.</p></div>` : ''}
       <div class="dnes-grid">${heroCard(o)}${todoCard(o)}<div class="a-side">${focusCard()}${projectCard()}${capitalCard()}${payoutsCard()}</div>${kpiCards(o)}${profitChart()}${workCard(o)}</div>

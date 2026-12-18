@@ -116,11 +116,13 @@ const CH = { threads: [
   { id: '22222222-2222-4222-8222-222222222222', title: 'Tisk a nová tiskárna', emoji: '🖨️', last_at: new Date(Date.now() - 36e5).toISOString() },
   { id: '33333333-3333-4333-8333-333333333333', title: 'Reklamy', emoji: '📣', last_at: new Date(Date.now() - 864e5).toISOString() },
 ], msgs: [
-  { id: 1, thread_id: '11111111-1111-4111-8111-111111111111', author: 'tonda@x', name: 'Tonda', mine: false, kind: 'text', body: 'Nová kreativa jede, ROAS zatím 3,1.', created_at: new Date(Date.now() - 9e5).toISOString() },
-  { id: 2, thread_id: '11111111-1111-4111-8111-111111111111', author: 'ukazka@studio', name: 'Jakub', mine: true, kind: 'text', body: 'Super, nech ji běžet do večera a pak porovnáme.', created_at: new Date(Date.now() - 6e5).toISOString() },
-  { id: 3, thread_id: '22222222-2222-4222-8222-222222222222', author: 'vojta@x', name: 'Vojta', mine: false, kind: 'text', body: 'Várka odešla, 42 kusů.', created_at: new Date(Date.now() - 36e5).toISOString() },
-], next: 4 };
-export const chatThreads = () => wait(CH.threads.map(t => { const m = CH.msgs.filter(x => x.thread_id === t.id).at(-1); return { ...t, last: m ? { author: m.name, email: m.author, mine: !!m.mine, avatar: null, kind: m.kind, body: m.body } : null, unread: t.emoji === '📣' ? 0 : t.emoji === '🖨️' ? 1 : 0 }; }).sort((a, b) => b.last_at.localeCompare(a.last_at)));
+  // starší historie Obecné (kvůli oddělovači „Nové zprávy“ a posunu dolů)
+  ...Array.from({ length: 24 }, (_, i) => ({ id: i + 1, thread_id: '11111111-1111-4111-8111-111111111111', author: i % 3 ? 'tonda@x' : 'ukazka@studio', name: i % 3 ? 'Tonda' : 'Jakub', mine: !(i % 3), kind: 'text', body: ['Ráno jsem kontroloval várku.', 'Dorazily fotky od zákazníka, dávám do Inboxu.', 'Kreativa s babičkou má nejlepší CTR.', 'Tiskárna potvrdila zítřejší svoz.'][i % 4], created_at: new Date(Date.now() - 2 * 864e5 + i * 6e6).toISOString() })),
+  { id: 25, thread_id: '11111111-1111-4111-8111-111111111111', author: 'tonda@x', name: 'Tonda', mine: false, kind: 'text', body: 'Nová kreativa jede, ROAS zatím 3,1.', created_at: new Date(Date.now() - 9e5).toISOString() },
+  { id: 26, thread_id: '11111111-1111-4111-8111-111111111111', author: 'tonda@x', name: 'Tonda', mine: false, kind: 'text', body: 'Nechám ji běžet do večera a pak porovnáme.', created_at: new Date(Date.now() - 6e5).toISOString() },
+  { id: 27, thread_id: '22222222-2222-4222-8222-222222222222', author: 'vojta@x', name: 'Vojta', mine: false, kind: 'text', body: 'Várka odešla, 42 kusů.', created_at: new Date(Date.now() - 36e5).toISOString() },
+], next: 28 };
+export const chatThreads = () => wait(CH.threads.map(t => { const m = CH.msgs.filter(x => x.thread_id === t.id).at(-1); return { ...t, last: m ? { author: m.name, email: m.author, mine: !!m.mine, avatar: null, kind: m.kind, body: m.body } : null, unread: t.emoji === '📣' ? 0 : t.emoji === '🖨️' ? 1 : 10 }; }).sort((a, b) => b.last_at.localeCompare(a.last_at)));
 export const chatUnread = () => wait(1);
 export const chatNew = (title, emoji) => { const t = { id: crypto.randomUUID(), title, emoji, last_at: new Date().toISOString() }; CH.threads.push(t); return wait(t); };
 export const chatSet = (id, p) => { const t = CH.threads.find(x => x.id === id); if (p.title) t.title = p.title; if (p.archived) CH.threads.splice(CH.threads.indexOf(t), 1); return wait(t); };

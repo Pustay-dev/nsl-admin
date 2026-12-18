@@ -149,3 +149,10 @@
 .cd-e { border-radius: 50%; }
 .cd-note { margin: 10px 0 0; }
 @media (prefers-reduced-motion: reduce) { .cm-seen-av { animation: none; } }
+
+/* Oddělovač „Nové zprávy“: konverzace se otevře tady, když je nových víc než obrazovka (Jakub 18. 12.) */
+.cm-new { display: flex; align-items: center; gap: 10px; margin: 14px 4px 10px; color: var(--lilac-700, #B84328); font: 650 12px/1 var(--font-text); letter-spacing: .01em; }
+.cm-new::before, .cm-new::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, var(--brand, #EA653F) 45%, transparent); }
+/* fotky ve zprávách mají pevný rámeček, aby po načtení neposouvaly konverzaci */
+.cm-img { width: min(240px, 100%); height: auto; max-height: none; aspect-ratio: 4 / 5; }
+.cm-img-wait { width: min(240px, 100%); height: auto; aspect-ratio: 4 / 5; }

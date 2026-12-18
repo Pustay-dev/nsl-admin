@@ -36,7 +36,8 @@ import { act as rtAct, caretGet, caretSet } from './richtext.js';
 import { available as tuzkaOn } from './tuzka.js';
 import { profitPill } from './profit-pill.js';
 import { startTasksSync } from './tasks-sync.js';
-import './tray.js'; // spodní panely na telefonu jako v iOS
+import './tray.js';
+import './pull.js'; // spodní panely na telefonu jako v iOS
 import { load as loadCountries, flags as countryFlags } from './zeme.js';
 
 const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat };

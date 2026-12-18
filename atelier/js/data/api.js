@@ -649,6 +649,18 @@ export const chatMessages = (thread, after = 0) => rpc('admin_chat_messages', { 
 export const chatSend = (thread, body, f = {}) => rpc('admin_chat_send', { p_thread: thread, p_body: body || '', p_kind: f.kind || 'text', p_path: f.path || null, p_mime: f.mime || null, p_bytes: f.bytes || null, p_duration: f.duration || null });
 export const chatHide = id => rpc('admin_chat_hide', { p_id: id });
 export const chatReads = thread => rpc('admin_chat_reads', { p_thread: thread });
+// Živý kanál (Supabase Realtime, soukromý broadcast): DB posílá do 'team-chat' jen id při nové zprávě, přečtení a úpravě
+// konverzace; poslouchat smí člen adminu s MFA. onStatus dostane true/false podle spojení (bez spojení klient častěji ověřuje).
+export async function live(topic, onEvent, onStatus = () => {}) {
+  const c = await sb();
+  const token = (await c.auth.getSession()).data.session?.access_token;
+  if (!token) { onStatus(false); return () => {}; }
+  try { await c.realtime.setAuth(token); } catch { /* starší klient: token si vezme sám */ }
+  const ch = c.channel(topic, { config: { private: true } });
+  ch.on('broadcast', { event: '*' }, m => onEvent(m.event, m.payload || {}))
+    .subscribe(st => onStatus(st === 'SUBSCRIBED'));
+  return () => { try { c.removeChannel(ch); } catch { /* už zavřený */ } };
+}
 export const chatPhoto = (id, photo) => rpc('admin_chat_thread_photo', { p_id: id, p_photo: photo || '' });
 export const chatTranscript = (id, text) => rpc('admin_chat_transcript', { p_id: id, p_text: text });
 export const chatUrl = path => signed(path, 'team-chat');

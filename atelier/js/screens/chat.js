@@ -1,7 +1,8 @@
 // Týmový chat (Jakub 18. 12.): konverzace podle témat jako skupiny v Signalu. Text, fotky, hlasovky,
 // diktování (slova se ukazují živě; kde prohlížeč neumí, nahraje se a přepíše na našem serveru).
 // Čas zprávy je skrytý, ukáže se tažením konverzace doleva (jako Instagram).
-// Data: private.team_chat_* přes admin_chat_* RPC, soubory v bucketu team-chat. Nové zprávy se stahují á 4 s.
+// Data: private.team_chat_* přes admin_chat_* RPC, soubory v bucketu team-chat. Živě přes Realtime kanál 'team-chat'
+// (DB pošle id nové zprávy / přečtení), pojistka: otevřená konverzace á 4 s, počty nepřečtených á 8 s (se spojením á 30 s).
 import { ui, set, toast, confirm, empty, refresh } from '../ui.js';
 import { esc, time, dateLong, daysAgo } from '../format.js';
 import { icon, emojiIcon } from '../icons.js';
@@ -9,9 +10,11 @@ import { data } from '../data/index.js';
 import { use, reload } from '../remote.js';
 import { go } from '../router.js';
 import { muteButton, chatMuted } from '../push.js';
+import { auth } from '../auth.js';
 
 const st = () => (ui.f.chat ||= { draft: {} });
-const S = { conv: new Map(), urls: new Map(), rec: null, dict: null, stick: true, pendingRefresh: false };
+// openId = konverzace, která je právě otevřená (po otevření se jednou nastaví pozice: oddělovač „Nové zprávy“, jinak úplně dolů)
+const S = { conv: new Map(), urls: new Map(), rec: null, dict: null, stick: true, pendingRefresh: false, openId: null, needPos: false, live: false };
 const EMOJI = ['💬', '🖨️', '📦', '🚚', '📣', '🎨', '🖼️', '✨', '💰', '🛍️', '🛠️', '📞', '✉️', '👥', '❤️', '⭐', '🎄', '🌍', '⏰', '😊'];
 const on = () => !!data.chatThreads;
 const curId = () => { const m = location.hash.match(/^#\/chat\/([0-9a-f-]{36})/); return m ? m[1] : null; };
@@ -44,7 +47,23 @@ async function pull(id) {
       soft();
     } else if (first) soft();
   } catch (e) { c.err = e; if (!c.loaded) soft(); }
-  finally { c.busy = false; }
+  finally { c.busy = false; if (c.awaitOpen && c.loaded) { c.awaitOpen = false; markNew(c); soft(); } }
+}
+// Oddělovač „Nové zprávy“ (Jakub 18. 12.): kolik zpráv od ostatních bylo nepřečtených při otevření (počet ze seznamu
+// konverzací); po prvním stažení od otevření je seznam úplný, takže stačí odpočítat od konce.
+function markNew(c) {
+  let n = c.newCount || 0, at = null; c.newFrom = null;
+  if (!n) return;
+  for (let i = c.list.length - 1; i >= 0 && n > 0; i--) { const m = c.list[i]; if (m.mine || m.temp) continue; at = m.id; n--; }
+  c.newFrom = at;
+}
+function openConv(id, t) {
+  const c = conv(id);
+  if (S.openId === id) return c;
+  S.openId = id; S.needPos = true; S.stick = true;
+  c.newCount = t?.unread || 0; c.newFrom = null; c.awaitOpen = true;
+  if (c.loaded) setTimeout(() => pull(id));
+  return c;
 }
 setInterval(() => { const id = curId(); if (id && document.visibilityState === 'visible' && on()) pull(id); }, 4000);
 addEventListener('visibilitychange', () => { const id = curId(); if (id && document.visibilityState === 'visible' && on()) pull(id); });
@@ -80,7 +99,7 @@ function bodyHtml(m) {
   return `<div class="cm-txt">${linkify(m.body)}</div>`;
 }
 
-function messagesHtml(list, reads = []) {
+function messagesHtml(list, reads = [], newFrom = null) {
   let out = '', prev = null, day = '';
   // přečtení: každého člověka ukážeme jen u poslední zprávy, kterou viděl
   const seenAt = new Map();
@@ -89,6 +108,7 @@ function messagesHtml(list, reads = []) {
     const t = Date.parse(m.created_at), dk = new Date(t).toDateString();
     if (dk !== day) { out += `<div class="cm-day"><span>${esc(dayLabel(t))} ${esc(time(t))}</span></div>`; day = dk; prev = null; }
     else if (prev && t - Date.parse(prev.created_at) > 60 * 60e3) { out += `<div class="cm-day"><span>${esc(time(t))}</span></div>`; prev = null; }
+    if (m.id === newFrom) { out += '<div class="cm-new" data-cm-new><span>Nové zprávy</span></div>'; prev = null; }
     const cont = prev && prev.author === m.author && t - Date.parse(prev.created_at) < 10 * 60e3;
     out += `<div class="cm-row${m.mine ? ' mine' : ''}"><div class="cm${m.mine ? ' mine' : ''}${cont ? ' cont' : ''}${m.temp ? ' temp' : ''}" data-el="zprava"${m.mine && !m.temp ? ` data-mine="${m.id}"` : ''}>
       ${!m.mine ? (cont ? '<span class="av-gap"></span>' : av(m.name, m.avatar, 'cm-av')) : ''}
@@ -148,13 +168,13 @@ function composerHtml(id) {
 
 function convHtml(t, id) {
   if (!t) return `<section class="chat-conv">${empty({ title: 'Vyberte konverzaci', text: 'Nebo založte novou pro konkrétní téma, třeba „Tisk“ nebo „Reklamy“.' })}</section>`;
-  const c = conv(id);
+  const c = openConv(id, t);
   return `<section class="chat-conv" data-el="konverzace-detail">
     <header class="chat-head"><a class="btn btn-icon btn-quiet chat-back" href="#/chat" aria-label="Zpět na konverzace">${icon('arrowL')}</a>
       <button type="button" class="chat-who" data-act="chat-edit" aria-label="Upravit konverzaci: název, fotka, ikona">${tav(t, 20)}<h2 class="trunc">${esc(t.title)}</h2></button>
       ${muteButton(t.id)}
       <button type="button" class="btn btn-icon btn-quiet" data-act="chat-edit" aria-label="Upravit konverzaci" title="Název, fotka, ikona">${icon('more')}</button></header>
-    <div class="chat-msgs" data-scroll="chat-msgs" data-chat-msgs data-el="zpravy">${!c.loaded ? (c.err ? `<p class="muted chat-none">${esc(c.err.message || 'Načtení se nepovedlo.')}</p>` : '<p class="muted chat-none">Načítám…</p>') : c.list.length ? messagesHtml(c.list, c.reads || []) : '<p class="muted chat-none">Napište první zprávu.</p>'}</div>
+    <div class="chat-msgs" data-scroll="chat-msgs-${esc(id)}" data-chat-msgs data-el="zpravy">${!c.loaded ? (c.err ? `<p class="muted chat-none">${esc(c.err.message || 'Načtení se nepovedlo.')}</p>` : '<p class="muted chat-none">Načítám…</p>') : c.list.length ? messagesHtml(c.list, c.reads || [], c.newFrom) : '<p class="muted chat-none">Napište první zprávu.</p>'}</div>
     ${composerHtml(id)}
   </section>`;
 }
@@ -352,6 +372,19 @@ document.addEventListener('paste', e => {
   const files = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type)); const id = curId();
   if (files.length && id) { e.preventDefault(); sendImages(id, files); }
 });
+// Po otevření: na oddělovač „Nové zprávy“ (když jich je víc než obrazovka), jinak úplně dolů. Pak drží dole, dokud člověk
+// sám nescrolluje nahoru. Fotky se načítají později a posouvají obsah, proto se po jejich načtení dorovná.
+function position() {
+  const b = document.querySelector('[data-chat-msgs]'); if (!b) return;
+  const c = S.conv.get(curId());
+  if (S.needPos && c?.loaded && !c.awaitOpen) {
+    S.needPos = false;
+    const nw = b.querySelector('[data-cm-new]');
+    b.scrollTop = nw ? b.scrollTop + nw.getBoundingClientRect().top - b.getBoundingClientRect().top - 12 : b.scrollHeight;
+    S.stick = b.scrollHeight - b.scrollTop - b.clientHeight < 80;
+  } else if (S.needPos || S.stick) b.scrollTop = b.scrollHeight;
+}
+document.addEventListener('load', e => { if (e.target?.tagName === 'IMG' && e.target.closest('[data-chat-msgs]') && S.stick) { const b = e.target.closest('[data-chat-msgs]'); b.scrollTop = b.scrollHeight; } }, true);
 document.addEventListener('scroll', e => { if (e.target?.dataset?.chatMsgs != null) { const b = e.target; S.stick = b.scrollHeight - b.scrollTop - b.clientHeight < 80; } }, true);
 document.addEventListener('pause', e => { if (e.target?.tagName === 'AUDIO' && S.pendingRefresh && !playing()) { S.pendingRefresh = false; refresh(); } }, true);
 document.addEventListener('ended', e => { if (e.target?.tagName === 'AUDIO' && S.pendingRefresh) { S.pendingRefresh = false; refresh(); } }, true);
@@ -389,7 +422,31 @@ const peekEnd = e => {
 document.addEventListener('pointerup', peekEnd);
 document.addEventListener('pointercancel', peekEnd);
 const bodyClass = () => document.body.classList.toggle('chat-conv-open', !!curId());
-addEventListener('hashchange', () => { bodyClass(); if (!/^#\/chat/.test(location.hash)) { stopDict(); if (S.rec) stopRec(false); } else if (S.vd && S.vd.id !== curId()) dropVd(); });
+addEventListener('hashchange', () => { bodyClass(); if (curId() !== S.openId) S.openId = null; if (!/^#\/chat/.test(location.hash)) { stopDict(); if (S.rec) stopRec(false); } else if (S.vd && S.vd.id !== curId()) dropVd(); });
+
+// ---------- živá synchronizace (Jakub 18. 12.): nová zpráva kdekoli = hned počty nepřečtených u konverzací i na kolečku ----------
+let stopLive = null, liveTry = 0, lastPoll = 0;
+function onLive(ev, p) {
+  if (ev === 'msg' || ev === 'thread') { reload('chat-unread'); if (ev === 'thread' || /^#\/chat/.test(location.hash)) reload('chat-threads'); }
+  const id = curId();
+  if (ev === 'msg' && p.thread === id && document.visibilityState === 'visible') pull(id);
+  if (ev === 'read') {
+    reload('chat-unread'); if (/^#\/chat/.test(location.hash)) reload('chat-threads');
+    const c = p.thread === id && S.conv.get(id); if (c) { c.readsAt = 0; pullReads(id, c).then(ch => { if (ch && curId() === id) soft(); }); }
+  }
+}
+function liveTick() {
+  if (!on() || auth.step !== 'ok') return;
+  if (!stopLive && data.live && Date.now() - liveTry > 30e3) {
+    liveTry = Date.now();
+    data.live('team-chat', onLive, ok => { S.live = ok; }).then(fn => { stopLive = fn; }).catch(() => {});
+  }
+  // pojistka bez spojení (nebo když spojení tiše spadne): počty nepřečtených se ověřují samy
+  if (document.visibilityState === 'visible' && Date.now() - lastPoll > (S.live ? 30e3 : 8e3)) { lastPoll = Date.now(); reload('chat-unread'); if (/^#\/chat\/?$/.test(location.hash)) reload('chat-threads'); }
+}
+setInterval(liveTick, 2000);
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && on() && auth.step === 'ok') { reload('chat-unread'); if (/^#\/chat/.test(location.hash)) reload('chat-threads'); } });
+addEventListener('nk:signout', () => { stopLive?.(); stopLive = null; S.live = false; liveTry = 0; });
 
 const keepTitle = () => { const v = document.querySelector('[data-k="cd-title"]')?.value; if (v != null) ui.modal.title = v; };
 
@@ -398,7 +455,7 @@ export default {
   render,
   after() {
     bodyClass();
-    const b = document.querySelector('[data-chat-msgs]'); if (b && S.stick) b.scrollTop = b.scrollHeight;
+    position();
     const ta = document.querySelector('[data-k="chat-draft"]'); if (ta) grow(ta);
     document.querySelectorAll('.vd-wave i[data-h]').forEach(i => { i.style.setProperty('--h', i.dataset.h); i.removeAttribute('data-h'); });
   },
