@@ -99,7 +99,7 @@ function render() {
   const r = use(`kukatko:an:${days}:${f.channel}:${f.device}:${f.visitor}:${f.fresh}`, () => data.analytics(days, f.channel || null, f.device || null, f.visitor || null));
   if (!r.data) {
     const off = /PGRST202|Could not find/.test(String(r.error?.message) + r.error?.code);
-    return `<div class="page kukatko">${head(r.status === 'error' ? (off ? 'Čeká na zapnutí v databázi.' : 'Čísla se nepodařilo načíst.') : 'Načítám…')}${filters}${r.status === 'error' && !off ? `<section class="card"><p class="muted">${esc(r.error?.message || 'Chyba')}</p></section>` : ''}</div>`;
+    return `<div class="page kukatko">${head(r.status === 'error' ? (off ? 'Čeká na zapnutí v databázi.' : /timeout|57014/.test(String(r.error?.message) + r.error?.code) ? 'Výpočet s tímhle filtrem trval moc dlouho. Zkus to za chvíli znovu nebo bez filtru.' : 'Čísla se nepodařilo načíst.') : 'Načítám…')}${filters}${r.status === 'error' && !off ? `<section class="card"><p class="muted">${esc(r.error?.message || 'Chyba')}</p></section>` : ''}</div>`;
   }
   const a = r.data, F = a.funnel || {}, daily = a.daily || [], seg_ = a.segments || {};
   const gen = daily.reduce((s, d) => s + d.generated, 0);
@@ -108,7 +108,8 @@ function render() {
   const filtered = a.filtered, cov = a.coverage || {};
   const lede = (f.range === 'since' ? 'Od spuštění jednostránkového funnelu, 27. 11.' : `Posledních ${days} dní.`) + (filtered ? ` Filtr bere jen návštěvníky, které umíme rozpoznat (${p1(cov.tracked, cov.all)} všech).` : ' Skutečné relace a objednávky, bez cookies.');
   const cartSizes = a.cart_sizes || [], sizes = a.sizes || [];
-  return `<div class="page kukatko">${head(lede)}${filters}
+  const upd = a.cached_at ? ` Čísla z ${new Date(a.cached_at).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}, obnovují se á 10${NB}min.` : '';
+  return `<div class="page kukatko">${head(lede + upd)}${filters}
     <div class="kk-bigs kk-bigs5">
       ${big('kukatko-navstevy', 'eye', 'návštěv', num(F.sessions || 0), `${p1(F.uploaded, F.sessions)} nahrálo fotku`)}
       ${big('kukatko-portrety', 'spark', 'lidí dostalo portrét', num(F.generated || 0), `celkem ${num(gen)} portrétů, ${num(F.multi || 0)} zkusilo víc`, 'lilac')}
