@@ -62,17 +62,20 @@ function queueRow(x) {
   </tr>`;
 }
 
+const matches = (x, q) => !q || `${x.name} ${x.customer} ${x.city}`.toLowerCase().includes(q);
+
 function render() {
   const f = st();
-  const ov = use('mge-overview', () => data.mgeOverview(21)), rd = use('mge-ready', () => data.mgeReady());
+  const live = !!(data.mgeOverview && data.mgeReady);
+  const ov = live ? use('mge-overview', () => data.mgeOverview(21)) : {}, rd = live ? use('mge-ready', () => data.mgeReady()) : {};
   const cfg = ov.data?.config, rows = ov.data?.orders || [], ready = rd.data || [];
   const mode = !cfg ? '' : !cfg.enabled ? '<span class="badge neutral">Vypnuto</span>' : cfg.dry_run ? '<span class="badge warn">Jen kontrola nanečisto</span>' : '<span class="badge ok">Ostrý provoz</span>';
-  const review = rows.filter(x => x.status === 'needs_review'), live = rows.filter(x => x.status !== 'needs_review' && x.status !== 'cancelled');
+  const review = rows.filter(x => x.status === 'needs_review'), atMge = rows.filter(x => x.status !== 'needs_review' && x.status !== 'cancelled');
   const head = lede => `<header class="page-head"><div class="titles"><h1>Fulfilment 2.0</h1><p class="lede">${lede}</p></div>
-    <div class="actions"><div class="seg" role="group" aria-label="Zobrazení">${[['ready', 'Připraveno', ready.length], ['tisk', 'U tiskárny', live.length], ['kontrola', 'Ke kontrole', review.length]]
+    <div class="actions"><div class="seg" role="group" aria-label="Zobrazení">${[['ready', 'Připraveno', ready.length], ['tisk', 'U tiskárny', atMge.length], ['kontrola', 'Ke kontrole', review.length]]
       .map(([k, l, n]) => `<button type="button" aria-pressed="${f.v === k}" data-act="tisk-v" data-arg="${k}">${l} ${k === 'kontrola' && n ? `<span class="badge bad">${n}</span>` : `<span class="muted">${num(n)}</span>`}</button>`).join('')}</div>
       <button type="button" class="btn" data-act="tisk-sync" ${f.busy ? 'disabled' : ''} title="Stáhne stav a GLS čísla od tiskárny">${icon('refresh', 18)}Obnovit stav</button></div></header>`;
-  if (!data.mgeOverview) return `<div class="page">${head('Tisk přes API tiskárny.')}${empty({ title: 'Jen v živých datech', text: 'Otevřete Ateliér na admin.pustay.cz/atelier/ a přihlaste se.' })}</div>`;
+  if (!live) return `<div class="page">${head('Tisk přes API tiskárny.')}${empty({ title: 'Jen v živých datech', text: 'Otevřete Ateliér na admin.pustay.cz/atelier/ a přihlaste se.' })}</div>`;
   if (!ov.data || !rd.data) {
     const e = ov.error || rd.error, off = /PGRST202|Could not find/.test(String(e?.message) + e?.code);
     return `<div class="page">${head(ov.status === 'error' || rd.status === 'error' ? (off ? 'Napojení na tiskárnu ještě není zapnuté v databázi.' : 'Nepodařilo se načíst.') : 'Načítám…')}<section class="card">${e ? `<p class="muted">${esc(e.message || '')}</p>` : '<div class="skeleton sk-block"></div>'}</section></div>`;
@@ -80,7 +83,7 @@ function render() {
   const lede = `${mode} ${cutoffLine()}<br><span class="muted">Tiskárna tiskne, lepí svůj štítek GLS a stav i GLS číslo se sem stahují samy. Po odeslání nejde měnit adresu ani obraz, jen zrušit, dokud to tiskárna dovolí.</span>`;
 
   if (f.v === 'tisk' || f.v === 'kontrola') {
-    const list = f.v === 'kontrola' ? review : live;
+    const list = f.v === 'kontrola' ? review : atMge;
     return `<div class="page gls tisk">${head(lede)}<section class="card">
       ${list.length ? `<div class="table-wrap"><table class="table gls-table"><thead><tr><th>Objednávka</th><th>Stav</th><th>GLS</th><th>Odesláno</th><th></th></tr></thead>
         <tbody>${list.map(queueRow).join('')}</tbody></table></div>` : `<p class="muted gls-none">${f.v === 'kontrola' ? 'Nic nečeká na kontrolu.' : 'Zatím nic neodešlo.'}</p>`}
@@ -89,7 +92,7 @@ function render() {
   }
 
   const q = f.q.trim().toLowerCase();
-  const shown = ready.filter(x => !q || `${x.name} ${x.customer} ${x.city}`.toLowerCase().includes(q));
+  const shown = ready.filter(x => matches(x, q));
   const selected = ready.filter(x => f.sel[x.id]);
   const okAll = shown.filter(x => !x.unsupported && !hard(x).length);
   return `<div class="page gls tisk">${head(lede)}<section class="card" data-el="tisk-pripraveno">
@@ -145,7 +148,7 @@ export default {
     'tisk-v': el => { st().v = el.dataset.arg; set({}); },
     'tisk-sel': el => { st().sel[el.dataset.arg] = el.checked; set({}); },
     'tisk-all': () => {
-      const f = st(), ok = (peek('mge-ready') || []).filter(x => !x.unsupported && !hard(x).length), all = ok.every(x => f.sel[x.id]);
+      const f = st(), q = f.q.trim().toLowerCase(), ok = (peek('mge-ready') || []).filter(x => matches(x, q) && !x.unsupported && !hard(x).length), all = ok.every(x => f.sel[x.id]);
       ok.forEach(x => { f.sel[x.id] = !all; }); set({});
     },
     'tisk-check': async el => {
