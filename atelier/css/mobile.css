@@ -158,7 +158,8 @@
   .page.inbox .conv-side { display: flex; flex-direction: column; }
   .page.inbox .conv-side .cust-card { order: 2; border-top: 1px solid var(--line); }
   .page.inbox .conv .msgs { padding-bottom: var(--s-2); }
-  .page.inbox .conv-side .composer-foot { position: sticky; bottom: 0; z-index: 2; background: var(--sheet); margin: 0 calc(var(--s-4) * -1); padding: var(--s-2) var(--s-4) calc(var(--s-2) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  .page.inbox .inbox-card.has-conv .inbox-conv:has(.conv-side .composer-foot) { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .page.inbox .conv-side .composer-foot { position: fixed; left: 0; right: 0; bottom: 0; margin: 0 !important; box-shadow: 0 -6px 18px rgb(0 0 0 / .06); z-index: 2; background: var(--sheet); margin: 0 calc(var(--s-4) * -1); padding: var(--s-2) var(--s-4) calc(var(--s-2) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
   body:has(.inbox-card.has-conv) .wheel-root, body:has(.inbox-card.has-conv) .topbar, body:has(.inbox-card.has-conv) .profit-pill { display: none; }
   .page.inbox .inbox-card.has-conv .inbox-conv, .page.inbox .conv-wrap { display: block; height: auto; }
   .page.inbox .inbox-card.has-conv .inbox-conv { height: 100dvh; }
