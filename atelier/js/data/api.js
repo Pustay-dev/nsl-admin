@@ -317,8 +317,13 @@ async function signFlush() {
 }
 // Inbox files: customers' attachments (copied from info@ every 3 min) and images we attach to a reply.
 export async function supportFiles(messageId) {
-  const rows = (await rpc('admin_support_attachments', { p_message_id: messageId })) || [];
-  return Promise.all(rows.map(async a => ({ ...a, url: await signed(a.path, 'support-attachments') })));
+  const [rows, links] = await Promise.all([rpc('admin_support_attachments', { p_message_id: messageId }), rpc('admin_attachment_links', { p_message_id: messageId }).catch(() => null)]);
+  return Promise.all((rows || []).map(async a => ({ ...a, portret: links?.[a.id] || null, url: await signed(a.path, 'support-attachments') })));
+}
+// Screenshot from the customer → which of their portraits it shows (kept for Tužka and the Inbox).
+export async function attachmentLink(attachment, image) {
+  try { return await rpc('admin_attachment_link', { p_attachment: attachment, p_image: image }); }
+  catch (e) { if (/PGRST202|Could not find the function/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }
 }
 export async function supportUpload(draftId, file) {
   if (file.size > 10_000_000) throw new Error('Soubor je větší než 10 MB.');
