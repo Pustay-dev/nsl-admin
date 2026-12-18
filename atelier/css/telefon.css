@@ -70,7 +70,10 @@
 @media (prefers-reduced-motion: reduce) { .pull-ind { transition: none; } .pull-ind.is-spin svg { animation-duration: 1.6s; } }
 
 /* ---------- Typografie na telefonu (Impeccable typeset): nic pod 12 px, klávesové zkratky na dotyku pryč ---------- */
-@media (pointer: coarse) { .kbd, kbd { display: none !important; } }
+@media (pointer: coarse) {
+  .search kbd, .btn kbd, .search-btn kbd, .pal-foot, .kbd { display: none !important; } /* „/“ v hledání: klávesnice na telefonu není */
+  .keys-hint { display: none; } /* věty o klávesách (A, R) */
+}
 @media (max-width: 640px) {
   .pcode, .rv-code { font-size: 12px; }
   .th2 .th-ords { font-size: 12px; }
@@ -86,4 +89,29 @@
 }
 @media (max-width: 640px) and (pointer: coarse) {
   .page-head .actions:not(:has(> :not([data-act$="-reload"]):not(.stamp))) { display: none; } /* zbyl jen schovaný Obnovit */
+}
+
+/* ---------- Impeccable „layout“ na telefonu (18. 12.) ---------- */
+@media (max-width: 640px) {
+  /* filtry stavu v jedné řadě se švihem do strany místo tří řádků */
+  .status-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; margin-inline: calc(-1 * var(--pad)); padding-inline: var(--pad); scroll-padding-inline: var(--pad);
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+  .status-chips::-webkit-scrollbar { display: none; }
+  .status-chips .chip { flex: none; }
+  /* prázdné buňky (jen pomlčka) na telefonu nezabírají místo */
+  .table-wrap:not(.m-keep):not(:has(th.r)) .table td:has(> .dash:only-child) { display: none; }
+}
+@media (max-width: 640px) {
+  .fin-csv { background: var(--mist); color: var(--ink); box-shadow: none; min-width: 44px; padding-inline: 10px; } /* CSV je na telefonu vedlejší */
+}
+/* vysvětlivka schovaná pod „Jak to funguje“ (admin pravidlo: vysvětlivky schovat) */
+details.how { margin: 0 0 var(--s-3); }
+details.how > summary { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--ink-3); list-style: none; min-height: 32px; }
+details.how > summary::-webkit-details-marker { display: none; }
+details.how > summary::after { content: ""; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform 180ms ease-out; }
+details.how[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
+details.how > p { margin-top: 4px; }
+@media (max-width: 640px) and (pointer: coarse) {
+  .grip { min-height: 44px; min-width: 32px; } /* přesun úkolu: celý řádek výšky prstu */
+  .who .av-toggle { min-width: 40px; min-height: 40px; display: inline-grid; place-items: center; }
 }

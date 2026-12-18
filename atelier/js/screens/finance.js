@@ -38,7 +38,7 @@ export default {
     return `<div class="page finance">
       <header class="page-head"><div class="titles"><h1>Finance</h1><p class="lede">Za posledních ${d} dní zůstalo po reklamě, AI a výrobě <b>${kc(t.margin)}</b> (${pct(mPct)} z tržeb).</p></div>
         <div class="actions"><div class="seg" role="group" aria-label="Období" data-el="filtr-obdobi-finance">${PERIODS.map(([k, l]) => `<button type="button" aria-pressed="${d === k}" data-act="days" data-arg="${k}">${l}</button>`).join('')}</div>
-          <button type="button" class="btn btn-primary" data-act="csv" data-el="stahnout-csv">${icon('download', 18)}Stáhnout CSV</button></div></header>
+          <button type="button" class="btn btn-primary fin-csv" data-act="csv" data-el="stahnout-csv" aria-label="Stáhnout CSV">${icon('download', 18)}<span class="m-hide">Stáhnout CSV</span></button></div></header>
       <div class="fin-kpis">
         ${tile('fin-trzby', 'Tržby', kc(t.revenue), `${num(t.orders)} objednávek · průměr ${kc(aov)}`)}
         ${tile('fin-reklama', 'Reklama', kc(t.ads), `${kc(cac)} na objednávku`)}

@@ -145,7 +145,7 @@ export default {
   title: () => 'Zákazníci',
   render() {
     if (S.status === 'idle') queueMicrotask(() => load(false));
-    const head = `<header class="page-head"><div class="titles"><h1>Zákazníci</h1><p class="lede">${S.total ? `${count(S.total, 'relace', 'relace', 'relací')} celkem (každý, kdo si otevřel galerii). ` : ''}Nové přibývají samy každých 20${NB}s.</p></div>
+    const head = `<header class="page-head"><div class="titles"><h1>Zákazníci</h1><p class="lede">${S.total ? `<b>${count(S.total, 'relace', 'relace', 'relací')}</b> celkem<span class="m-hide"> (každý, kdo si otevřel galerii)</span>. ` : ''}<span class="m-hide">Nové přibývají samy každých 20${NB}s.</span></p></div>
       <div class="actions"><button type="button" class="btn" data-act="zl-reload">${icon('refresh', 18)}Obnovit</button></div></header>`;
     const tools = `<div class="toolbar"><label class="search"><span class="sr">Hledat zákazníky</span>${icon('search', 18)}<input class="input" data-search data-input="zl-q" data-k="zl-q" value="${esc(S.q)}" placeholder="E-mail, reference nebo id" autocomplete="off"></label>
       <div class="seg" role="group" aria-label="Řadit podle">${SORTS.map(([k, l]) => `<button type="button" aria-pressed="${S.sort === k}" data-act="zl-sort" data-arg="${k}">${l}</button>`).join('')}</div></div>

@@ -28,7 +28,7 @@ function flags(o) {
   return out.join(' ');
 }
 function printer(o, now) {
-  if (!o.predano) return hasState(o, 'submitted') || hasState(o, 'fulfilled') ? `<span>${o.s_gls >= o.polozek ? 'GLS má číslo' : 'v tisku'}</span>${o.s_gls && o.s_gls < o.polozek ? `<div class="muted tiny">GLS ${o.s_gls}/${o.polozek}</div>` : ''}` : '<span class="muted">—</span>';
+  if (!o.predano) return hasState(o, 'submitted') || hasState(o, 'fulfilled') ? `<span>${o.s_gls >= o.polozek ? 'GLS má číslo' : 'v tisku'}</span>${o.s_gls && o.s_gls < o.polozek ? `<div class="muted tiny">GLS ${o.s_gls}/${o.polozek}</div>` : ''}` : '<span class="muted dash">—</span>';
   if (o.s_gls >= o.polozek) return `<span>GLS má číslo</span><div class="muted tiny">předáno ${dShort(o.predano)}</div>`;
   const late = hoursBetween(o.predano, now) > 120;
   return `<span class="${late ? 'txt-bad' : ''}">${late ? 'bez GLS ' + age(o.predano, now) : 'v tisku'}</span><div class="muted tiny">předáno ${dShort(o.predano)}${o.s_gls ? ` · GLS ${o.s_gls}/${o.polozek}` : ''}</div>`;
@@ -193,15 +193,15 @@ export default {
         <td>${strip(o)}<span class="nowrap muted tiny">${count(o.polozek, 'portrét', 'portréty', 'portrétů')}</span></td>
         <td>${stavBadge(s)}${more.length ? `<div class="muted tiny">+ ${more.map(x => esc((STAV[x] || [x])[0].toLowerCase())).join(', ')}</div>` : ''}</td>
         <td class="hide-md">${printer(o, now)}</td>
-        <td class="hide-lg">${flags(o) || '<span class="muted">—</span>'}</td></tr>`; }).join('');
+        <td class="hide-lg">${flags(o) || '<span class="muted dash">—</span>'}</td></tr>`; }).join('');
     return `<div class="page orders">
-      ${head(`<b>${count(open, 'otevřená objednávka', 'otevřené objednávky', 'otevřených objednávek')}</b>${qc ? `, z${NB}toho ${num(qc)} čeká na kontrolu` : ''}. Odeslané zůstávají v${NB}seznamu 4${NB}dny.`,
+      ${head(`<b>${count(open, 'otevřená objednávka', 'otevřené objednávky', 'otevřených objednávek')}</b>${qc ? `, z${NB}toho ${num(qc)} čeká na kontrolu` : ''}.<span class="m-hide"> Odeslané zůstávají v${NB}seznamu 4${NB}dny.</span>`,
         qc ? (WRITES ? `<a class="btn btn-primary" href="#/varka" data-el="akce-kontrola">${icon('stack', 18)}Zkontrolovat várku</a>` : `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/orders" target="_blank" rel="noopener" data-el="akce-kontrola">${icon('stack', 18)}Schvalovat v${NB}současném adminu</a>`) : '')}
       ${res.error ? `<div class="note warn">${icon('alert', 18)}<p><b>Obnovení se nepovedlo:</b> ${esc(res.error.message)}</p></div>` : ''}
       <section class="card" data-el="seznam-objednavek">
         <div class="toolbar">
           <label class="search"><span class="sr">Hledat objednávky</span>${icon('search', 18)}<input class="input" data-search data-input="q" data-k="orders-q" value="${esc(ui.q.orders || '')}" placeholder="Číslo objednávky…" autocomplete="off"><kbd>/</kbd></label>
-          <span class="muted small">${LIVE ? 'Živá data' : 'Ukázková data'}${WRITES ? '' : ' · jen čtení'}</span>
+          <span class="muted small m-hide">${LIVE ? 'Živá data' : 'Ukázková data'}${WRITES ? '' : ' · jen čtení'}</span>
         </div>
         <div class="chips status-chips" role="group" aria-label="Stav" data-el="filtr-stav">${FILTERS.map(s => `<button type="button" class="chip" aria-pressed="${stav === s}" data-act="o-stav" data-arg="${s}">${s === 'all' ? 'Vše' : esc(STAV[s][0])}<span class="n">${num(s === 'all' ? all.length : all.filter(o => hasState(o, s)).length)}</span></button>`).join('')}</div>
         ${os.length ? `<div class="table-wrap"><table class="table orders-table"><thead><tr><th>Objednávka</th><th>Portréty</th><th>Stav výroby</th><th class="hide-md">Tiskárna a GLS</th><th class="hide-lg">Pozor</th></tr></thead><tbody>${rows}</tbody></table></div>

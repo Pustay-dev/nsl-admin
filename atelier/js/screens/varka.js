@@ -91,7 +91,7 @@ export default {
     const done = r ? r.ids.filter(id => r.decisions[id]).length : 0;
     return `<div class="page varka">
       <header class="page-head"><div class="titles"><a class="eyebrow back" href="#/dnes">${icon('arrowL', 16)}Dnes</a><h1>Kontrola várky</h1>
-        <p class="lede">${r && r.ids.length ? `${done} z${NB}${r.ids.length} rozhodnuto. Schvalujte klávesou <kbd>A</kbd>, vracejte klávesou <kbd>R</kbd>.` : q.length ? '' : 'Tady procházíte portréty před tiskem.'}</p></div></header>
+        <p class="lede">${r && r.ids.length ? `${done} z${NB}${r.ids.length} rozhodnuto.<span class="keys-hint"> Schvalujte klávesou <kbd>A</kbd>, vracejte klávesou <kbd>R</kbd>.</span>` : q.length ? '' : 'Tady procházíte portréty před tiskem.'}</p></div></header>
       ${body}
     </div>`;
   },

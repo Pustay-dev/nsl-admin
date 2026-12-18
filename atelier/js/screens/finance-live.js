@@ -92,7 +92,7 @@ export default {
       <div class="actions fin-period" data-el="filtr-obdobi-finance"><div class="seg" role="group" aria-label="Období">${QUICK.map(k => `<button type="button" aria-pressed="${st.preset === k}" data-act="fin-preset" data-arg="${k}">${PRESETS[k][0]}</button>`).join('')}</div>
         <select class="input fin-more" data-change="fin-more" aria-label="Další období"><option value="">${MORE.includes(st.preset) ? '' : 'Další…'}</option>${MORE.map(k => `<option value="${k}" ${st.preset === k ? 'selected' : ''}>${PRESETS[k][0]}</option>`).join('')}</select>
         <span class="fin-dates"><input class="input" type="date" data-change="fin-from" aria-label="Od" value="${esc(rg.from)}" max="${esc(todayKey())}"><span class="muted">–</span><input class="input" type="date" data-change="fin-to" aria-label="Do" value="${esc(rg.to)}" max="${esc(todayKey())}"></span>
-        <button type="button" class="btn btn-primary" data-act="csv" data-el="stahnout-csv" ${r.status === 'ok' ? '' : 'disabled'}>${icon('download', 18)}Stáhnout CSV</button></div></header>`;
+        <button type="button" class="btn btn-primary fin-csv" data-act="csv" data-el="stahnout-csv" aria-label="Stáhnout CSV" ${r.status === 'ok' ? '' : 'disabled'}>${icon('download', 18)}<span class="m-hide">Stáhnout CSV</span></button></div></header>`;
     if (r.status === 'loading') return `<div class="page finance">${head('Načítám živá čísla…')}</div>`;
     if (r.status === 'error') return `<div class="page finance">${head(esc(r.error?.message || 'Finance se nepodařilo načíst.'))}</div>`;
     const s = r.data, all = rowsOf(s, 0), rows = inRange(all, rg.from, rg.to), today = todayKey();

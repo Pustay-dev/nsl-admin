@@ -109,7 +109,7 @@ function groups() {
   const tokens = tokensOf(S.q), by = new Map();
   S.list.forEach((i, n) => { if (!matches(i, tokens)) return; const k = String(i.shopify_order_id); if (!by.has(k)) by.set(k, []); by.get(k).push([i, n]); });
   const list = [...by.values()];
-  const search = `<label class="search rv-search"><span class="sr">Hledat ve frontě</span>${icon('search', 18)}<input class="input" data-search data-input="vl-q" data-k="vl-q" value="${esc(S.q)}" placeholder="Čísla objednávek (9, 83, 299), kód portrétu nebo e-mail" autocomplete="off"><kbd>/</kbd></label>`;
+  const search = `<label class="search rv-search"><span class="sr">Hledat ve frontě</span>${icon('search', 18)}<input class="input" data-search data-input="vl-q" data-k="vl-q" value="${esc(S.q)}" placeholder="Číslo, kód nebo e-mail" autocomplete="off"><kbd>/</kbd></label>`;
   const shown = list.reduce((a, g) => a + g.length, 0);
   return `<section class="card rv-queue" data-el="fronta-objednavek">
     <div class="row">${search}<span class="muted small">${tokens.length ? `Nalezeno ${count(list.length, 'objednávka', 'objednávky', 'objednávek')}, ${count(shown, 'portrét', 'portréty', 'portrétů')}` : `${count(list.length, 'objednávka', 'objednávky', 'objednávek')}, ${count(S.list.length, 'portrét', 'portréty', 'portrétů')}`}</span></div>
@@ -201,7 +201,7 @@ export default {
     const top = dnes.render(), keysOn = !top || S.manual;
     const done = S.done.length, okN = S.done.filter(d => d.action === 'approve').length;
     const head = `<header class="page-head"><div class="titles"><a class="eyebrow back" href="#/dnes">${icon('arrowL', 16)}Dnes</a><h1>Kontrola várky</h1>
-        <p class="lede">${S.list ? (S.list.length ? `<b>${count(S.list.length, 'portrét čeká', 'portréty čekají', 'portrétů čeká')}</b>, nejstarší nahoře. ${WRITES && keysOn ? 'Schvalujte klávesou <kbd>A</kbd>, vracejte <kbd>R</kbd>. Rozhodnutí se ukládá hned a nejde vrátit.' : ''}` : 'Fronta je prázdná.') : 'Načítám frontu…'}
+        <p class="lede">${S.list ? (S.list.length ? `<b>${count(S.list.length, 'portrét čeká', 'portréty čekají', 'portrétů čeká')}</b>, nejstarší nahoře. ${WRITES && keysOn ? '<span class="keys-hint">Schvalujte klávesou <kbd>A</kbd>, vracejte <kbd>R</kbd>. </span>Rozhodnutí se ukládá hned a nejde vrátit.' : ''}` : 'Fronta je prázdná.') : 'Načítám frontu…'}
         ${done ? `<span class="muted"> Tahle relace: ${okN} schváleno, ${done - okN} vráceno.</span>` : ''}</p></div>
       <div class="actions"><button type="button" class="btn" data-act="vl-reload" ${S.status === 'loading' || S.status === 'refresh' ? 'disabled' : ''}>${icon('refresh', 18)}Obnovit</button></div></header>`;
     let body;

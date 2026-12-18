@@ -72,3 +72,12 @@
 .zv-q figcaption > span.muted { flex: 1 1 100%; }
 .zv-q .zv-acts { margin-left: 0; width: 100%; }
 .zv-q .zv-acts > .btn-soft { margin-right: auto; }
+
+/* Telefon (Impeccable layout 18. 12.): nahrávání je jeden řádek, ne obří rámeček přes první obrazovku */
+@media (max-width: 640px) {
+  .zv-drop { grid-template-columns: auto 1fr; justify-items: start; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; border-width: 1.5px; border-radius: 18px; }
+  .zv-drop-ico { width: 40px; height: 40px; box-shadow: none; }
+  .zv-drop-ico svg { width: 22px; height: 22px; }
+  .zv-drop-t { font: 700 16px/1.2 var(--font-text); letter-spacing: 0; }
+  .zv-drop-s { display: none; }
+}

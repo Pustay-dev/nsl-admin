@@ -55,7 +55,7 @@ export function botSection() {
   const recent = mine.filter(p => !open.includes(p) && !busyNow.includes(p)).slice(0, 15);
   return `<section class="card" data-el="navrhar-stylu">
     <div class="card-head"><h2>Návrhář stylů</h2><span class="meta">${open.length ? open.length + ' čeká na vás' : 'nic nečeká'}</span></div>
-    <p class="muted small">Bot každý den v 7:00 navrhne vylepšení slabých stylů a nové styly. Vždy jen 2 kliky: Otestovat (placené testy na 3 testovacích fotkách), pak Zveřejnit, které bot připraví, když testy projdou. Když návrh necháte bez kliknutí, ráno ho nahradí nový. Bez vašeho kliknutí se nic nezveřejní ani nezaplatí.</p>
+    <details class="how"><summary class="small">Jak to funguje</summary><p class="muted small">Každý den v${'\u00a0'}7:00 bot navrhne lepší verze slabých stylů a nové styly. Otestovat = placené testy na 3${'\u00a0'}fotkách, Zveřejnit = až testy projdou. Bez vašeho kliknutí se nic nezveřejní ani nezaplatí. Nevyřízený návrh ráno nahradí nový.</p></details>
     ${open.map(proposal).join('')}${busyNow.map(proposal).join('')}${recent.length ? `<details class="bot-old"><summary class="small">Staré návrhy (${recent.length})</summary>${recent.map(proposal).join('')}</details>` : ''}
   </section>`;
 }
