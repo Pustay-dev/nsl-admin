@@ -725,3 +725,15 @@ export async function mfaEnrollVerify(factorId, code) {
 export const requestAccess = note => rpc('admin_request_access', { p_note: note || '' });
 export const accessRequests = () => rpc('admin_access_requests');
 export const accessResolve = (userId, role) => rpc('admin_access_resolve', { p_user_id: userId, p_role: role });
+// Mini zdarma (18. 12.): jednorázový kód přes Edge atelier-mini-kod (Shopify sleva), seznam z admin_mini_codes.
+export const miniCodes = () => rpc('admin_mini_codes', { p_limit: 30 });
+const MINI_ERR = { MINI_CODE_RATE_LIMIT: 'Za poslední hodinu vzniklo už 30 kódů. Zkuste to později.', ADMIN_ROLE_INSUFFICIENT: 'Na vytváření kódů je potřeba role editor.', SHOPIFY_FAILED: 'Shopify kód nevytvořil.' };
+export async function miniCreate(kind, note) {
+  const session = (await (await sb()).auth.getSession()).data.session;
+  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  const r = await fetch(SUPABASE_URL + '/functions/v1/atelier-mini-kod', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ kind, note }) });
+  const d = await r.json().catch(() => null);
+  if (r.status === 404) throw new Error('Funkce na kódy ještě není nasazená.');
+  if (!r.ok || !d?.ok) throw new Error((MINI_ERR[d?.error] || d?.error || 'Chyba (HTTP ' + r.status + ').') + (d?.detail ? ' ' + d.detail : ''));
+  return d;
+}

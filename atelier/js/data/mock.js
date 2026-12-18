@@ -145,3 +145,11 @@ export const chatDictate = async () => { await new Promise(r => setTimeout(r, 90
 export const chatTranscribe = async () => { throw new Error('Přepis hlasovek na serveru zatím není zapnutý.'); };
 export const profileGet = () => wait({ me: 'ukazka@studio', team: [] });
 export const profileSave = () => profileGet();
+// Mini zdarma (ukázka): kódy jen v prohlížeči, nic se v Shopify nevytváří.
+let MINI = [{ id: 'm1', code: 'VIDEO-7K2QHM4P', kind: 'video', note: '#1045', created_by: 'jakub@ukazka', created_at: new Date(Date.now() - 3600e3).toISOString(), status: 'active', ends_at: new Date(Date.now() + 90 * 864e5).toISOString() }];
+export const miniCodes = () => wait(MINI.map(x => ({ ...x })));
+export const miniCreate = async (kind, note) => {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', code = (kind === 'video' ? 'VIDEO-' : 'OMLUVA-') + Array.from({ length: 8 }, () => abc[Math.floor(Math.random() * abc.length)]).join('');
+  const x = { id: code, code, kind, note: note || null, created_by: 'ukazka@studio', created_at: new Date().toISOString(), status: 'active', ends_at: new Date(Date.now() + 90 * 864e5).toISOString() };
+  MINI.unshift(x); return { ok: true, ...x, link: `https://nechsenakreslit.cz/discount/${code}?redirect=%2F` };
+};
