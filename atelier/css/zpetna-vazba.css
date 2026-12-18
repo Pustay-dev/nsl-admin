@@ -60,7 +60,7 @@
 .zv-lb-back { position: absolute; inset: 0; background: rgb(8 6 14 / .92); }
 .zv-lb-in { position: relative; display: grid; gap: 10px; justify-items: center; max-width: calc(100vw - 140px); }
 .zv-lb-in video, .zv-lb-in img { max-width: calc(100vw - 140px); max-height: calc(100dvh - 120px); border-radius: 14px; background: #000; }
-.zv-lb-bar { display: flex; align-items: center; gap: var(--s-3); width: 100%; color: #fff; }
+.zv-lb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); width: 100%; color: #fff; }
 .zv-lb-bar .grow { flex: 1; }
 .zv-lb-bar .muted { color: rgb(255 255 255 / .65); }
 .zv-lb-prev, .zv-lb-next { position: fixed; top: 50%; translate: 0 -50%; background: var(--sheet); }
@@ -85,3 +85,9 @@
 .zv-link-in:hover .zv-link-ico { transform: scale(1.08); }
 .zv-link-in .small { color: rgb(255 255 255 / .75); max-width: 260px; }
 .zv-link-ico { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: rgb(255 255 255 / .16); transition: transform var(--t) var(--ease); }
+
+/* Video, které prohlížeč neumí (iPhone .mov na Windows), než se převede: text přes náhled + Stáhnout v liště */
+.zv-noplay { position: absolute; inset: auto 0 0 0; margin: 0; padding: 10px 12px; font-size: 13px; line-height: 1.35;
+  color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, .72)); }
+.zv-t.is-noplay .zv-play { opacity: .5; }
+.zv-t.is-noplay video { aspect-ratio: 9 / 16; }

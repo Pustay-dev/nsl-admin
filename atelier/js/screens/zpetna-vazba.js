@@ -84,14 +84,37 @@ const W = {
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const isVid = x => x.kind === 'video';
 const who = x => x.name || (x.source === 'mail' ? 'Zákazník z mailu' : 'Video');
-const SRC = { upload: 'nahráno', mail: 'z mailu' };
+const SRC = { upload: 'nahráno', mail: 'z mailu', drive: 'z Google Disku' };
 
-async function url(x) {
-  if (x.url) return x.url;
-  const k = x.bucket + ':' + x.path;
-  if (!W.urls.has(k)) W.urls.set(k, data.signed(x.path, x.bucket).catch(() => null));
+// Videa: přehrává se webová verze (H.264 MP4, převod GitHub Actions zed-videa.yml), dokud není, tak originál.
+function sign(path, bucket) {
+  const k = bucket + ':' + path;
+  if (!W.urls.has(k)) W.urls.set(k, data.signed(path, bucket).catch(() => null));
   return W.urls.get(k);
 }
+const forgetUrl = (path, bucket) => { W.urls.delete(bucket + ':' + path); data.forget?.(path, bucket); };
+async function url(x) {
+  if (x.url) return x.url;
+  return x.play ? sign(x.play, 'feedback-videos') : sign(x.path, x.bucket);
+}
+const posterUrl = x => (x.poster ? sign(x.poster, 'feedback-videos') : Promise.resolve(null));
+// Název staženého souboru: Jana-K-1234.mp4 (bez diakritiky, ať jde všude otevřít)
+function fileName(x, ext) {
+  const base = [x.name || 'video', x.order].filter(Boolean).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'video';
+  return `${base}.${ext}`;
+}
+async function download(x, original = false) {
+  const web = x.play && !original;
+  const path = web ? x.play : x.path, bucket = web ? 'feedback-videos' : x.bucket;
+  const ext = web ? 'mp4' : ((x.filename || x.path).match(/\.([A-Za-z0-9]{2,5})$/)?.[1] || 'mp4').toLowerCase();
+  const u = await data.signed(path, bucket).catch(() => null);
+  if (!u) { toast('Soubor se nepodařilo otevřít. Zkuste to znovu.', { tone: 'warn', ico: 'alert' }); return; }
+  const a = document.createElement('a');
+  a.href = u + (u.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(fileName(x, ext));
+  a.download = fileName(x, ext); a.rel = 'noopener'; document.body.append(a); a.click(); a.remove();
+}
+const dlBtn = x => isVid(x) && !x.url ? `<button type="button" class="btn btn-icon btn-sm btn-quiet" data-zv="dl" title="Stáhnout video${x.play ? ' (MP4, hraje všude)' : ''}" aria-label="Stáhnout video">${icon('download', 16)}</button>` : '';
 
 function build() {
   W.el = h(`<div class="zv">
@@ -137,7 +160,7 @@ function paintBar() {
 function linkTile(x) {
   return h(`<figure class="zv-t zv-v zv-link${x.hidden ? ' is-hidden' : ''}" data-ref="${esc(x.ref)}">
     <a class="zv-link-in" href="${esc(/^https:\/\/drive\.google\.com\//.test(x.url) ? x.url : '#')}" target="_blank" rel="noopener noreferrer">
-      <span class="zv-link-ico">${icon('play', 26)}</span><b>Video na Google Disku</b><span class="small">Přišlo odkazem, protože bylo na mail moc velké. Otevřete, stáhněte a přetáhněte sem.</span></a>
+      <span class="zv-link-ico">${icon('play', 26)}</span><b>Video na Google Disku</b><span class="small">Přišlo odkazem. Když je sdílené pro každého s odkazem, stáhne se samo do hodiny. Jinak ho otevřete, stáhněte a přetáhněte sem.</span></a>
     <figcaption><b class="trunc">${esc(who(x))}</b><span class="muted small">${esc([SRC[x.source], x.order, ago(Date.parse(x.at))].filter(Boolean).join(' · '))}</span>
       ${WRITES ? `<span class="zv-acts"><button type="button" class="btn btn-icon btn-sm btn-quiet" data-zv="hide" title="${x.hidden ? 'Vrátit na zeď' : 'Skrýt'}" aria-label="${x.hidden ? 'Vrátit na zeď' : 'Skrýt'}">${icon(x.hidden ? 'undo' : 'x', 16)}</button></span>` : ''}</figcaption>
   </figure>`);
@@ -149,13 +172,25 @@ function videoTile(x) {
       <button type="button" class="zv-play" data-zv="open" aria-label="Přehrát celé se zvukem">${icon('play', 26)}</button>
       ${x.pinned ? `<span class="zv-pin" title="Připnuto nahoře">${icon('pin', 14)}</span>` : ''}</div>
     <figcaption><b class="trunc">${esc(who(x))}</b><span class="muted small">${esc([SRC[x.source], x.order, ago(Date.parse(x.at))].filter(Boolean).join(' · '))}</span>
-      ${WRITES ? `<span class="zv-acts"><button type="button" class="btn btn-icon btn-sm btn-quiet" data-zv="pin" title="${x.pinned ? 'Odepnout' : 'Připnout nahoru'}" aria-label="${x.pinned ? 'Odepnout' : 'Připnout nahoru'}">${icon('pin', 16)}</button>
-        <button type="button" class="btn btn-icon btn-sm btn-quiet" data-zv="hide" title="${x.hidden ? 'Vrátit na zeď' : 'Skrýt'}" aria-label="${x.hidden ? 'Vrátit na zeď' : 'Skrýt'}">${icon(x.hidden ? 'undo' : 'x', 16)}</button></span>` : ''}</figcaption>
+      <span class="zv-acts">${dlBtn(x)}${WRITES ? `<button type="button" class="btn btn-icon btn-sm btn-quiet" data-zv="pin" title="${x.pinned ? 'Odepnout' : 'Připnout nahoru'}" aria-label="${x.pinned ? 'Odepnout' : 'Připnout nahoru'}">${icon('pin', 16)}</button>
+        <button type="button" class="btn btn-icon btn-sm btn-quiet" data-zv="hide" title="${x.hidden ? 'Vrátit na zeď' : 'Skrýt'}" aria-label="${x.hidden ? 'Vrátit na zeď' : 'Skrýt'}">${icon(x.hidden ? 'undo' : 'x', 16)}</button>` : ''}</span></figcaption>
   </figure>`);
   const m = f.querySelector('video,img');
   let retried = false;
+  // Prohlížeč, který formát neumí (iPhone .mov v Chrome na Windows), dá chybu nebo video bez obrazu → text + Stáhnout.
+  const noPlay = () => { if (!isVid(x) || f.classList.contains('is-noplay')) return; f.classList.add('is-noplay');
+    f.querySelector('.zv-media').append(h(`<p class="zv-noplay">${x.conv === 'failed' ? 'Tohle video prohlížeč neumí přehrát.' : 'Video se připravuje pro přehrání v prohlížeči (do hodiny).'} Stáhnout jde hned.</p>`)); };
   const load = () => url(x).then(u => { if (!u) return; m.src = isVid(x) && !x.url ? u + '#t=0.1' : u; });
-  m.addEventListener('error', () => { if (retried || x.url) return; retried = true; W.urls.delete(x.bucket + ':' + x.path); data.forget?.(x.path, x.bucket); load(); });
+  m.addEventListener('error', () => {
+    if (x.url) return;
+    if (retried) { noPlay(); return; }
+    retried = true; forgetUrl(x.play || x.path, x.play ? 'feedback-videos' : x.bucket); load();
+  });
+  if (isVid(x)) {
+    if (x.w && x.h) m.style.aspectRatio = `${x.w} / ${x.h}`; // místo hned, i než se video načte
+    m.addEventListener('loadedmetadata', () => { if (!m.videoWidth) noPlay(); });
+    posterUrl(x).then(p => { if (p) m.poster = p; });
+  }
   load();
   if (isVid(x)) W.io.observe(m);
   return f;
@@ -269,6 +304,8 @@ function onClick(e) {
   else if (a === 'consent') setItem(x.ref, { consent: true }, 'Svolení zapsáno, karta je na zdi');
   else if (a === 'edit') { W.editing = x.ref; paint(); W.el.querySelector(`[data-zv-form] textarea`)?.focus(); }
   else if (a === 'edit-cancel') { W.editing = null; paint(); }
+  else if (a === 'dl') download(x || W.lbList[W.lbAt]);
+  else if (a === 'dl-orig') download(x || W.lbList[W.lbAt], true);
   else if (a === 'png') shot(x).catch(err => toast(err.message || 'Obrázek se nepovedl.', { tone: 'warn', ico: 'alert' }));
   else if (a === 'lb-x') closeLb();
   else if (a === 'lb-prev') openLb(W.lbAt - 1);
@@ -293,11 +330,14 @@ async function openLb(i) {
     <div class="zv-lb-bar"><b>${esc(who(x))}</b><span class="muted">${esc([SRC[x.source], x.order, ago(Date.parse(x.at))].filter(Boolean).join(' · '))}</span>
       <span class="grow"></span>${n > 1 ? `<span class="muted tnum">${i + 1}/${n}</span>` : ''}
       <button type="button" class="btn btn-sm" data-zv="lb-fs">${icon('grid', 14)}Celá obrazovka</button>
+      ${isVid(x) ? `<button type="button" class="btn btn-sm" data-zv="dl">${icon('download', 14)}Stáhnout</button>` : ''}
+      ${isVid(x) && x.play ? `<button type="button" class="btn btn-sm" data-zv="dl-orig" title="Původní soubor, jak ho zákazník poslal">Originál</button>` : ''}
       ${x.session ? `<a class="btn btn-sm" href="#/zpetna-vazba/z/${esc(x.session)}">${icon('people', 14)}Zákazník</a>` : ''}</div></div>
     ${n > 1 ? `<button type="button" class="btn btn-icon zv-lb-prev" data-zv="lb-prev" aria-label="Předchozí">${icon('arrowL')}</button><button type="button" class="btn btn-icon zv-lb-next" data-zv="lb-next" aria-label="Další">${icon('arrowR')}</button>` : ''}
     <button type="button" class="btn btn-icon lb-x" data-zv="lb-x" aria-label="Zavřít">${icon('x')}</button>`;
   const u = await url(x); if (W.lbAt !== i || W.lb.hidden) return;
   const m = W.lb.querySelector('video,img'); if (m && u) m.src = u;
+  if (m?.tagName === 'VIDEO') posterUrl(x).then(p => { if (p && W.lbAt === i) m.poster = p; });
   if (m?.tagName === 'VIDEO') m.addEventListener('ended', () => { if (n > 1) openLb(i + 1); });
 }
 function closeLb() {
