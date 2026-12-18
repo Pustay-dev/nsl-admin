@@ -288,3 +288,16 @@ export default {
     },
   },
 };
+// Widget „Hlasovka“ ve spodním polokruhu: otevře poslední konverzaci (jinak první) a rovnou nahrává.
+export async function quickVoice() {
+  let id = curId();
+  if (!id) {
+    try { id = localStorage.getItem('atelier.chat.last'); } catch { /* */ }
+    const ts = await data.chatThreads().catch(() => []);
+    if (!ts.some(t => t.id === id)) id = ts[0]?.id;
+    if (!id) return go('chat');
+    go('chat/' + id);
+  }
+  startRec();
+}
+addEventListener('hashchange', () => { const id = curId(); if (id) try { localStorage.setItem('atelier.chat.last', id); } catch { /* */ } });
