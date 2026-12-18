@@ -1,0 +1,57 @@
+/* Telefon: méně textu, méně ovládání (Jakub 18. 12., vlákno „Vyladit admin na telefonu do detailu“).
+   Desktop beze změny. Pravidlo: první obrazovka = nadpis, jedno číslo, jedna hlavní akce. */
+.tisk-urg-l { display: none; }
+@media (max-width: 640px) {
+  /* Fulfilment 2.0 */
+  .tisk .tisk-explain, .tisk br { display: none; }
+  .tisk .page-head .lede { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; margin-top: 6px; }
+  .tisk .page-head .lede::-webkit-scrollbar { display: none; }
+  .tisk .tisk-cutoff { flex-wrap: nowrap; }
+  .tisk .page-head .actions { display: flex; gap: 8px; align-items: center; width: 100%; }
+  .tisk .page-head .seg { flex: 1; display: flex; }
+  .tisk .page-head .seg button { flex: 1; padding-inline: 6px; white-space: nowrap; }
+  .tisk .page-head [data-act="tisk-sync"] { flex: none; width: 44px; height: 44px; padding: 0; justify-content: center; }
+  .tisk .gls-tools { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+  .tisk .gls-tools .tisk-add { display: none; }
+  .tisk .gls-tools .search { grid-column: 1; grid-row: 1; }
+  .tisk .gls-tools [data-act="tisk-all"] { grid-column: 2; grid-row: 1; height: 44px; font-size: 13px; padding-inline: 10px; }
+  .tisk .gls-tools .tisk-send { display: none; }
+  .tisk .gls-tools .tisk-send.is-on { display: inline-flex; position: fixed; z-index: 30; left: 16px; right: 16px; bottom: calc(132px + env(safe-area-inset-bottom)); height: 52px; justify-content: center; margin: 0; font-size: 16px; border-radius: 16px; box-shadow: 0 12px 30px -10px rgb(184 67 40 / .55); animation: tisk-up 260ms cubic-bezier(.23, 1, .32, 1); }
+  .tisk .tisk-addq { margin: 8px 0 0; }
+  .tisk .tisk-addq .btn { width: 100%; justify-content: center; }
+  /* řádek objednávky = karta: výběr, číslo, jméno; pod tím rozměr, stav, datum, Expres */
+  .tisk .gls-table tr[data-el="tisk-pripraveno"] > td:nth-child(1) { order: 0; }
+  .tisk .gls-table tr[data-el="tisk-pripraveno"] > td:nth-child(2) { order: 1; }
+  .tisk .gls-table tr[data-el="tisk-pripraveno"] > td.gls-cust { order: 2; flex: 1 1 calc(100% - 150px); }
+  .tisk .gls-table tr[data-el="tisk-pripraveno"] > td:nth-child(5) { order: 3; padding-left: 36px !important; font-weight: 650; }
+  .tisk .gls-table tr[data-el="tisk-pripraveno"] > td:nth-child(6) { order: 4; }
+  .tisk .gls-table tr[data-el="tisk-pripraveno"] > td:nth-child(7) { order: 5; }
+  .tisk .gls-table tr[data-el="tisk-pripraveno"] > td:nth-child(3) { order: 6; margin-left: auto; }
+  .tisk .gls-table tr[data-el="tisk-pripraveno"] > td.tisk-acts { display: none !important; }
+  .tisk .tisk-urg { display: inline-flex; align-items: center; gap: 6px; }
+  .tisk .tisk-urg-l { display: inline; font-size: 13px; font-weight: 600; color: var(--ink-2, inherit); }
+  .tisk .gls-foot { display: none; }
+}
+@keyframes tisk-up { from { transform: translateY(16px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tisk .gls-tools .tisk-send.is-on { animation: none; } }
+
+/* Spodní panely jako v iOS (apple-design): přilepené ke spodnímu okraji, úchyt, vyjede a odjede stejnou cestou,
+   iOS křivka zásuvky. Potvrzovací dialogy zůstávají uprostřed (jako upozornění v iOS). */
+@media (max-width: 640px) {
+  #layer .drawer {
+    left: 0; right: 0; top: auto; bottom: 0; margin: 0; width: auto; height: auto;
+    max-height: calc(100dvh - 48px - env(safe-area-inset-top)); border-radius: 28px 28px 0 0;
+    padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -1px 0 var(--line), 0 -18px 48px -20px rgb(20 14 10 / .45);
+    animation: tray-in 480ms cubic-bezier(.32, .72, 0, 1); transition: transform 420ms cubic-bezier(.32, .72, 0, 1); will-change: transform;
+  }
+  #layer .drawer::before { content: ""; position: absolute; z-index: 3; top: 7px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--line-2, rgb(0 0 0 / .18)); }
+  #layer .drawer.is-drag { transition: none; animation: none; }
+  #layer .drawer.is-leaving { transition: transform 280ms cubic-bezier(.32, .72, 0, 1); animation: none; }
+  #layer .drawer .drawer-head { padding-top: 26px; }
+  #layer .drawer .drawer-body { overscroll-behavior: contain; }
+  #layer .layer-back { background: rgb(20 14 10 / .42); transition: opacity 280ms cubic-bezier(.32, .72, 0, 1); }
+  #layer .layer-back.is-leaving { opacity: 0 !important; }
+  #layer.calm .drawer { animation: none; }
+}
+@keyframes tray-in { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { #layer .drawer { animation: none; transition: none; } }

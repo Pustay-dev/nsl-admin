@@ -46,7 +46,7 @@ function readyRow(x, f) {
   return `<tr data-el="tisk-pripraveno">
     <td><label class="check" title="${blocked ? esc(why) : 'Vybrat'}"><input type="checkbox" data-change="tisk-sel" data-arg="${esc(x.id)}" ${sel ? 'checked' : ''} ${blocked ? 'disabled' : ''}><span class="box">${icon('check', 14)}</span><span class="sr">Vybrat ${esc(x.name)}</span></label></td>
     <td><a href="#/tisk?o=${esc(x.id)}"><b>${esc(x.name)}</b></a>${x.picked ? '<div class="muted tiny">přidáno ručně</div>' : ''}</td>
-    <td><label class="check tisk-urg" title="Urgentní: nahoru a expresní výroba"><input type="checkbox" data-change="tisk-urg" data-arg="${esc(x.id)}" ${x.urgent ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span class="sr">Urgentní ${esc(x.name)}</span></label></td>
+    <td><label class="check tisk-urg" title="Urgentní: nahoru a expresní výroba"><input type="checkbox" data-change="tisk-urg" data-arg="${esc(x.id)}" ${x.urgent ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span class="tisk-urg-l" aria-hidden="true">Expres</span><span class="sr">Urgentní ${esc(x.name)}</span></label></td>
     <td class="gls-cust"><span class="trunc">${esc(x.customer || '')}</span><span class="muted small">${esc([x.city, x.country].filter(Boolean).join(', '))}</span></td>
     <td>${esc(sizes(x))}</td>
     <td>${blocked ? (x.unsupported ? '<span class="badge bad" title="Rozměr 90×135 tiskárna nemá (max 80×120)">90×135 nemají</span>' : h.map(r => reasonBadge(x, r, 'bad')).join(' '))
@@ -98,13 +98,13 @@ function render() {
   const head = lede => `<header class="page-head"><div class="titles"><h1>Fulfilment 2.0</h1><p class="lede">${lede}</p></div>
     <div class="actions"><div class="seg" role="group" aria-label="Zobrazení">${[['ready', 'Připraveno', ready.length], ['tisk', 'U tiskárny', atMge.length], ['kontrola', 'Ke kontrole', review.length]]
       .map(([k, l, n]) => `<button type="button" aria-pressed="${f.v === k}" data-act="tisk-v" data-arg="${k}">${l} ${k === 'kontrola' && n ? `<span class="badge bad">${n}</span>` : `<span class="muted">${num(n)}</span>`}</button>`).join('')}</div>
-      <button type="button" class="btn" data-act="tisk-sync" ${f.busy ? 'disabled' : ''} title="Stáhne stav a GLS čísla od tiskárny">${icon('refresh', 18)}Obnovit stav</button></div></header>`;
+      <button type="button" class="btn" data-act="tisk-sync" ${f.busy ? 'disabled' : ''} title="Stáhne stav a GLS čísla od tiskárny" aria-label="Obnovit stav">${icon('refresh', 18)}<span class="m-hide">Obnovit stav</span></button></div></header>`;
   if (!live) return `<div class="page">${head('Tisk přes API tiskárny.')}${empty({ title: 'Jen v živých datech', text: 'Otevřete admin na admin.pustay.cz/atelier/ a přihlaste se.' })}</div>`;
   if (!ov.data || !rd.data) {
     const e = ov.error || rd.error, off = /PGRST202|Could not find/.test(String(e?.message) + e?.code);
     return `<div class="page">${head(ov.status === 'error' || rd.status === 'error' ? (off ? 'Napojení na tiskárnu ještě není zapnuté v databázi.' : 'Nepodařilo se načíst.') : 'Načítám…')}<section class="card">${e ? `<p class="muted">${esc(e.message || '')}</p>` : '<div class="skeleton sk-block"></div>'}</section></div>`;
   }
-  const lede = `${mode} ${cutoffLine()}<br><span class="muted">Tiskárna tiskne, lepí svůj štítek GLS a stav i GLS číslo se sem stahují samy. Po odeslání nejde měnit adresu ani obraz, jen zrušit, dokud to tiskárna dovolí.</span>`;
+  const lede = `${mode} ${cutoffLine()}<br><span class="muted tisk-explain">Tiskárna tiskne, lepí svůj štítek GLS a stav i GLS číslo se sem stahují samy. Po odeslání nejde měnit adresu ani obraz, jen zrušit, dokud to tiskárna dovolí.</span>`;
 
   if (f.v === 'tisk' || f.v === 'kontrola') {
     const list = f.v === 'kontrola' ? review : atMge;
@@ -121,14 +121,15 @@ function render() {
   const okAll = shown.filter(x => !x.unsupported && !hard(x).length);
   return `<div class="page gls tisk">${head(lede)}<section class="card" data-el="tisk-pripraveno">
     <div class="gls-tools">
-      <button type="button" class="btn" data-act="tisk-all" ${okAll.length ? '' : 'disabled'}>${okAll.every(x => f.sel[x.id]) && okAll.length ? 'Odznačit vše' : `Vybrat vše připravené (${okAll.length})`}</button>
+      <button type="button" class="btn" data-act="tisk-all" ${okAll.length ? '' : 'disabled'}>${okAll.every(x => f.sel[x.id]) && okAll.length ? 'Odznačit vše' : `Vybrat vše<span class="m-hide"> připravené (${okAll.length})</span>`}</button>
       <form class="tisk-add" data-submit="tisk-add"><input class="input" data-input="tisk-addq" data-k="tisk-addq" value="${esc(f.add)}" placeholder="Číslo objednávky" inputmode="numeric" autocomplete="off" aria-label="Přidat objednávku číslem"><button type="button" class="btn" data-act="tisk-add" ${f.busy ? 'disabled' : ''}>${icon('plus', 18)}Přidat</button></form>
-      <label class="search"><span class="sr">Hledat</span>${icon('search', 18)}<input class="input" data-input="tisk-q" data-k="tisk-q" value="${esc(f.q)}" placeholder="Objednávka, jméno, město…" autocomplete="off"></label>
-      <button type="button" class="btn btn-primary" data-act="tisk-send" ${selected.length && !f.busy && cfg?.enabled ? '' : 'disabled'} ${cfg?.enabled ? '' : `title="${OFF_TIP}"`} data-el="tisk-odeslat">${icon('send', 18)}Odeslat várku${selected.length ? ` (${selected.length})` : ''}</button>
+      <label class="search"><span class="sr">Hledat</span>${icon('search', 18)}<input class="input" data-input="tisk-q" data-k="tisk-q" value="${esc(f.q)}" placeholder="Hledat nebo číslo" autocomplete="off"></label>
+      <button type="button" class="btn btn-primary tisk-send${selected.length ? ' is-on' : ''}" data-act="tisk-send" ${selected.length && !f.busy && cfg?.enabled ? '' : 'disabled'} ${cfg?.enabled ? '' : `title="${OFF_TIP}"`} data-el="tisk-odeslat">${icon('send', 18)}Odeslat várku${selected.length ? ` (${selected.length})` : ''}</button>
     </div>
     ${shown.length ? `<div class="table-wrap"><table class="table gls-table"><thead><tr><th></th><th>Objednávka</th><th title="Urgentní">Urg.</th><th>Zákazník</th><th>Plátna</th><th>Stav</th><th>Zaplaceno</th><th></th></tr></thead>
       <tbody>${groups(shown, f)}</tbody></table></div>` : `<p class="muted gls-none">${ready.length ? 'Nic neodpovídá hledání.' : 'Všechno je odeslané.'}</p>`}
-    <p class="muted small gls-foot">Urgentní jsou nahoře a jdou v expresní výrobě, zbytek podle čísla objednávky. Odesílá se vždy celá vybraná várka najednou. Štítky jdou rozkliknout: zpráva zákazníka otevře Inbox, úprava Kontrolu várky. Žlutý štítek = zákazník psal nebo se obraz měnil: odešle se aktuální obraz a adresa, tak jak jsou teď v adminu. Červený = nejde odeslat, nejdřív vyřešit. „Nanečisto“ ověří u tiskárny adresu, rozměr a soubor a ukáže cenu, nic se nevytiskne.</p>
+    ${/^#?\d{3,6}$/.test(q) && !shown.some(x => x.name.replace(/\D/g, '') === q.replace(/\D/g, '')) ? `<p class="tisk-addq"><button type="button" class="btn" data-act="tisk-add-q" data-arg="${esc(q.replace(/\D/g, ''))}" ${f.busy ? 'disabled' : ''}>${icon('plus', 18)}Přidat objednávku #${esc(q.replace(/\D/g, ''))}</button></p>` : ''}
+    <p class="muted small gls-foot tisk-explain">Urgentní jsou nahoře a jdou v expresní výrobě, zbytek podle čísla objednávky. Odesílá se vždy celá vybraná várka najednou. Štítky jdou rozkliknout: zpráva zákazníka otevře Inbox, úprava Kontrolu várky. Žlutý štítek = zákazník psal nebo se obraz měnil: odešle se aktuální obraz a adresa, tak jak jsou teď v adminu. Červený = nejde odeslat, nejdřív vyřešit. „Nanečisto“ ověří u tiskárny adresu, rozměr a soubor a ukáže cenu, nic se nevytiskne.</p>
   </section></div>`;
 }
 
@@ -165,7 +166,7 @@ async function send(orders, label) {
 
 export const sendUrgent = (id, name) => offGuard() ? null : send([String(id)], 'Urgentní ' + name);
 
-export default {
+const mod = {
   title: () => 'Fulfilment 2.0',
   render,
   input: { 'tisk-q': el => { st().q = el.value; set({}); }, 'tisk-addq': el => { st().add = el.value; } },
@@ -177,6 +178,7 @@ export default {
       catch (err) { toast(err?.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert' }); }
       reload('mge-ready');
     },
+    'tisk-add-q': el => { st().add = el.dataset.arg; st().q = ''; return mod.act['tisk-add'](); },
     'tisk-add': async () => {
       const f = st(), n = f.add.replace(/\D/g, '');
       if (!n) return;
@@ -245,3 +247,4 @@ export default {
     },
   },
 };
+export default mod;
