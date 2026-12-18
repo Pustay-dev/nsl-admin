@@ -602,6 +602,9 @@ export const mgeOverview = (days = 14) => rpc('admin_mge_overview', { p_days: da
 export const mgeReady = () => rpc('admin_mge_ready');
 export const mgeEnqueue = (orders, note = null, force = []) => rpc('admin_mge_enqueue', { p_orders: orders, p_note: note, p_force: force });
 export const mgeResolve = (id, action, mgeOrderId = null) => rpc('admin_mge_resolve', { p_id: id, p_action: action, p_mge_order_id: mgeOrderId });
+export const mgePick = (name, urgent = null, reprint = false) => rpc('admin_mge_pick', { p_order_name: String(name), p_urgent: urgent, p_reprint: reprint });
+export const mgeSetUrgent = (order, urgent) => rpc('admin_mge_set_urgent', { p_order: String(order), p_urgent: !!urgent });
+export const mgeUnpick = order => rpc('admin_mge_unpick', { p_order: String(order) });
 const MGE_ERR = {
   MGE_API_KEY_MISSING: 'Chybí API klíč tiskárny (secret MGE_API_KEY).', MGE_CONFIG_BRAND_MISSING: 'Tiskárna ještě není nastavená (chybí značka).',
   MGE_CANNOT_CANCEL: 'Tiskárna už zrušení nedovolí (asi je ve výrobě).', MGE_NO_ORDER: 'U tiskárny žádná objednávka není.',

@@ -82,8 +82,9 @@ function printCell(u, ready, mge, on) {
   if (m) return `<span class="badge ${m.status === 'needs_review' ? 'bad' : 'info'}" title="${esc(m.error || '')}">${esc(m.shipped_at ? 'Předáno GLS' : MGE_LABEL[m.status] || m.status)}</span>`;
   if (!r || u.done) return '';
   const hardR = (r.reasons || []).filter(x => !(r.soft || []).includes(x)), blocked = r.unsupported || hardR.length;
-  if (!on) return `<button type="button" class="btn btn-sm urg-send" disabled title="Zapne se po ranním testu s tiskárnou">${icon('printer', 16)}Odeslat do tisku</button>`;
-  return `<button type="button" class="btn btn-sm urg-send" data-act="urg-print" data-arg="${esc(r.id)}" data-name="${esc(r.name)}" ${blocked ? `disabled title="${esc(r.unsupported ? 'Rozměr 90×135 nová tiskárna nemá' : hardR.join(', '))}"` : 'title="Pošle objednávku nové tiskárně s aktuálním obrazem a adresou"'}>${icon('printer', 16)}Odeslat do tisku</button>`;
+  // Odesílá se jen jako várka ve Fulfilment 2.0 (Jakub 18. 12.); objednávky z tohoto seznamu jsou tam nahoře jako urgentní.
+  return blocked ? `<a class="badge bad tisk-link" href="#/tisk" title="${esc(r.unsupported ? 'Rozměr 90×135 nová tiskárna nemá' : hardR.join(', '))}">${icon('printer', 14)}Nejde do tisku</a>`
+    : `<a class="badge info tisk-link" href="#/tisk" title="Odešle se ve várce ve Fulfilment 2.0 (urgentní nahoře, expres)">${icon('printer', 14)}Ve várce · urgentní</a>`;
 }
 
 function urgentRow(u, byName, ready, mge, on) {

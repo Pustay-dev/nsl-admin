@@ -876,3 +876,12 @@ td.neg { color: var(--bad); }
 .tz-rules li p { margin: 0 0 4px; }
 .tz-rules li.is-off { opacity: .55; }
 .tz-rule { font-style: italic; }
+/* Fulfilment 2.0: přidání číslem, urgentní skupina, klikací štítky (18. 12.) */
+.tisk-add { display: flex; gap: 6px; align-items: center; }
+.tisk-add .input { width: 11rem; }
+.tisk .tisk-sep td { padding: 14px 8px 6px; border-bottom: 2px solid var(--accent, currentColor); font-weight: 600; font-size: .85rem; letter-spacing: .02em; }
+.tisk .tisk-sep + tr td { border-top: 0; }
+a.tisk-link { text-decoration: none; cursor: pointer; }
+a.badge.tisk-link:hover { filter: brightness(.95); text-decoration: underline; }
+.tisk-urg { justify-content: center; }
+@media (max-width: 720px) { .tisk-add { width: 100%; } .tisk-add .input { flex: 1; width: auto; } }

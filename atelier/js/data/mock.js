@@ -67,10 +67,10 @@ export const urgentSave = async (id, order, note, done, del = false) => {
 };
 // Fulfilment 2.0 (ukázka): fronta nové tiskárny.
 const MGE_READY = [
-  { id: '9001', name: '#1612', customer: 'Jana Nováková', city: 'Praha', country: 'CZ', paid_at: '2026-12-17T18:02:00Z', items: 1, sizes: [{ size: '60x40', qty: 1 }], unsupported: false, reasons: [], soft: [] },
-  { id: '9002', name: '#1613', customer: 'Peter Horváth', city: 'Žilina', country: 'SK', paid_at: '2026-12-17T18:40:00Z', items: 2, sizes: [{ size: '20x30', qty: 2 }], unsupported: false, reasons: ['zákazník psal mail'], soft: ['zákazník psal mail'] },
-  { id: '9003', name: '#1614', customer: 'Eva Malá', city: 'Brno', country: 'CZ', paid_at: '2026-12-17T19:11:00Z', items: 1, sizes: [{ size: '90x135', qty: 1 }], unsupported: true, reasons: [], soft: [] },
-  { id: '9004', name: '#1615', customer: 'Tomáš Černý', city: 'Ostrava', country: 'CZ', paid_at: '2026-12-17T20:30:00Z', items: 1, sizes: [{ size: '60x90', qty: 1 }], unsupported: false, reasons: ['chybí číslo domu'], soft: [] },
+  { id: '9001', num: 1612, urgent: true, name: '#1612', customer: 'Jana Nováková', city: 'Praha', country: 'CZ', paid_at: '2026-12-17T18:02:00Z', items: 1, sizes: [{ size: '60x40', qty: 1 }], unsupported: false, reasons: [], soft: [] },
+  { id: '9002', num: 1613, mail: 'open', mail_msg: 'm1', name: '#1613', customer: 'Peter Horváth', city: 'Žilina', country: 'SK', paid_at: '2026-12-17T18:40:00Z', items: 2, sizes: [{ size: '20x30', qty: 2 }], unsupported: false, reasons: ['zákazník psal mail'], soft: ['zákazník psal mail'] },
+  { id: '9003', num: 1614, name: '#1614', customer: 'Eva Malá', city: 'Brno', country: 'CZ', paid_at: '2026-12-17T19:11:00Z', items: 1, sizes: [{ size: '90x135', qty: 1 }], unsupported: true, reasons: [], soft: [] },
+  { id: '9004', num: 1615, mail: 'answered', mail_msg: 'm2', name: '#1615', customer: 'Tomáš Černý', city: 'Ostrava', country: 'CZ', paid_at: '2026-12-17T20:30:00Z', items: 1, sizes: [{ size: '60x90', qty: 1 }], unsupported: false, reasons: ['chybí číslo domu'], soft: [] },
 ];
 const MGE_ROWS = [
   { id: 'a1', order: '8001', name: '#1598', status: 'submitted', mge_order_id: 'MGE-55120', mge_status: 'Ve výrobě', tracking_number: null, can_cancel: true, items: 1, created_at: '2026-12-18T06:10:00Z', submitted_at: '2026-12-18T06:10:05Z' },
@@ -81,6 +81,14 @@ export const mgeOverview = () => wait({ config: { enabled: true, dry_run: false,
 export const mgeReady = () => wait(MGE_READY);
 export const mgeEnqueue = orders => wait({ queued: orders.length, orders: orders.map(o => ({ order: o, status: 'queued' })) });
 export const mgeResolve = () => wait({ ok: true });
+export const mgePick = (name, urgent = null, reprint = false) => {
+  const n = String(name).replace(/\D/g, '');
+  if (n === '1500' && !reprint) return wait({ ok: false, needs_confirm: true, order: '7500', name: '#1500', printed: 'už předáno KvikTisku' });
+  if (!MGE_READY.some(x => x.name === '#' + n)) MGE_READY.push({ id: '7' + n, name: '#' + n, num: +n, customer: 'Ručně přidaná', city: 'Praha', country: 'CZ', paid_at: '2026-12-10T10:00:00Z', items: 1, sizes: [{ size: '60x40', qty: 1 }], picked: true, urgent: !!urgent, printed: reprint ? 'už předáno KvikTisku' : null, reprint_ok: !!reprint, reasons: [], soft: reprint ? ['dotisk: už předáno KvikTisku'] : [] });
+  return wait({ ok: true, name: '#' + n });
+};
+export const mgeSetUrgent = (order, urgent) => { const x = MGE_READY.find(r => r.id === String(order)); if (x) x.urgent = !!urgent; MGE_READY.sort((a, b) => (b.urgent - a.urgent) || (a.num || 0) - (b.num || 0)); return wait({ ok: true }); };
+export const mgeUnpick = order => { const i = MGE_READY.findIndex(r => r.id === String(order)); if (i >= 0) MGE_READY.splice(i, 1); return wait({ ok: true }); };
 export const mgeAction = action => wait(action === 'check' ? { ok: true, result: { total_price: 612, currency: 'CZK' } } : action === 'sync' ? { checked: 2, updated: 2 } : { enabled: true, dry_run: false, results: [] });
 
 // Zeď zpětné vazby (ukázka jen na localhostu; videa v _test/, která se necommitují).
