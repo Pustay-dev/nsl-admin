@@ -84,7 +84,7 @@ function dialog() {
         <div class="ucet-foto">${avatar(p.jmeno, foto, 'av-xl')}
           <div class="ucet-foto-akce"><label class="btn btn-sm">${icon('upload', 16)}Nahrát fotku<input type="file" accept="image/*" data-change="ucet-foto" hidden></label>
           ${foto ? '<button type="button" class="btn btn-sm btn-quiet" data-act="ucet-foto-pryc">Odebrat</button>' : ''}</div></div>
-        <div class="field"><label for="ucet-jmeno">Jméno, které uvidí tým</label><input class="input" id="ucet-jmeno" name="jmeno" maxlength="40" value="${esc(p.jmeno)}" autocomplete="nickname" data-autofocus></div>
+        <div class="field"><label for="ucet-jmeno">Jméno, které uvidí tým</label><input class="input" id="ucet-jmeno" name="jmeno" maxlength="40" value="${esc(p.jmeno)}" autocomplete="nickname"></div>
         <div class="field"><label>Přihlašovací e-mail</label><div class="ucet-mail">${esc(p.email)}</div></div>
         <div class="ucet-row"><button class="btn btn-primary" ${draft.busy ? 'disabled' : ''}>Uložit profil</button></div>
       </form>` : ''}
@@ -105,7 +105,7 @@ function dialog() {
       </form>` : ''}
       ${draft.err ? `<p class="bad-t small" role="alert">${esc(draft.err)}</p>` : ''}
     </div>
-    <div class="foot">${mode === 'api' ? `<button type="button" class="btn btn-quiet" data-act="auth-out">${icon('logout', 16)}Odhlásit</button>` : ''}<span class="grow"></span><button type="button" class="btn" data-act="modal-cancel">Zavřít</button></div>
+    <div class="foot">${mode === 'api' ? `<button type="button" class="btn btn-quiet" data-act="auth-out">${icon('logout', 16)}Odhlásit</button>` : ''}</div>
   </div>`;
 }
 const refresh = () => set({ modal: ui.modal?.type === 'ucet' ? { ...ui.modal } : ui.modal });

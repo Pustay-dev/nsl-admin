@@ -48,8 +48,7 @@ export function settle(v) { const p = pending; pending = null; set({ modal: null
 export const confirmHtml = m => `<div class="layer-back" data-act="modal-cancel"></div>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-t" data-el="${esc(m.el)}" data-layer>
     <h2 id="dlg-t">${esc(m.title)}</h2><div class="body">${m.body}</div>
-    <div class="foot"><button type="button" class="btn" data-act="modal-cancel">${esc(m.cancel)}</button>
-      <button type="button" class="btn ${m.tone === 'danger' ? 'btn-danger' : 'btn-primary'}" data-act="modal-ok" data-autofocus>${esc(m.ok)}</button></div>
+    <div class="foot"><button type="button" class="btn ${m.tone === 'danger' ? 'btn-danger' : 'btn-primary'}" data-act="modal-ok" data-autofocus>${esc(m.ok)}</button></div>
   </div>`;
 
 // drawer shell: close goes back to the list route

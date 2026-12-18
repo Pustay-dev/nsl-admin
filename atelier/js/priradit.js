@@ -50,8 +50,7 @@ function html() {
       <div class="pr-pick grow">${pick ? `<div class="pr-chosen">${sig(pick.thumb || pick.preview) ? `<img src="${esc(sig(pick.thumb || pick.preview))}" alt="">` : ''}<div><b>${pick.cislo ? 'Portrét č.' + NB + esc(pick.cislo) : 'Vybraný portrét'}</b><p class="muted tiny">${esc(pick.styl || '')}${pick.objednano ? ' · už je v objednávce' : ''}</p>${s.linked ? `<span class="badge ok">${icon('check', 12)} přiřazeno</span>` : ''}</div></div>` : '<p class="muted small">Který z portrétů zákazníka je na obrázku? Vyberte ho níže.</p>'}</div></div>
       <form class="row" data-submit="pr-find"><input class="input input-sm grow" data-input="pr-q" value="${esc(s.q || '')}" placeholder="Hledat číslo nebo styl" aria-label="Hledat číslo nebo styl" autocomplete="off"><button class="btn btn-sm">Najít</button></form>
       ${grid}${swap}</div>
-    <div class="foot"><button type="button" class="btn" data-act="pr-close">Zavřít</button>
-      ${pick && data.attachmentLink ? `<button type="button" class="btn" data-act="pr-link" ${s.busy || s.linked ? 'disabled' : ''}>${icon('link', 16)}Jen přiřadit</button>` : ''}
+    <div class="foot">${pick && data.attachmentLink ? `<button type="button" class="btn" data-act="pr-link" ${s.busy || s.linked ? 'disabled' : ''}>${icon('link', 16)}Jen přiřadit</button>` : ''}
       <button type="button" class="btn btn-primary" data-act="pr-go" ${pick && target && !s.busy ? '' : 'disabled'} ${s.busy ? 'aria-busy="true"' : ''}>${s.busy ? 'Měním…' : target ? `Vyměnit portrét ${esc(target.kod || '')}` : 'Vyberte, co nahradit'}</button></div>
   </div>`;
 }

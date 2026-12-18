@@ -47,33 +47,39 @@
   .tisk-add .input { min-width: 0; }
 }
 
-/* ---------- spodní polokruh (2. verze, Jakub 18. 12.) ---------- */
+/* ---------- otočné kolečko (3. verze, Jakub 18. 12.) ---------- */
+.wheel-root { display: none; }
 @media (max-width: 640px) {
-  .main { padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
-  .tabbar.dock { position: fixed; z-index: 30; left: 8px; right: 8px; bottom: calc(6px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(5, 1fr);
-    align-items: start; height: 92px; padding: 0 4px; background: none; border: 0; backdrop-filter: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  .dock-arc { position: absolute; inset: 14px 0 0; z-index: -1; background: color-mix(in srgb, var(--sheet) 92%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    border-radius: 50% 50% 30px 30px / 34px 34px 30px 30px; box-shadow: 0 -1px 0 var(--line), 0 14px 40px -10px rgb(29 22 48 / .28), 0 2px 8px rgb(29 22 48 / .06); }
-  .dk, .dk-chat { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; border: 0; background: none; color: var(--ink-2); text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  .dk-1, .dk-4 { margin-top: 34px; } .dk-2, .dk-3 { margin-top: 22px; }
-  .dk-ic { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 16px; transition: transform 160ms var(--ease); }
-  .dk:active .dk-ic, .dk-chat:active .dk-chat-in { transform: scale(.9); }
-  .dk-l { font-size: 11px; font-weight: 600; line-height: 1; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dk[aria-current="page"] .dk-ic { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--brand, #EA653F); }
-  .dk[aria-current="page"] .dk-l { color: var(--ink); }
-  .dk-chat { margin-top: 0; }
-  .dk-chat-in { position: relative; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: #fff;
-    background: radial-gradient(120% 120% at 30% 20%, #F58A63 0%, var(--brand, #EA653F) 55%, var(--brand-dark, #B84328) 100%);
-    box-shadow: 0 0 0 5px var(--paper), 0 12px 24px -8px color-mix(in srgb, var(--brand, #EA653F) 70%, transparent); transition: transform 160ms var(--ease); }
-  .dk-chat[aria-current="page"] .dk-chat-in { box-shadow: 0 0 0 5px var(--paper), 0 0 0 7px color-mix(in srgb, var(--brand, #EA653F) 40%, transparent), 0 12px 24px -8px color-mix(in srgb, var(--brand, #EA653F) 70%, transparent); }
-  .dk-chat .dk-l { color: var(--ink); margin-top: 1px; }
-  .dk-n { position: absolute; top: -6px; right: -8px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; display: grid; place-items: center;
-    background: var(--bad, #C22F3A); color: #fff; font: 700 11px/1 var(--font-text); box-shadow: 0 0 0 2px var(--sheet); }
-  .dk-chat .dk-n { top: -2px; right: -2px; }
-  .dk-dot { position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--warn-dot); box-shadow: 0 0 0 2px var(--sheet); }
-  .toasts { bottom: calc(112px + env(safe-area-inset-bottom)); }
-  .profit-pill { bottom: calc(108px + env(safe-area-inset-bottom)) !important; }
+  .tabbar { display: none !important; }
+  .main { padding-bottom: calc(118px + env(safe-area-inset-bottom)); }
+  .wheel-root { --wr: 132px; --lift: 0px; display: block; position: fixed; left: 0; right: 0; bottom: 0; height: 0; z-index: 45; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  .wheel-root.is-open { --lift: 92px; }
+  .wheel-back { position: fixed; inset: 0; background: rgb(29 22 48 / .28); opacity: 0; pointer-events: none; transition: opacity 260ms var(--ease); }
+  .wheel-root.is-open .wheel-back { opacity: 1; pointer-events: auto; }
+  .wheel { position: fixed; left: 50%; width: 0; height: 0; bottom: calc(env(safe-area-inset-bottom) + 50px - var(--wr) + var(--lift)); transition: bottom 340ms cubic-bezier(.2, .9, .25, 1.15); touch-action: none; }
+  .wheel-disc { position: absolute; left: calc(-1 * (var(--wr) + 44px)); top: calc(-1 * (var(--wr) + 44px)); width: calc(2 * (var(--wr) + 44px)); height: calc(2 * (var(--wr) + 44px)); border-radius: 50%;
+    background: radial-gradient(circle at 50% 50%, var(--mist-2) 0 54%, color-mix(in srgb, var(--sheet) 94%, transparent) 55%);
+    box-shadow: 0 -1px 0 var(--line), 0 -10px 40px -14px rgb(29 22 48 / .35); transform: scale(.6); transition: transform 340ms cubic-bezier(.2, .9, .25, 1.15); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .wheel-disc::after { content: ""; position: absolute; left: 50%; top: 9px; width: 34px; height: 4px; margin-left: -17px; border-radius: 2px; background: var(--line-2); } /* „úchyt“: je jasné, že se dá chytit */
+  .wheel-root.is-open .wheel-disc { transform: scale(1); }
+  .wi { --s: 56px; position: absolute; left: 0; top: 0; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); border-radius: 50%; border: 0; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 300ms cubic-bezier(.2, .9, .25, 1.1), opacity 220ms var(--ease), width 220ms var(--ease), height 220ms var(--ease), margin 220ms var(--ease); box-shadow: 0 6px 16px -8px rgb(29 22 48 / .35); }
+  .wheel-root.is-drag .wi { transition: opacity 120ms linear; }
+  .wi .i { flex: none; }
+  .wi-l { font: 700 9.5px/1 var(--font-text); letter-spacing: .01em; max-width: calc(var(--s) - 10px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wi.is-sel { --s: 70px; box-shadow: 0 0 0 4px var(--paper), 0 12px 26px -10px rgb(29 22 48 / .45); }
+  .wi.is-sel .wi-l { font-size: 10.5px; }
+  .wi .dk-n { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; display: grid; place-items: center; background: var(--bad, #C22F3A); color: #fff; font: 700 11px/1 var(--font-text); box-shadow: 0 0 0 2px var(--sheet); }
+  .wi .dk-dot { position: absolute; top: 4px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--warn-dot); box-shadow: 0 0 0 2px var(--sheet); }
+  .t-chat { color: #fff; background: radial-gradient(120% 120% at 30% 20%, #F58A63 0%, var(--brand, #EA653F) 55%, var(--brand-dark, #B84328) 100%); }
+  .wheel-edit { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 240px); transform: translate(-50%, 10px); display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 17px; border: 0;
+    background: var(--sheet); color: var(--ink); font: 600 13px/1 var(--font-text); box-shadow: var(--s2); opacity: 0; pointer-events: none; transition: opacity 200ms, transform 260ms var(--ease); }
+  .wheel-root.is-open .wheel-edit { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  .toasts { bottom: calc(104px + env(safe-area-inset-bottom)); }
+  .profit-pill { bottom: calc(100px + env(safe-area-inset-bottom)) !important; }
+  body.chat-conv-open .wheel-root { display: none; }
 }
+@media (prefers-reduced-motion: reduce) { .wheel, .wheel-disc, .wi { transition: none !important; } }
 /* hravé barvy widgetů (světlé i tmavé) */
 .t-peach { background: #FFE6D9; color: #B84328; } .t-mint { background: #DDF3E8; color: #15774F; } .t-sky { background: #E2ECFD; color: #2D62C8; }
 .t-lilac { background: #EEE7FF; color: #5A43DE; } .t-sun { background: #FFF1CC; color: #9A6200; } .t-ink { background: var(--mist-2); color: var(--ink); }
@@ -81,7 +87,7 @@
 [data-theme="dark"] .t-sky { background: #1B2740; color: #8DB2F5; } [data-theme="dark"] .t-lilac { background: #2A2440; color: #B9A6F5; }
 [data-theme="dark"] .t-sun { background: #352B14; color: #F2C35B; } [data-theme="dark"] .dock-arc { box-shadow: 0 -1px 0 var(--line), 0 14px 40px -10px rgb(0 0 0 / .6); }
 /* úprava widgetů */
-.ed-preview { display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; gap: 4px; padding: 18px 8px 14px; border-radius: 50% 50% 24px 24px / 30px 30px 24px 24px; background: var(--mist); }
+.ed-preview { display: grid; grid-template-columns: repeat(7, 1fr); align-items: end; gap: 4px; padding: 18px 8px 14px; border-radius: 50% 50% 24px 24px / 30px 30px 24px 24px; background: var(--mist); }
 .ed-slot { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: none; padding: 0; color: var(--ink-2); cursor: pointer; }
 .ed-slot .dk-ic, .ed-tile .dk-ic { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 16px; }
 .ed-slot .dk-chat-in { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; color: #fff; background: var(--brand, #EA653F); margin-bottom: 6px; }
@@ -95,3 +101,64 @@
 .ed-check { position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--brand, #EA653F); color: #fff; }
 .zk-foot { display: flex; justify-content: space-between; gap: var(--s-2); padding: var(--s-4) var(--s-5) calc(var(--s-4) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .more-top { margin-bottom: calc(var(--s-2) * -1); }
+.ed-preview { padding: 16px 6px 12px; gap: 2px; }
+.ed-preview .dk-ic { width: 38px !important; height: 38px !important; border-radius: 50% !important; }
+.ed-preview .dk-chat-in { width: 40px !important; height: 40px !important; margin: 0 !important; }
+
+/* ---------- Pop-upy (Jakub 18. 12.): křížek vpravo nahoře, vždy na střed, tlačítka seskupená ---------- */
+.dlg-x { position: absolute; top: 14px; right: 14px; z-index: 2; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--mist); color: var(--ink-2); display: grid; place-items: center; cursor: pointer; transition: background .15s, transform .15s; }
+.dlg-x:hover { background: var(--mist-2); }
+.dlg-x:active { transform: scale(.92); }
+.dialog.has-x > h2:first-of-type, .dialog.has-x > .row:first-of-type { padding-right: 44px; }
+[data-layer]:focus { outline: none; }
+@media (max-width: 640px) {
+  .layer-back { background: rgb(20 14 10 / .38); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
+  .dialog, .drawer {
+    left: 12px; right: 12px; top: 0; bottom: 0; margin: auto; width: auto; height: fit-content; transform: none;
+    max-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border-radius: 24px; animation: pop-c 220ms var(--ease);
+  }
+  .dialog { padding: var(--s-5); }
+  .dialog h2, .drawer-head h2 { font-size: var(--fs-20); }
+  .drawer-body { min-height: 0; }
+  .drawer-head { padding-top: var(--s-5); }
+  /* tlačítka dole: hlavní akce přes celou šířku nahoře, ostatní ve dvojicích pod ní */
+  .dialog .foot, .drawer-foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); margin-top: var(--s-5); }
+  .drawer-foot { margin-top: 0; }
+  .dialog .foot > .btn, .drawer-foot > .btn { width: 100%; justify-content: center; margin: 0 !important; }
+  .dialog .foot > .btn-primary, .dialog .foot > .btn-danger, .drawer-foot > .btn-primary { grid-column: 1 / -1; order: -1; min-height: 48px; }
+  .dialog .foot > .btn:only-child, .drawer-foot > .btn:only-child { grid-column: 1 / -1; }
+  .dialog .foot > .btn:first-child:nth-last-child(2), .dialog .foot > .btn:last-child:nth-child(2) { grid-column: 1 / -1; }
+  .dialog .foot > .grow, .drawer-foot > .grow { display: none; }
+}
+@keyframes pop-c { from { opacity: 0; transform: scale(.95) translateY(8px); } }
+
+/* ---------- Inbox na telefonu (Jakub 18. 12.): celá šířka, bez rámečku, málo textu ---------- */
+@media (max-width: 640px) {
+  .page.inbox .inbox-card, .page.inbox .inbox-card.has-conv { grid-template-columns: minmax(0, 1fr); background: none; border: 0; box-shadow: none; border-radius: 0; margin: 0 calc(var(--s-4) * -1); overflow: visible; }
+  .page.inbox .inbox-card:not(.has-conv) .inbox-conv { display: none; }
+  .page.inbox .inbox-list { padding: 0 var(--s-4); border: 0; }
+  .page.inbox .in-head { flex-direction: row; align-items: center; flex-wrap: nowrap; gap: var(--s-2); }
+  .page.inbox .in-head .titles { flex: 1 1 auto; min-width: 0; }
+  .page.inbox .in-head .actions { flex: none; width: auto; flex-wrap: nowrap; gap: var(--s-2); }
+  .page.inbox .in-head .actions > .muted, .page.inbox .in-head [data-act="in-reload"] { display: none; }
+  .page.inbox .in-head [data-el="hromadna-kontrola"] { min-height: 40px; padding: 0 14px; font-size: var(--fs-14); }
+  .page.inbox .search kbd { display: none; }
+  .page.inbox .thread { width: 100%; }
+  /* řádek konverzace: jméno + čas nahoře, stav pod tím */
+  .page.inbox .th2 .th-l { width: 44px; }
+  .page.inbox .th2 .th-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-2); align-items: baseline; }
+  .page.inbox .th2 .th-name { -webkit-line-clamp: 1; }
+  .page.inbox .th2 .th-foot { grid-column: 2; grid-row: 1; margin: 0; }
+  .page.inbox .th2 .th-subj { grid-column: 1 / -1; }
+  /* otevřená konverzace = celá obrazovka jako v aplikaci; odpověď hned pod zprávami, Schválit vždy dole po ruce */
+  .page.inbox .inbox-card.has-conv .inbox-conv { position: fixed; inset: 0; z-index: 40; background: var(--sheet); overflow-y: auto; overscroll-behavior: contain; animation: conv-in .24s var(--ease); }
+  .page.inbox .conv-head { position: sticky; top: 0; z-index: 3; background: var(--sheet); padding-top: calc(var(--s-3) + env(safe-area-inset-top)); padding-bottom: var(--s-3); }
+  .page.inbox .conv-head h2 { font-size: var(--fs-18); }
+  .page.inbox .conv-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .page.inbox .conv-side { display: flex; flex-direction: column; }
+  .page.inbox .conv-side .cust-card { order: 2; border-top: 1px solid var(--line); }
+  .page.inbox .conv .msgs { padding-bottom: var(--s-2); }
+  .page.inbox .conv-side .composer-foot { position: sticky; bottom: 0; z-index: 2; background: var(--sheet); margin: 0 calc(var(--s-4) * -1); padding: var(--s-2) var(--s-4) calc(var(--s-2) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  body:has(.inbox-card.has-conv) .wheel-root, body:has(.inbox-card.has-conv) .topbar { display: none; }
+}
+@keyframes conv-in { from { opacity: 0; transform: translateX(24px); } }

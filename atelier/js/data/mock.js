@@ -131,6 +131,7 @@ export const chatTranscript = () => wait(null);
 const chatBlobs = new Map();
 export const chatUrl = async path => chatBlobs.get(path) || null;
 export const chatUpload = async (thread, blob, ext) => { const path = `${thread}/${crypto.randomUUID()}.${ext}`; chatBlobs.set(path, URL.createObjectURL(blob)); return { path, mime: blob.type, bytes: blob.size }; };
+export const chatDictate = async () => { await new Promise(r => setTimeout(r, 900)); return 'Tohle je ukázkový přepis diktování.'; };
 export const chatTranscribe = async () => { throw new Error('Přepis hlasovek na serveru zatím není zapnutý.'); };
 export const profileGet = () => wait({ me: 'ukazka@studio', team: [] });
 export const profileSave = () => profileGet();

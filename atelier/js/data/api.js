@@ -664,6 +664,14 @@ export async function chatTranscribe(id, path) {
   if (!r.ok) throw new ApiError(d.error || 'TRANSCRIBE_FAILED');
   return d.text || '';
 }
+// Diktování bez rozpoznávání v prohlížeči (Brave): nahraný zvuk → náš server (Edge → n8n → OpenAI) → text.
+export async function chatDictate(blob) {
+  const s = (await (await sb()).auth.getSession()).data.session; if (!s) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/atelier-chat-transcribe`, { method: 'POST', headers: { Authorization: 'Bearer ' + s.access_token, apikey: SUPABASE_KEY, 'Content-Type': (blob.type || 'audio/webm').split(';')[0] }, body: blob });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ApiError(d.error || 'TRANSCRIBE_FAILED');
+  return d.text || '';
+}
 // Účet (Jakub 18. 12.): sdílený profil týmu (jméno + profilovka vidí všichni, prefs jen já) a změna hesla.
 export const profileGet = () => rpc('admin_profile_get');
 export const profileSave = (name, avatar, prefs = null) => rpc('admin_profile_save', { p_name: name, p_avatar: avatar, p_prefs: prefs });

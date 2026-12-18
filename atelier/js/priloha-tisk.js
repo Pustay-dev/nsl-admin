@@ -49,8 +49,7 @@ function html() {
     <h2 id="pt-t">Připravit k tisku</h2>
     <div class="body">${step1}${pickOrder}${items}${frame}
       <p class="muted tiny">${s.mode === 'replace' ? 'Původní tiskový soubor se zahodí. ' : ''}Tiskový soubor se připraví do pár minut (stejně jako u nové objednávky) a portrét se vrátí do Várky ke kontrole. Do tisku nic neodejde samo.</p></div>
-    <div class="foot"><button type="button" class="btn" data-act="modal-cancel" ${s.busy ? 'disabled' : ''}>Zrušit</button>
-      <button type="button" class="btn btn-primary" data-act="pt-go" ${target && !s.busy ? '' : 'disabled'} ${s.busy ? 'aria-busy="true"' : ''}>${s.busy ? 'Připravuji…' : esc(label)}</button></div>
+    <div class="foot"><button type="button" class="btn btn-primary" data-act="pt-go" ${target && !s.busy ? '' : 'disabled'} ${s.busy ? 'aria-busy="true"' : ''}>${s.busy ? 'Připravuji…' : esc(label)}</button></div>
   </div>`;
 }
 

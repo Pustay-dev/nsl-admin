@@ -87,6 +87,16 @@ const navItem = (n, cur) => {
 
 const dark = () => document.documentElement.dataset.theme === 'dark';
 
+
+// Každý pop-up má vpravo nahoře jednoduchý křížek (Jakub 18. 12.); dialog bez vlastního ho dostane automaticky.
+function closeX(layer) {
+  for (const d of layer.querySelectorAll('.dialog[data-layer]')) {
+    if (d.querySelector('[aria-label^="Zavřít"]')) continue;
+    d.insertAdjacentHTML('afterbegin', `<button type="button" class="dlg-x" data-act="modal-cancel" aria-label="Zavřít">${icon('x', 20)}</button>`);
+    d.classList.add('has-x');
+  }
+}
+
 function shell(r, body) {
   const me = store.member(store.ME);
   return `<div class="shell">
@@ -205,7 +215,7 @@ function render() {
   const layerHtml = base + (m ? (m.type === 'confirm' ? confirmHtml(m) : m.type === 'palette' ? paletteHtml() : m.type === 'help' ? helpHtml() : m.type === 'more' ? moreHtml() : m.html?.() || '') : '');
   // Same panel re-rendered (data arrived, a picture got signed): no slide-in replay, and no DOM swap if nothing changed.
   const nextKey = m ? 'm:' + m.type : baseKey;
-  if (layer._html !== layerHtml) { layer.classList.toggle('calm', !!baseKey && baseKey === lastBaseKey); layer.classList.toggle('calm-m', !!m && nextKey === lastLayerKey); layer.innerHTML = layerHtml; layer._html = layerHtml; }
+  if (layer._html !== layerHtml) { layer.classList.toggle('calm', !!baseKey && baseKey === lastBaseKey); layer.classList.toggle('calm-m', !!m && nextKey === lastLayerKey); layer.innerHTML = layerHtml; layer._html = layerHtml; closeX(layer); }
   lastBaseKey = baseKey;
   syncFlaps(); // split-flap amounts: flip only what changed since the last render
   document.body.style.overflow = layerHtml ? 'hidden' : '';
@@ -218,7 +228,10 @@ function render() {
   const layerKey = m ? 'm:' + m.type : layerHtml ? 'd:' + r.id + '/' + r.params.join('/') + (r.o ? '?o=' + r.o : '') : '';
   if (layerKey && layerKey !== lastLayerKey) {
     if (!lastLayerKey) returnFocus = fk || returnFocus;
-    ([...layer.querySelectorAll('[data-autofocus]')].pop() || layer.querySelector('button,a,input,textarea'))?.focus({ preventScroll: true }); // topmost layer wins
+    // Na telefonu se textové pole samo neotevírá (klávesnice by zakryla půl obrazovky, Jakub 18. 12.): fokus dostane dialog.
+    let af = [...layer.querySelectorAll('[data-autofocus]')].pop() || layer.querySelector('button,a,input,textarea'); // topmost layer wins
+    if (af && matchMedia('(pointer: coarse)').matches && af.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea,select,[contenteditable]')) { af = [...layer.querySelectorAll('[data-layer]')].pop() || null; af?.setAttribute('tabindex', '-1'); }
+    af?.focus({ preventScroll: true });
   } else if (fk) {
     const el = document.querySelector(`[data-k="${CSS.escape(fk)}"]`);
     if (el) { el.focus({ preventScroll: true }); if (sel && 'setSelectionRange' in el) try { el.setSelectionRange(sel[0], sel[1]); } catch { /* not a text input */ } }

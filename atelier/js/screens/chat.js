@@ -1,5 +1,6 @@
 // Týmový chat (Jakub 18. 12.): konverzace podle témat jako skupiny v Signalu. Text, fotky, hlasovky,
-// diktování (řeč → text přímo v prohlížeči) a přepis hlasovek na serveru, když je zapnutý.
+// diktování (slova se ukazují živě; kde prohlížeč neumí, nahraje se a přepíše na našem serveru).
+// Čas zprávy je skrytý, ukáže se tažením konverzace doleva (jako Instagram).
 // Data: private.team_chat_* přes admin_chat_* RPC, soubory v bucketu team-chat. Nové zprávy se stahují á 4 s.
 import { ui, set, toast, confirm, empty, refresh } from '../ui.js';
 import { esc, time, dateLong, daysAgo } from '../format.js';
@@ -60,9 +61,8 @@ function bodyHtml(m) {
   }
   if (m.kind === 'voice') {
     const u = m.local || url(m.path);
-    const tr = m.transcript ? `<div class="cm-tr"><span class="muted small">Přepis:</span> ${esc(m.transcript)}</div>`
-      : m.temp ? '' : `<button type="button" class="link small cm-trb" data-act="chat-transcribe" data-arg="${m.id}">Přepsat na text</button>`;
-    return `<div class="cm-voice">${icon('mic', 16)}${u ? `<audio controls preload="metadata" src="${esc(u)}"></audio>` : '<span class="muted small">Načítám…</span>'}<span class="muted small tnum">${dur(m.duration_s)}</span></div>${tr}`;
+    return `<div class="cm-voice${u ? '' : ' is-wait'}"><button type="button" class="vp-btn" data-act="chat-play" ${u ? '' : 'disabled'} aria-label="Přehrát hlasovku">${icon('play', 18)}${icon('pause', 18)}</button>
+      <span class="vp-bar" aria-hidden="true"><span class="vp-fill"></span></span><span class="vp-t tnum">${dur(m.duration_s)}</span>${u ? `<audio preload="metadata" src="${esc(u)}" data-vp></audio>` : ''}</div>`;
   }
   if (m.kind === 'file') { const u = url(m.path); return `${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${icon('download', 16)} Soubor</a>` : 'Soubor'}${m.body ? `<div class="cm-txt">${linkify(m.body)}</div>` : ''}`; }
   return `<div class="cm-txt">${linkify(m.body)}</div>`;
@@ -72,13 +72,14 @@ function messagesHtml(list) {
   let out = '', prev = null, day = '';
   for (const m of list) {
     const t = Date.parse(m.created_at), dk = new Date(t).toDateString();
-    if (dk !== day) { out += `<div class="cm-day"><span>${esc(dayLabel(t))}</span></div>`; day = dk; prev = null; }
-    const cont = prev && prev.author === m.author && t - Date.parse(prev.created_at) < 5 * 60e3;
-    out += `<div class="cm${m.mine ? ' mine' : ''}${cont ? ' cont' : ''}${m.temp ? ' temp' : ''}" data-el="zprava">
+    if (dk !== day) { out += `<div class="cm-day"><span>${esc(dayLabel(t))} ${esc(time(t))}</span></div>`; day = dk; prev = null; }
+    else if (prev && t - Date.parse(prev.created_at) > 60 * 60e3) { out += `<div class="cm-day"><span>${esc(time(t))}</span></div>`; prev = null; }
+    const cont = prev && prev.author === m.author && t - Date.parse(prev.created_at) < 10 * 60e3;
+    out += `<div class="cm-row${m.mine ? ' mine' : ''}"><div class="cm${m.mine ? ' mine' : ''}${cont ? ' cont' : ''}${m.temp ? ' temp' : ''}" data-el="zprava"${m.mine && !m.temp ? ` data-mine="${m.id}"` : ''}>
       ${!m.mine ? (cont ? '<span class="av-gap"></span>' : av(m.name, m.avatar, 'cm-av')) : ''}
       <div class="cm-col">${!m.mine && !cont ? `<div class="cm-who">${esc(m.name || '')}</div>` : ''}
-        <div class="cm-b">${bodyHtml(m)}<span class="cm-meta">${m.temp ? 'odesílám…' : esc(time(t))}${m.mine && !m.temp ? ` <button type="button" class="cm-del" data-act="chat-hide" data-arg="${m.id}" aria-label="Smazat zprávu" title="Smazat">${icon('trash', 13)}</button>` : ''}</span></div></div>
-    </div>`;
+        <div class="cm-b" title="${esc(time(t))}">${bodyHtml(m)}${m.mine && !m.temp ? `<button type="button" class="cm-del" data-act="chat-hide" data-arg="${m.id}" aria-label="Smazat zprávu" title="Smazat">${icon('trash', 13)}</button>` : ''}</div></div>
+    </div><time class="cm-t tnum">${m.temp ? '…' : esc(time(t))}</time></div>`;
     prev = m;
   }
   return out;
@@ -104,10 +105,10 @@ function composerHtml(id) {
   return `<form class="chat-comp" data-submit="chat-send" data-el="psani">
     <button type="button" class="btn btn-icon btn-quiet" data-act="chat-photo" aria-label="Poslat fotku" title="Fotka">${icon('image')}</button>
     <input type="file" accept="image/*" multiple hidden data-change="chat-file" data-k="chat-file" tabindex="-1" aria-hidden="true">
-    <div class="chat-in"><textarea class="input" rows="1" data-k="chat-draft" data-input="chat-draft" placeholder="Zpráva" aria-label="Zpráva">${esc(d)}</textarea>
-      ${speech() ? `<button type="button" class="chat-dict${S.dict ? ' is-on' : ''}" data-act="chat-dict" aria-pressed="${!!S.dict}" aria-label="Diktovat (řeč na text)" title="Diktovat">${icon('wave', 18)}</button>` : ''}</div>
+    <div class="chat-in${S.dict ? ' is-listening' : ''}${S.dictBusy ? ' is-busy' : ''}"><textarea class="input" rows="1" data-k="chat-draft" data-input="chat-draft" placeholder="${S.dictBusy ? 'Přepisuji…' : S.dict ? 'Poslouchám…' : 'Zpráva'}" aria-label="Zpráva">${esc(d)}</textarea>
+      ${canDict() ? `<button type="button" class="chat-dict${S.dict ? ' is-on' : ''}" data-act="chat-dict" aria-pressed="${!!S.dict}" aria-label="${S.dict ? 'Dokončit diktování' : 'Diktovat (řeč na text)'}" title="Diktovat">${S.dict || S.dictBusy ? '<span class="dict-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' : icon('wave', 18)}</button>` : ''}</div>
     <button type="submit" class="btn btn-icon btn-primary chat-send chat-send-txt" aria-label="Odeslat">${icon('send')}</button>
-    ${navigator.mediaDevices?.getUserMedia && window.MediaRecorder ? `<button type="button" class="btn btn-icon btn-primary chat-send chat-send-mic" data-act="chat-rec" aria-label="Nahrát hlasovku" title="Hlasovka">${icon('mic')}</button>` : ''}
+    ${canRec() ? `<button type="button" class="btn btn-icon btn-primary chat-send chat-send-mic" data-act="chat-rec" aria-label="Nahrát hlasovku" title="Hlasovka">${icon('mic')}</button>` : ''}
   </form>`;
 }
 
@@ -118,7 +119,7 @@ function convHtml(t, id) {
     <header class="chat-head"><a class="btn btn-icon btn-quiet chat-back" href="#/chat" aria-label="Zpět na konverzace">${icon('arrowL')}</a>
       <span class="ct-emo" aria-hidden="true">${esc(t.emoji || '💬')}</span><h2 class="grow trunc">${esc(t.title)}</h2>
       <button type="button" class="btn btn-icon btn-quiet" data-act="chat-edit" aria-label="Upravit konverzaci" title="Přejmenovat nebo archivovat">${icon('more')}</button></header>
-    <div class="chat-msgs" data-scroll="chat-msgs" data-chat-msgs>${!c.loaded ? (c.err ? `<p class="muted chat-none">${esc(c.err.message || 'Načtení se nepovedlo.')}</p>` : '<p class="muted chat-none">Načítám…</p>') : c.list.length ? messagesHtml(c.list) : '<p class="muted chat-none">Napište první zprávu.</p>'}</div>
+    <div class="chat-msgs" data-scroll="chat-msgs" data-chat-msgs data-el="zpravy">${!c.loaded ? (c.err ? `<p class="muted chat-none">${esc(c.err.message || 'Načtení se nepovedlo.')}</p>` : '<p class="muted chat-none">Načítám…</p>') : c.list.length ? messagesHtml(c.list) : '<p class="muted chat-none">Napište první zprávu.</p>'}</div>
     ${composerHtml(id)}
   </section>`;
 }
@@ -137,29 +138,75 @@ function editHtml() {
   return `<div class="layer-back" data-act="modal-cancel"></div>
   <form class="dialog chat-dlg" role="dialog" aria-modal="true" aria-labelledby="cd-t" data-submit="chat-save" data-layer>
     <h2 id="cd-t">${m.id ? 'Upravit konverzaci' : 'Nová konverzace'}</h2>
-    <div class="body"><label class="field"><span class="label">Téma</span><input class="input" name="title" data-k="cd-title" maxlength="80" value="${esc(m.title || '')}" placeholder="Např. Tisk, Reklamy, Vánoce" required data-autofocus></label>
+    <div class="body"><label class="field"><span class="label">Téma</span><input class="input" name="title" data-k="cd-title" maxlength="80" value="${esc(m.title || '')}" placeholder="Např. Tisk, Reklamy, Vánoce" required></label>
       <div class="cd-emo" role="radiogroup" aria-label="Ikona">${EMOJI.map(e => `<button type="button" class="cd-e${(m.emoji || '💬') === e ? ' is-on' : ''}" data-act="chat-emoji" data-arg="${e}" role="radio" aria-checked="${(m.emoji || '💬') === e}">${e}</button>`).join('')}</div></div>
-    <div class="foot">${m.id ? '<button type="button" class="btn btn-quiet cd-arch" data-act="chat-archive">Archivovat</button>' : ''}<button type="button" class="btn" data-act="modal-cancel">Zrušit</button><button type="submit" class="btn btn-primary">${m.id ? 'Uložit' : 'Založit'}</button></div>
+    <div class="foot">${m.id ? '<button type="button" class="btn btn-quiet cd-arch" data-act="chat-archive">Archivovat</button>' : ''}<button type="submit" class="btn btn-primary">${m.id ? 'Uložit' : 'Založit'}</button></div>
   </form>`;
 }
 
 // ---------- voice + dictation ----------
 const SR = () => window.SpeechRecognition || window.webkitSpeechRecognition;
-const speech = () => !!SR();
-function stopDict() { try { S.dict?.stop(); } catch { /* */ } S.dict = null; }
+const canRec = () => !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+const canDict = () => !!SR() || (canRec() && !!data.chatDictate);
+const joinTxt = (a, b) => (a && b && !/\s$/.test(a) ? a + ' ' : a) + b;
+const draftEl = () => document.querySelector('[data-k="chat-draft"]');
+function showDraft(id, text) { const ta = draftEl(); if (ta && curId() === id) { ta.value = text; grow(ta); ta.scrollTop = ta.scrollHeight; } }
+// Plynulé doplnění textu (ne skok): písmenka naběhnou během ~0,4 s.
+function typeIn(id, from, to) {
+  const ta = draftEl(); if (!ta || !to.startsWith(from)) return showDraft(id, to);
+  const n = to.length - from.length, steps = Math.min(24, n); let i = 0;
+  const tick = () => { i++; showDraft(id, to.slice(0, from.length + Math.ceil(n * i / steps))); if (i < steps) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+function stopDict(discard = false) {
+  const d = S.dict; S.dict = null; if (!d) return;
+  if (discard) d.discard = true;
+  if (d.sr) { try { d.sr.stop(); } catch { /* */ } return; }
+  if (d.mr) { try { d.mr.stop(); } catch { /* */ } }
+}
 function startDict(id) {
-  const R = SR(); if (!R) return;
-  const rec = new R(); rec.lang = 'cs-CZ'; rec.continuous = true; rec.interimResults = false;
-  const base = () => (st().draft[id] || '');
-  rec.onresult = e => {
-    let add = ''; for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) add += e.results[i][0].transcript;
-    if (!add.trim()) return;
-    const b = base(); st().draft[id] = (b && !/\s$/.test(b) ? b + ' ' : b) + add.trim();
-    const ta = document.querySelector('[data-k="chat-draft"]'); if (ta) { ta.value = st().draft[id]; grow(ta); }
+  const R = SR();
+  if (!R || S.srBroken) return startDictRec(id);
+  const sr = new R(); sr.lang = 'cs-CZ'; sr.continuous = true; sr.interimResults = true;
+  const base = st().draft[id] || '';
+  sr.onresult = e => {
+    let fin = '', live = '';
+    for (let i = 0; i < e.results.length; i++) (e.results[i].isFinal ? (fin += e.results[i][0].transcript) : (live += e.results[i][0].transcript));
+    st().draft[id] = joinTxt(base, fin.trim());
+    showDraft(id, joinTxt(base, (fin + live).trim()));
   };
-  rec.onerror = e => { if (e.error === 'not-allowed') toast('Prohlížeč nepovolil mikrofon.', { ico: 'alert' }); stopDict(); refresh(); };
-  rec.onend = () => { if (S.dict === rec) { S.dict = null; refresh(); } };
-  try { rec.start(); S.dict = rec; } catch { S.dict = null; }
+  sr.onerror = e => {
+    if (e.error === 'no-speech' || e.error === 'aborted') return;
+    if (S.dict?.sr === sr) S.dict = null;
+    if (e.error === 'not-allowed' && !S.srTried) { S.srTried = true; S.srBroken = true; }
+    // Prohlížeč bez vlastního rozpoznávání (Brave, Firefox…): přepneme na nahrání + přepis na našem serveru.
+    if (['network', 'service-not-allowed', 'language-not-supported', 'not-allowed'].includes(e.error) && canRec() && data.chatDictate) { S.srBroken = true; startDictRec(id); return; }
+    toast('Diktování teď nejde. Zkuste hlasovku.', { ico: 'alert' }); refresh();
+  };
+  sr.onend = () => { if (S.dict?.sr === sr) { S.dict = null; refresh(); } };
+  try { sr.start(); S.dict = { sr }; navigator.vibrate?.(8); } catch { S.dict = null; }
+}
+async function startDictRec(id) {
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { S.dict = null; refresh(); return toast('Povolte mikrofon pro tuto stránku v nastavení prohlížeče.', { ico: 'alert', ms: 5000 }); }
+  const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
+  const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : {}), chunks = [], t0 = Date.now();
+  mr.ondataavailable = e => e.data.size && chunks.push(e.data);
+  const me = { mr };
+  mr.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    if (me.discard || Date.now() - t0 < 700 || !chunks.length) { refresh(); return; }
+    const blob = new Blob(chunks, { type: (mr.mimeType || chunks[0].type || 'audio/webm').split(';')[0] });
+    S.dictBusy = true; refresh();
+    try {
+      const text = (await data.chatDictate(blob)).trim();
+      const before = st().draft[id] || '', after = joinTxt(before, text);
+      st().draft[id] = after; S.dictBusy = false; refresh(); typeIn(id, before, after);
+    } catch (e) { S.dictBusy = false; refresh(); toast(e.message || 'Přepis se nepovedl.', { ico: 'alert' }); }
+  };
+  mr.start(250); S.dict = me; navigator.vibrate?.(8);
+  setTimeout(() => { if (S.dict?.mr === mr) { stopDict(); } }, 2 * 60e3);
+  refresh();
 }
 let recTimer = 0;
 async function startRec() {
@@ -205,16 +252,13 @@ async function sendFile(id, blob, ext, kind, caption = '', secs = null) {
   c.list.push(temp); S.stick = true; refresh();
   try {
     const up = await data.chatUpload(id, blob, ext);
-    const res = await data.chatSend(id, caption, { kind, ...up, duration: secs ? Math.round(secs * 10) / 10 : null });
-    if (kind === 'voice' && res?.id && S.autoTr !== false) data.chatTranscribe?.(res.id, up.path)
-      .then(text => { const m = c.list.find(x => x.id === res.id); if (m && text) { m.transcript = text; soft(); } })
-      .catch(e => { if (e?.code === 'TRANSCRIBE_UNAVAILABLE') S.autoTr = false; });
+    await data.chatSend(id, caption, { kind, ...up, duration: secs ? Math.round(secs * 10) / 10 : null });
     await pull(id);
   } catch (e) { c.list = c.list.filter(m => m !== temp); toast(e.message || 'Odeslání se nepovedlo.', { tone: 'bad', ico: 'alert' }); refresh(); }
 }
 async function sendText(id) {
   const body = (st().draft[id] || '').trim(); if (!body) return;
-  stopDict();
+  stopDict(true);
   const c = conv(id), temp = { id: 'tmp' + Math.random(), temp: true, mine: true, author: 'me', kind: 'text', body, created_at: new Date().toISOString() };
   st().draft[id] = ''; c.list.push(temp); S.stick = true; refresh();
   try { await data.chatSend(id, body); await pull(id); }
@@ -239,6 +283,39 @@ document.addEventListener('paste', e => {
 document.addEventListener('scroll', e => { if (e.target?.dataset?.chatMsgs != null) { const b = e.target; S.stick = b.scrollHeight - b.scrollTop - b.clientHeight < 80; } }, true);
 document.addEventListener('pause', e => { if (e.target?.tagName === 'AUDIO' && S.pendingRefresh && !playing()) { S.pendingRefresh = false; refresh(); } }, true);
 document.addEventListener('ended', e => { if (e.target?.tagName === 'AUDIO' && S.pendingRefresh) { S.pendingRefresh = false; refresh(); } }, true);
+// Hlasovka: vlastní přehrávač (tlačítko + průběh), hraje vždy jen jedna.
+const vpSync = a => { const v = a.closest('.cm-voice'); if (!v) return; v.classList.toggle('is-play', !a.paused); const f = v.querySelector('.vp-fill'); if (f && a.duration) f.style.width = (100 * a.currentTime / a.duration).toFixed(1) + '%'; const t = v.querySelector('.vp-t'); if (t && !a.paused) t.textContent = dur(a.currentTime); };
+for (const ev of ['play', 'pause', 'timeupdate']) document.addEventListener(ev, e => { if (e.target?.dataset?.vp != null) vpSync(e.target); }, true);
+document.addEventListener('ended', e => { if (e.target?.dataset?.vp == null) return; const a = e.target; a.currentTime = 0; vpSync(a); const v = a.closest('.cm-voice'), t = v?.querySelector('.vp-t'); if (t && isFinite(a.duration)) t.textContent = dur(a.duration); }, true);
+// Tažení konverzace doleva ukáže časy zpráv (jako Instagram). Podržení vlastní zprávy = smazat.
+const PEEK = 64;
+let pk = null;
+document.addEventListener('pointerdown', e => {
+  const box = e.target.closest?.('[data-chat-msgs]'); if (!box || e.button > 0) return;
+  pk = { box, x: e.clientX, y: e.clientY, on: false, id: e.pointerId, lp: 0 };
+  const mine = e.target.closest('[data-mine]');
+  if (mine && e.pointerType !== 'mouse' && !e.target.closest('button, a, audio')) pk.lp = setTimeout(() => { if (pk && !pk.on) { pk.lp = 0; navigator.vibrate?.(12); document.querySelector(`.cm-del[data-arg="${mine.dataset.mine}"]`)?.click(); pk = null; } }, 550);
+});
+document.addEventListener('pointermove', e => {
+  if (!pk || e.pointerId !== pk.id) return;
+  const dx = e.clientX - pk.x, dy = e.clientY - pk.y;
+  if (!pk.on) {
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    clearTimeout(pk.lp); pk.lp = 0;
+    if (Math.abs(dx) <= Math.abs(dy) || dx > 0) { pk = null; return; }
+    pk.on = true; pk.box.classList.remove('peek-snap'); pk.box.classList.add('peeking');
+  }
+  const v = Math.max(0, Math.min(PEEK, -dx * 0.8));
+  pk.box.style.setProperty('--peek', v + 'px'); pk.box.style.setProperty('--pk', (v / PEEK).toFixed(2));
+});
+const peekEnd = e => {
+  if (!pk || (e && e.pointerId !== pk.id)) return;
+  clearTimeout(pk.lp);
+  if (pk.on) { const b = pk.box; b.classList.add('peek-snap'); b.style.setProperty('--peek', '0px'); b.style.setProperty('--pk', '0'); setTimeout(() => b.classList.remove('peeking', 'peek-snap'), 260); }
+  pk = null;
+};
+document.addEventListener('pointerup', peekEnd);
+document.addEventListener('pointercancel', peekEnd);
 const bodyClass = () => document.body.classList.toggle('chat-conv-open', !!curId());
 addEventListener('hashchange', () => { bodyClass(); if (!/^#\/chat/.test(location.hash)) { stopDict(); if (S.rec) stopRec(false); } });
 
@@ -256,16 +333,14 @@ export default {
     'chat-send': () => { const id = curId(); if (id) sendText(id); },
     'chat-photo': () => document.querySelector('[data-k="chat-file"]')?.click(),
     'chat-file': el => { const id = curId(); const files = [...(el.files || [])]; el.value = ''; if (id && files.length) sendImages(id, files); },
-    'chat-dict': () => { const id = curId(); if (!id) return; if (S.dict) stopDict(); else startDict(id); refresh(); },
+    'chat-dict': () => { const id = curId(); if (!id || S.dictBusy) return; if (S.dict) stopDict(); else startDict(id); refresh(); },
+    'chat-play': el => {
+      const a = el.closest('.cm-voice')?.querySelector('audio'); if (!a) return;
+      if (a.paused) { document.querySelectorAll('.chat audio').forEach(x => x !== a && x.pause()); a.play().catch(() => toast('Hlasovku se nepodařilo přehrát.', { ico: 'alert' })); } else a.pause();
+    },
     'chat-rec': () => startRec(),
     'chat-rec-stop': () => stopRec(true),
     'chat-rec-cancel': () => stopRec(false),
-    'chat-transcribe': async el => {
-      const id = curId(), c = S.conv.get(id), m = c?.list.find(x => String(x.id) === el.dataset.arg); if (!m) return;
-      el.disabled = true; el.textContent = 'Přepisuji…';
-      try { m.transcript = await data.chatTranscribe(m.id, m.path); refresh(); }
-      catch (e) { toast(e.code === 'TRANSCRIBE_UNAVAILABLE' ? 'Přepis hlasovek se zapne, až bude na serveru klíč. Zatím jde diktovat přímo do zprávy.' : e.message, { ico: 'alert', ms: 5000 }); el.disabled = false; el.textContent = 'Přepsat na text'; }
-    },
     'chat-hide': async el => {
       const id = curId(), c = S.conv.get(id); if (!c) return;
       if (!(await confirm({ title: 'Smazat zprávu?', body: 'Zmizí všem v konverzaci.', ok: 'Smazat', tone: 'danger' }))) return;
