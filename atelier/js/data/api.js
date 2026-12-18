@@ -74,6 +74,8 @@ const MESSAGES = {
   ATTACHMENT_UPLOAD_MISSING: 'Nahrání obrázku se nepovedlo. Zkuste to znovu.',
   PRINT_PREPARING: 'Portrét se právě připravuje k tisku. Zkuste to za pár minut.',
   ORDER_ON_HOLD: 'Objednávka je pozastavená (storno nebo vrácení peněz).',
+  IMAGE_NOT_PRINTABLE: 'Tento obrázek není hotový portrét, tisknout ho nejde.',
+  SAME_IMAGE: 'Objednávka už tenhle portrét má.',
   ORDERED_SOURCE_MISMATCH: 'U původního portrétu chybí údaje o generování, nahradit ho takhle nejde.',
   NOT_DEPLOYED_RPC: 'Tahle akce ještě není v databázi zapnutá (čeká na schválení).',
   DIRECTOR_SOURCE_CHANGED: 'Styl se mezitím změnil. Návrh je zastaralý, bot pošle nový.',
@@ -267,6 +269,12 @@ const STEP = {
   mail_vyresit: p => ['admin_mail_outbox_resolve', { p_id: p.mail, p_action: p.akce, p_confirmation: p.potvrzeni || null }],
 };
 export async function runStep(p) {
+  if (p?.typ === 'nahradit_prilohou') {
+    const url = await signed(p.priloha_path, 'support-attachments'); if (!url) throw new Error('Přílohu se nepodařilo otevřít.');
+    const dim = await new Promise(res => { const im = new Image(); im.onload = () => res([im.naturalWidth, im.naturalHeight]); im.onerror = () => res([2, 3]); im.src = url; });
+    return attachmentToOrder({ attachment: p.priloha, url, order: p.objednavka_id, mode: 'replace', item: p.polozka, revision: p.revize, orient: dim[0] > dim[1] ? 'landscape' : 'portrait', pos: 0.5, note: p.komentar || '' });
+  }
+  if (p?.typ === 'vymenit_portret') return swapImage(p.polozka, p.revize, p.obrazek, p.komentar || '');
   if (p?.typ === 'zmena_adresy') { const r = await changeAddress(p.cislo, p.adresa, 'Tužka: ' + (p.popis || '')); if (r?.shopify?.status !== 'done') throw new Error('Adresa je změněná v DB, ale Shopify se nepovedlo: ' + (r?.shopify?.error || 'neznámá chyba')); return r; }
   const f = STEP[p?.typ]; if (!f) throw new Error('Neznámý krok.');
   const [name, args] = f(p);
@@ -437,7 +445,7 @@ export async function customer({ email = '', orders = [], sessions = [] }) {
   const its = all.filter(i => (e && String(i.email || '').toLowerCase() === e) || on.has(digits(i.order_name)));
   const by = group(its);
   const objednavky = [...by.values()].map(g => ({ id: String(g[0].shopify_order_id), cislo: nameOf(g[0]), at: g.reduce((a, i) => (ms(i.at) < ms(a) ? i.at : a), g[0].at),
-    polozky: g.map(i => ({ id: i.id, rev: i.revision, kod: i.code || null, thumb: i.thumb, stav: i.production, styl: i.style, material: i.material, rozmer: i.size, gls: i.tracking || null })) }))
+    polozky: g.map(i => ({ id: i.id, rev: i.revision, kod: i.code || null, thumb: i.thumb, stav: i.production, pozn: i.edit_note || null, soubor: !!i.has_file, hold: i.hold || null, qc_pozn: i.qc_notes || null, styl: i.style, material: i.material, rozmer: i.size, gls: i.tracking || null })) }))
     .sort((a, b) => ms(b.at) - ms(a.at));
   return { jmeno: its.find(i => i.customer_name)?.customer_name || null, email: e || its[0]?.email || null, objednavky,
     sessions: [...new Set([...sessions, ...its.map(i => i.session)].filter(Boolean))] };
@@ -523,7 +531,7 @@ export const orderRecipient = order => rpc('admin_order_recipient', { p_order: S
 // Inbox → print: the customer's picture becomes a portrait of their order (replace one item or add a piece).
 // The browser crops it to 2:3 at 1024×1536 (what every generated original is), uploads it as a new original + preview
 // of the order's session and the RPC swaps / inserts the item. The print worker verifies the SHA-256 we send.
-export async function attachmentToOrder({ attachment, url, order, mode, item, revision, size, orient, pos }) {
+export async function attachmentToOrder({ attachment, url, order, mode, item, revision, size, orient, pos, note = '' }) {
   const blob = await cropForPrint(url, orient, pos);
   const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('');
   const t = await rpc('admin_attachment_target', { p_order: order, p_item: mode === 'replace' ? item : null });
@@ -534,7 +542,7 @@ export async function attachmentToOrder({ attachment, url, order, mode, item, re
   }
   const [w, h] = orient === 'landscape' ? [1536, 1024] : [1024, 1536];
   try { return await rpc('admin_attachment_to_order', { p_attachment: attachment, p_order: order, p_mode: mode, p_item: mode === 'replace' ? item : null, p_revision: mode === 'replace' ? revision : null,
-    p_size: mode === 'add' ? size : null, p_image: t.image_id, p_sha256: sha, p_width: w, p_height: h }); }
+    p_size: mode === 'add' ? size : null, p_image: t.image_id, p_sha256: sha, p_width: w, p_height: h, p_note: note || null }); }
   catch (e) { if (/PGRST202|Could not find the function/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }
   finally { itemsP = null; }
 }
@@ -552,3 +560,14 @@ export async function cropForPrint(url, orient, pos = 0.5) {
   if (!blob) throw new Error('Obrázek se nepodařilo připravit.');
   return blob;
 }
+
+// Portrait menu: swap an order item for another finished portrait (any of the customer's galleries) and prepare it again.
+export async function swapImage(item, revision, image, note = '') {
+  try { return await rpc('admin_order_swap_image', { p_item: item, p_revision: revision, p_image: image, p_note: note || null }); }
+  catch (e) { if (/PGRST202|Could not find the function/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }
+  finally { itemsP = null; }
+}
+export const orderGallery = order => rpc('admin_order_gallery', { p_order: String(order) });
+export const imageFind = ref => rpc('admin_image_find', { p_ref: String(ref) });
+// One live portrait row (fresh), for the portrait menu's progress while the print file is being prepared.
+export async function itemLive(id) { const all = await items(true); const i = all.find(x => x.id === id); return i ? { id: i.id, rev: i.revision, kod: i.code || null, thumb: i.thumb, stav: i.production, pozn: i.edit_note || null, soubor: !!i.has_file, hold: i.hold || null, qc_pozn: i.qc_notes || null, rozmer: i.size, styl: i.style, gls: i.tracking || null } : null; }

@@ -17,6 +17,7 @@ import * as IB from '../inbox-hromadne.js';
 import { toolbar, preview, rich } from '../richtext.js';
 import O, { detail as orderDetail, lightbox } from './objednavky.js';
 import * as PT from '../priloha-tisk.js';
+import * as PM from '../portret-menu.js';
 
 const VIEWS = [['open', 'Nevyřízené'], ['answered', 'Odpovězené'], ['all', 'Vše']];
 const view = () => (ui.f.inbox === 'unread' ? (ui.f.inbox = 'open') : (ui.f.inbox ||= 'open'));
@@ -142,7 +143,7 @@ function custCard(c) {
   if (!k) return `<aside class="cust-card" data-el="karta-zakaznika"><p class="muted small">${r.status === 'error' ? esc(r.error?.message || 'Kartu se nepodařilo načíst.') : 'Načítám zákazníka…'}</p></aside>`;
   const galOpen = (ui.f.inGal ||= {})[c.key], g = galOpen && k.sessions.length ? use('gal:' + k.sessions.join(','), () => data.gallery(k.sessions)) : null;
   const orders = k.objednavky.map(o => `<li class="cust-ord"><div class="row"><a class="link" href="${orderHref(o.cislo, c.last.id)}"><b>${esc(o.cislo)}</b></a><span class="muted tiny grow">${tShort(o.at)}</span>${o.polozky.some(i => i.gls) ? '<span class="badge ok">odesláno</span>' : ''}</div>
-      <div class="cust-ths">${o.polozky.map(i => `<button type="button" class="cust-pv" data-act="in-light" data-arg="${esc(i.preview || i.thumb || '')}" title="${esc([i.styl, PROD[i.stav] || i.stav].filter(Boolean).join(' · '))}">${img(i.thumb, 'Portrét ' + o.cislo)}<span class="tiny muted">${i.kod ? i.kod + ' · ' : ''}${esc(PROD[i.stav] || i.stav || '')}</span></button>`).join('')}</div></li>`).join('');
+      <div class="cust-ths">${o.polozky.map(i => `<button type="button" class="cust-pv" ${PM.enabled() ? PM.attrs(i, o, c.key, c.ids.join(',')) : `data-act="in-light" data-arg="${esc(i.preview || i.thumb || '')}"`} title="${esc([i.styl, PROD[i.stav] || i.stav].filter(Boolean).join(' · '))}">${img(i.thumb, 'Portrét ' + o.cislo)}<span class="tiny muted">${i.kod ? i.kod + ' · ' : ''}${esc(PROD[i.stav] || i.stav || '')}</span></button>`).join('')}</div></li>`).join('');
   const gal = !galOpen ? '' : !g || g.status === 'loading' ? '<p class="muted small">Načítám galerii…</p>' : g.status === 'error' ? `<p class="muted small">${esc(g.error?.message || 'Galerii se nepodařilo načíst.')}</p>`
     : `<div class="cust-gal">${(g.data || []).slice(0, 36).map(i => `<button type="button" class="cust-g${i.objednano ? ' is-ordered' : ''}" data-act="in-light" data-arg="${esc(i.preview || i.thumb || '')}" title="${esc([i.styl, i.objednano ? 'objednáno' : i.vybrano ? 'vybráno do košíku' : ''].filter(Boolean).join(' · '))}">${img(i.thumb, 'Portrét z galerie', 'cust-gi')}</button>`).join('')}</div>
       ${(g.data || []).length > 36 ? `<p class="muted tiny">Zobrazeno 36 z${NB}${g.data.length}.</p>` : ''}${k.sessions.map(s => `<a class="link small" href="${OLD_ADMIN_URL}/#/customers/${esc(s)}" target="_blank" rel="noopener">Celá galerie v${NB}současném adminu</a>`).slice(0, 2).join(' ')}`;
@@ -159,13 +160,15 @@ function custCard(c) {
 // nothing is sent. Same guarded RPCs as everywhere else.
 const tz = key => ((ui.f.inTz ||= {})[key] ||= { note: '', busy: false, shrnuti: '', kroky: [] });
 const SIZE = { '20x30': 'Mini 20 × 30 cm', '60x40': 'Classic 40 × 60 cm', '60x90': 'Premium 60 × 90 cm', '90x135': 'Obří 90 × 135 cm (do tiskárny ručně)' };
-const stepInfo = p => [p.kod && !String(p.popis || "").includes(String(p.kod)) && `Portrét ${p.kod}`, p.popis, p.velikost && `Nová velikost: ${SIZE[p.velikost] || p.velikost}${p.puvodni ? ` (dřív ${SIZE[p.puvodni] || p.puvodni})` : ''}`, p.doplatek && `Doplatek: ${p.doplatek} Kč (QR kód přiložte k mailu ručně)`, p.duvod && (p.typ === 'poslat_zpet' ? 'Komentář: ' : 'Důvod: ') + p.duvod,
+const stepInfo = p => [p.kod && !String(p.popis || "").includes(String(p.kod)) && `Portrét ${p.kod}`, p.popis, p.velikost && `Nová velikost: ${SIZE[p.velikost] || p.velikost}${p.puvodni ? ` (dřív ${SIZE[p.puvodni] || p.puvodni})` : ''}`, p.doplatek && `Doplatek: ${p.doplatek} Kč (QR kód přiložte k mailu ručně)`, p.priloha_nazev && 'Obrázek z mailu: ' + p.priloha_nazev, p.obrazek && `Nový portrét: ${p.obrazek_cislo ? 'č. ' + p.obrazek_cislo : p.obrazek.slice(0, 8)}${p.obrazek_styl ? ' · ' + p.obrazek_styl : ''}`, p.duvod && (['poslat_zpet', 'nahradit_prilohou', 'vymenit_portret'].includes(p.typ) ? 'Komentář: ' : 'Důvod: ') + p.duvod,
   p.adresa && 'Nová adresa: ' + [p.adresa.name, p.adresa.company, p.adresa.address1, p.adresa.address2, [p.adresa.zip, p.adresa.city].filter(Boolean).join(' '), p.adresa.country_code, p.adresa.phone && 'tel. ' + p.adresa.phone].filter(Boolean).join(', ')].filter(Boolean);
+const stepThumb = p => { const u = p.obrazek_thumb ? sig(p.obrazek_thumb) : p.priloha_path ? use('sigA:' + p.priloha_path, () => data.signed(p.priloha_path, 'support-attachments')).data : null;
+  return u ? `<img class="tz-step-th" src="${esc(u)}" alt="" decoding="async">` : ''; };
 function tzPlan(c) {
   if (!WRITES || !data.tuzkaMail) return '';
   const t = tz(c.key);
   return t.kroky.length ? `<div class="tz-plan" data-el="tuzka-zmeny">
-    ${t.kroky.length ? `<ul class="tz-steps">${t.kroky.map((p, i) => `<li><label class="check"><input type="checkbox" data-change="tz-step" data-key="${esc(c.key)}" data-arg="${i}" ${p.on ? 'checked' : ''} ${p.state === 'done' ? 'disabled' : ''}><span class="box">${icon('check', 14)}</span><span><b>${esc(KROK[p.typ] || p.typ)}${p.cislo ? ' · ' + esc(p.cislo) : ''}</b> <span class="muted small">${esc(stepInfo(p)[0] || '')}</span></span></label>
+    ${t.kroky.length ? `<ul class="tz-steps">${t.kroky.map((p, i) => `<li><label class="check"><input type="checkbox" data-change="tz-step" data-key="${esc(c.key)}" data-arg="${i}" ${p.on ? 'checked' : ''} ${p.state === 'done' ? 'disabled' : ''}><span class="box">${icon('check', 14)}</span><span><b>${esc(KROK[p.typ] || p.typ)}${p.cislo ? ' · ' + esc(p.cislo) : ''}</b> <span class="muted small">${esc(stepInfo(p)[0] || '')}</span></span>${stepThumb(p)}</label>
       ${p.state === 'done' ? '<span class="badge ok">Hotovo</span>' : p.state === 'busy' ? '<span class="badge info">Provádím…</span>' : p.error ? '<span class="badge bad">Selhalo</span>' : ''}
       ${stepInfo(p).length > 1 || p.error ? `<details><summary class="muted tiny">Detail</summary>${stepInfo(p).slice(1).map(x => `<p class="small">${esc(x)}</p>`).join('')}${p.error ? `<p class="small txt-bad">${esc(p.error)}</p>` : ''}</details>` : ''}</li>`).join('')}</ul>` : ''}</div>` : '';
 }
@@ -275,6 +278,7 @@ export default {
   act: {
     ...IB.act,
     ...PT.act,
+    ...PM.act,
     ...Object.fromEntries(Object.entries(O.act).filter(([k]) => /^(o-print|o-addr|o-cancel|o-inv|sm-|discuss)/.test(k))),
     view: el => { ui.f.inbox = el.dataset.arg; set({}); },
     'in-reload': () => { reload('inbox'); reload('message'); },
@@ -362,6 +366,7 @@ export default {
   keys(e) { IB.keys(e); },
   input: {
     ...PT.input,
+    ...PM.input,
     ...IB.input,
     'o-addr': O.input['o-addr'], 'o-cancel': O.input['o-cancel'], 'o-inv': O.input['o-inv'], sm: O.input.sm,
     q: el => { ui.q.inbox = el.value; set({}); },
