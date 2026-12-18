@@ -16,6 +16,7 @@ import { KROK } from './tuzka.js';
 import * as IB from '../inbox-hromadne.js';
 import { editor, rich } from '../richtext.js';
 import O, { detail as orderDetail, lightbox } from './objednavky.js';
+import { detail as custDetail } from './zakaznici-live.js';
 import * as PT from '../priloha-tisk.js';
 import * as PM from '../portret-menu.js';
 import * as PR from '../priradit.js';
@@ -26,6 +27,8 @@ const TAGS = [['', 'Vše'], ['angry', '😠 Naštvaní'], ['praise', '😊 Pochv
   ['complaint', '⚠️ Reklamace'], ['refund', '💸 Storno a peníze'], ['question', '❓ Dotazy'], ['consent', '✅ Svolení k referenci']];
 const tagHit = (m, k) => k === 'angry' ? m.nalada === 'angry' : k === 'consent' ? m.svoleni === 'yes' : k === 'delay' ? ['delay', 'shipping'].includes(m.tema) : m.tema === k;
 const convTag = (c, k) => !k || c.msgs.some(m => tagHit(m, k));
+// Our mailbox (Seznam webmail) searched for the customer's address: the newest mail of the conversation is on top.
+const MAIL_SEARCH = 'https://email.seznam.cz/#search?q=';
 // Clean, branded reply subject (Jakub 18. 12.): one "Re:", no forwarded junk, order number, our name at the end.
 export function brandSubject(raw, order) {
   let s = String(raw || '').replace(/\s+/g, ' ').trim();
@@ -179,13 +182,13 @@ function custCard(c) {
   const orders = os.map(o => { const href = orderHref(o.cislo, c.last.id);
     return `<li class="cust-ord${here.has(digits(o.cislo)) ? ' is-here' : ''}"><div class="row"><a class="link" href="${href}"><b>${esc(o.cislo)}</b></a><span class="muted tiny grow">${tShort(o.at)}</span>${o.polozky.some(i => i.gls) ? '<span class="badge ok">odesláno</span>' : ''}</div>
       <div class="cust-ths">${o.polozky.map(i => `<div class="cust-pvw"><button type="button" class="cust-pv" ${pmOn ? PM.attrs(i, o, c.key, c.ids.join(',')) : `data-act="in-light" data-arg="${esc(i.preview || i.thumb || '')}"`} title="${esc([i.styl, PROD[i.stav] || i.stav, pmOn ? 'klik = menu portrétu' : ''].filter(Boolean).join(' · '))}">${img(i.thumb, 'Portrét ' + o.cislo)}<span class="tiny muted">${i.kod ? i.kod + ' · ' : ''}${esc(PROD[i.stav] || i.stav || '')}</span></button>
-        <div class="cust-acts">${pmOn ? `<button type="button" class="cust-act is-main" ${PM.attrs(i, o, c.key, c.ids.join(','))} title="Upravit / vyměnit portrét" aria-label="Upravit portrét ${esc(i.kod || '')}">${icon('spark', 14)}</button>` : ''}${(i.session || o.session || k.sessions[0]) ? `<a class="cust-act" href="#/zakaznici/${esc(i.session || o.session || k.sessions[0])}" title="Otevřít zákazníka" aria-label="Otevřít zákazníka">${icon('people', 14)}</a>` : ''}<a class="cust-act" href="${href}" title="Otevřít objednávku ${esc(o.cislo)}" aria-label="Otevřít objednávku ${esc(o.cislo)}">${icon('box', 14)}</a></div></div>`).join('')}</div></li>`; }).join('');
+        <div class="cust-acts">${pmOn ? `<button type="button" class="cust-act is-main" ${PM.attrs(i, o, c.key, c.ids.join(','))} title="Upravit / vyměnit portrét" aria-label="Upravit portrét ${esc(i.kod || '')}">${icon('spark', 14)}</button>` : ''}${(i.session || o.session || k.sessions[0]) ? `<a class="cust-act" href="#/inbox/${esc(c.last.id)}/z/${esc(i.session || o.session || k.sessions[0])}" title="Otevřít zákazníka" aria-label="Otevřít zákazníka">${icon('people', 14)}</a>` : ''}<a class="cust-act" href="${href}" title="Otevřít objednávku ${esc(o.cislo)}" aria-label="Otevřít objednávku ${esc(o.cislo)}">${icon('box', 14)}</a></div></div>`).join('')}</div></li>`; }).join('');
   const gal = !galOpen ? '' : !g || g.status === 'loading' ? '<p class="muted small">Načítám galerii…</p>' : g.status === 'error' ? `<p class="muted small">${esc(g.error?.message || 'Galerii se nepodařilo načíst.')}</p>`
     : `<div class="cust-gal">${(g.data || []).slice(0, 36).map(i => `<button type="button" class="cust-g${i.objednano ? ' is-ordered' : ''}" data-act="in-light" data-arg="${esc(i.preview || i.thumb || '')}" title="${esc([i.cislo ? 'č. ' + i.cislo : '', i.styl, i.objednano ? 'objednáno' : i.vybrano ? 'vybráno do košíku' : ''].filter(Boolean).join(' · '))}">${img(i.thumb, 'Portrét z galerie', 'cust-gi')}${i.cislo ? `<span class="cust-gn">${esc(i.cislo)}</span>` : ''}</button>`).join('')}</div>
       ${(g.data || []).length > 36 ? `<p class="muted tiny">Zobrazeno 36 z${NB}${g.data.length}.</p>` : ''}${k.sessions.map(s => `<a class="link small" href="${OLD_ADMIN_URL}/#/customers/${esc(s)}" target="_blank" rel="noopener">Celá galerie v${NB}současném adminu</a>`).slice(0, 2).join(' ')}`;
   return `<aside class="cust-card" data-el="karta-zakaznika" aria-label="Zákazník">
-    <div class="cust-head"><div class="row"><span class="av cust">${esc(initials(k.jmeno || c.od || c.email || '?'))}</span><span class="grow"><b class="block">${esc(k.jmeno || c.od || 'Zákazník')}</b><span class="muted tiny block trunc">${esc(k.email || c.email || 'bez e-mailu')}</span></span></div>
-    <div class="cust-quick" data-el="rychle-akce">${k.sessions[0] ? `<a class="chip" href="#/zakaznici/${esc(k.sessions[0])}">${icon('people', 14)}Zákazník</a>` : ''}${os[0] ? `<a class="chip" href="${orderHref(os[0].cislo, c.last.id)}">${icon('box', 14)}${esc(os[0].cislo)}</a>` : ''}${k.sessions.length ? `<button type="button" class="chip" data-act="in-gal" data-arg="${esc(c.key)}" aria-pressed="${!!galOpen}">${icon('grid', 14)}Galerie</button>` : ''}${(k.email || c.email) ? `<button type="button" class="chip" data-act="in-copy" data-arg="${esc(k.email || c.email)}" title="Zkopírovat e-mail">${icon('mail', 14)}E-mail</button>` : ''}</div></div>
+    <div class="cust-head"><div class="row"><span class="av cust">${esc(initials(k.jmeno || c.od || c.email || '?'))}</span><span class="grow"><b class="block">${esc(k.jmeno || c.od || 'Zákazník')}</b>${(k.email || c.email) ? `<button type="button" class="cust-mail muted tiny block trunc" data-act="in-copy" data-arg="${esc(k.email || c.email)}" title="Kliknutím zkopírujete">${esc(k.email || c.email)}</button>` : '<span class="muted tiny block">bez e-mailu</span>'}</span></div>
+    <div class="cust-quick" data-el="rychle-akce">${k.sessions[0] ? `<a class="chip" href="#/inbox/${esc(c.last.id)}/z/${esc(k.sessions[0])}">${icon('people', 14)}Zákazník</a>` : ''}${os[0] ? `<a class="chip" href="${orderHref(os[0].cislo, c.last.id)}">${icon('box', 14)}${esc(os[0].cislo)}</a>` : ''}${k.sessions.length ? `<button type="button" class="chip" data-act="in-gal" data-arg="${esc(c.key)}" aria-pressed="${!!galOpen}">${icon('grid', 14)}Galerie</button>` : ''}${(k.email || c.email) ? `<a class="chip" href="${esc(MAIL_SEARCH + encodeURIComponent(k.email || c.email))}" target="_blank" rel="noopener" title="Otevřít konverzaci v naší schránce">${icon('mail', 14)}E-mail</a>` : ''}</div></div>
     ${orders ? `<ul class="cust-ords">${orders}</ul>` : '<p class="muted small">K e-mailu ani číslu objednávky jsme nenašli žádnou objednávku.</p>'}
     ${k.sessions.length ? (galOpen ? `<p class="section-title">Galerie</p>${gal}` : '') : '<p class="muted tiny">Galerie není spárovaná s e-mailem.</p>'}
   </aside>`;
@@ -311,8 +314,8 @@ export default {
     </div>`;
   },
   // Order panel beside the conversation: #/inbox/<message>/o/<order number>
-  layer: ({ r }) => (r.params[1] === 'o' && r.params[2] ? orderDetail(r.params[2], '#/inbox/' + r.params[0]) : ''),
-  escape: r => { if (r.params[1] !== 'o') return false; location.hash = '#/inbox/' + r.params[0]; return true; },
+  layer: ({ r }) => (r.params[1] === 'o' && r.params[2] ? orderDetail(r.params[2], '#/inbox/' + r.params[0]) : r.params[1] === 'z' && r.params[2] && data.sessionDetail ? custDetail(r.params[2], '#/inbox/' + r.params[0]) : ''),
+  escape: r => { if (r.params[1] !== 'o' && r.params[1] !== 'z') return false; location.hash = '#/inbox/' + r.params[0]; return true; },
   act: {
     ...IB.act,
     ...PT.act,
