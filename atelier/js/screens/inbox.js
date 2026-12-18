@@ -2,7 +2,7 @@
 // written by the bot. Read-only here: approving and sending stays in the current admin until writes are approved.
 import { ui, set, empty, toast, confirm } from '../ui.js';
 import { esc, norm, initials, count, NB, pct } from '../format.js';
-import { icon } from '../icons.js';
+import { icon, emojiIcon } from '../icons.js';
 import { artInbox, artSearch } from '../art.js';
 import { data } from '../data/index.js';
 import { use, reload } from '../remote.js';
@@ -130,7 +130,7 @@ function list(all, cur) {
   return { ms: cs, html: tagHtml + (cs.length ? `<ul class="threads" data-scroll="threads">${cs.map(c => { const m = c.last, open = c.open.length > 0, unread = convUnread(c), active = curC && curC.key === c.key, [l, tone] = c.odesila && !open ? ['Odesílá se', 'info'] : MSG[c.stav] || [c.stav, 'neutral'];
     const [emo, emoT] = convEmoji(c);
     return `<li><a class="thread th2 ${active ? 'is-active' : ''} ${unread ? 'is-unread' : 'is-read'}" href="#/inbox/${esc(c.last.id)}" data-el="zprava" ${active ? 'aria-current="true"' : ''} data-k="th-${esc(c.key)}" title="${esc(m.predmet || '')}">
-      <span class="th-l"><span class="av th-emo" title="${esc(emoT)}">${emo}${unread ? '<span class="th-new" aria-hidden="true"></span>' : ''}</span>${c.objednavky.length ? `<span class="th-ords">${c.objednavky.slice(0, 3).map(o => `<span>${esc(o)}</span>`).join('')}${c.objednavky.length > 3 ? `<span>+${c.objednavky.length - 3}</span>` : ''}</span>` : ''}</span>
+      <span class="th-l"><span class="av th-emo${emo === '😠' ? ' is-angry' : ''}" title="${esc(emoT)}">${emojiIcon(emo, 18)}${unread ? '<span class="th-new" aria-hidden="true"></span>' : ''}</span>${c.objednavky.length ? `<span class="th-ords">${c.objednavky.slice(0, 3).map(o => `<span>${esc(o)}</span>`).join('')}${c.objednavky.length > 3 ? `<span>+${c.objednavky.length - 3}</span>` : ''}</span>` : ''}</span>
       <span class="grow th-main"><b class="th-name">${esc(c.od || c.email || 'Neznámý odesílatel')}</b>
         <span class="th-subj">${open ? `<span class="dot ${tone === 'bad' ? 'bad' : tone === 'warn' ? 'warn' : 'lilac'}" aria-hidden="true"></span>` : ''}${unread ? '<span class="sr">Nepřečtené: </span>' : ''}<span class="trunc">${esc(l)}</span></span>
         <span class="th-foot">${c.msgs.length > 1 ? `<span class="th-n" title="Zpráv v konverzaci">${c.msgs.length}</span>` : ''}<span class="muted tiny nowrap">${tShort(m.kdy)}</span></span></span></span></a></li>`; }).join('')}</ul>`

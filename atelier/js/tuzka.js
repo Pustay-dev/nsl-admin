@@ -10,7 +10,7 @@ import { WRITES } from './config.js';
 let seq = 0, curId = 0;
 const mk = () => ({ id: ++seq, log: [], busy: false, draft: '', title: '' }); // log: { role: 'user'|'assistant'|'looked'|'error', text }
 // Text sometimes arrives with HTML entities ("Dobr&#253;"); show real letters (Jakub 18. 12.).
-const unent = t => String(t || '').replace(/&#(x?)([0-9a-f]+);/gi, (_, x, n) => String.fromCodePoint(parseInt(n, x ? 16 : 10))).replace(/&(nbsp|amp|lt|gt|quot|apos);/g, (_, n) => ({ nbsp: '\u00a0', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[n]));
+const unent = t => String(t || '').replace(/&#?[a-z0-9]{0,6}$/i, '').replace(/&#(x?)([0-9a-f]+);/gi, (_, x, n) => String.fromCodePoint(parseInt(n, x ? 16 : 10))).replace(/&(nbsp|amp|lt|gt|quot|apos);/g, (_, n) => ({ nbsp: '\u00a0', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[n]));
 export const chats = [mk()];
 curId = chats[0].id;
 export const current = () => chats.find(c => c.id === curId) || chats[0];

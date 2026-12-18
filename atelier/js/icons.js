@@ -51,7 +51,20 @@ const P = {
   clock: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 8v4.5l3 1.5',
   link: 'M10 14a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-2.8 2.8a4 4 0 0 0 5.7 5.7l1-1',
   trash: 'M5 7h14M9.5 7V5h5v2M7 7l1 12.5h8L17 7',
+  phone: 'M7 4.5h2.5l1.5 4-2 1.2a9 9 0 0 0 5.3 5.3l1.2-2 4 1.5V17a2 2 0 0 1-2 2A13.5 13.5 0 0 1 5 6.5a2 2 0 0 1 2-2z',
+  tool: 'M14.5 5.5a4 4 0 0 0-5 5L4.5 15.5a2 2 0 0 0 2.8 2.8l5-5a4 4 0 0 0 5-5l-2.5 2.5-2.3-.5-.5-2.3z',
+  tree: 'M12 3.5l4.5 6h-2.5l3.5 5h-3l3 4h-11l3-4h-3l3.5-5H7.5zM12 18.5v2',
+  smile: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM8.8 14c.8 1.1 1.9 1.7 3.2 1.7s2.4-.6 3.2-1.7M9.5 9.8h.01M14.5 9.8h.01',
+  frown: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM8.8 16c.8-1.1 1.9-1.7 3.2-1.7s2.4.6 3.2 1.7M9.5 9.8h.01M14.5 9.8h.01',
+  heart: 'M12 19s-7-4.3-7-9.3A3.7 3.7 0 0 1 12 8a3.7 3.7 0 0 1 7 1.7c0 5-7 9.3-7 9.3z',
+  pencil: 'M15.5 5.5l3 3L9 18l-4 1 1-4zM13.5 7.5l3 3',
+  question: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM9.8 9.6a2.3 2.3 0 0 1 4.4.9c0 1.5-2.2 1.9-2.2 3.2M12 16.5h.01',
 };
 
 export const icon = (n, s = 20, cls = '') =>
   `<svg class="i ${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${P[n] || P.more}"/></svg>`;
+
+// Emoji uložená v datech (vlákna chatu, témata Inboxu) se kreslí jako ikony značky (Jakub 18. 12.: žádná emoji).
+const EMO = { '💬': 'chat', '🖨️': 'printer', '🖨': 'printer', '📦': 'box', '📣': 'megaphone', '🎨': 'palette', '💰': 'coins', '🛠️': 'tool', '🛠': 'tool', '🎄': 'tree', '📞': 'phone', '⭐': 'star',
+  '😊': 'smile', '🙏': 'heart', '🚚': 'truck', '✏️': 'pencil', '⚠️': 'alert', '💸': 'coins', '❓': 'question', '✅': 'check', '😠': 'frown', '✉️': 'mail', '✉': 'mail', '👍': 'check' };
+export const emojiIcon = (e, s = 20) => icon(EMO[e] || EMO[String(e || '').replace(/\uFE0F/g, '')] || 'chat', s);

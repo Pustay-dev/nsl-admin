@@ -96,3 +96,16 @@ i.prod, .sw.prod { background: #D9CFC6; }
 
 /* Profilovka v horní liště na telefonu (místo přepínače režimu). */
 .top-ucet .av { width: 30px; height: 30px; font-size: 13px; }
+
+/* Ikony místo emoji (Jakub 18. 12.): tónovaný kruh v barvě značky. */
+.ct-emo, .th2 .th-emo { background: #FFE6D9; color: #B84328; font-size: 0; }
+.th2 .th-emo.is-angry { background: #FDE2DF; color: #C2352B; }
+.cd-e { display: grid; place-items: center; color: #B84328; font-size: 0; }
+[data-theme="dark"] .ct-emo, [data-theme="dark"] .th2 .th-emo { background: #3A251C; color: #F7A483; }
+[data-theme="dark"] .th2 .th-emo.is-angry { background: #3D1F1C; color: #F29A90; }
+[data-theme="dark"] .cd-e { color: #F7A483; }
+
+/* Kolečko celé v barvě značky (Jakub 18. 12.): vybraná položka = oranžová s bílou ikonou, ostatní tónovaná oranžová. */
+@media (max-width: 760px) {
+  .wi.is-sel { color: #fff; background: radial-gradient(120% 120% at 30% 20%, #F58A63 0%, var(--brand, #EA653F) 55%, var(--brand-dark, #B84328) 100%); }
+}

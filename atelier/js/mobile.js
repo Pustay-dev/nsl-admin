@@ -18,7 +18,7 @@ const ACTIONS = [
   { id: 'a:hledat', label: 'Hledat', icon: 'search', run: () => set({ modal: { type: 'palette', q: '', sel: 0 } }) },
   { id: 'dnes', label: 'Dnes', icon: 'sun' },
 ];
-const TONES = ['t-peach', 't-mint', 't-sky', 't-lilac', 't-sun'];
+const TONES = ['t-peach']; // Jakub 18. 12.: kolečko celé v oranžové značky, žádné další barvy
 let all = [];
 const pool = () => [...all.filter(n => !SKIP.has(n.id) && !n.hidden), ...ACTIONS];
 const find = id => pool().find(n => n.id === id);
@@ -59,7 +59,7 @@ function wheelItems(r) {
 }
 const countOf = n => (n.id === 'chat' ? unread() : n.count?.() || 0);
 function itemHtml(n, i) {
-  const c = countOf(n), cls = n.id === 'chat' ? 't-chat' : n.id === 'menu' ? 't-ink' : tone(n.id);
+  const c = countOf(n), cls = n.id === 'chat' ? 't-chat' : tone(n.id);
   return `<button type="button" class="wi ${cls}" data-wi="${i}" data-a="${i * STEP}" aria-label="${esc(n.label)}${c ? ', ' + c : ''}">${icon(n.icon, 22)}<span class="wi-l">${esc(short(n.label))}</span>${badge(c)}${!c && n.dot?.() ? '<i class="dk-dot"></i>' : ''}</button>`;
 }
 function paint() {

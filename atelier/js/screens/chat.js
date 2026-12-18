@@ -4,7 +4,7 @@
 // Data: private.team_chat_* přes admin_chat_* RPC, soubory v bucketu team-chat. Nové zprávy se stahují á 4 s.
 import { ui, set, toast, confirm, empty, refresh } from '../ui.js';
 import { esc, time, dateLong, daysAgo } from '../format.js';
-import { icon } from '../icons.js';
+import { icon, emojiIcon } from '../icons.js';
 import { data } from '../data/index.js';
 import { use, reload } from '../remote.js';
 import { go } from '../router.js';
@@ -90,7 +90,7 @@ function listHtml(threads, id) {
     <div class="chat-list-head"><h1 class="grow">Chat</h1><button type="button" class="btn btn-primary btn-sm" data-act="chat-new" data-el="nova-konverzace">${icon('plus', 18)}<span>Nová</span></button></div>
     <div class="chat-threads" data-scroll="chat-threads">
       ${threads.length ? threads.map(t => `<a class="ct${t.id === id ? ' is-on' : ''}" href="#/chat/${t.id}" ${t.id === id ? 'aria-current="true"' : ''}>
-        <span class="ct-emo" aria-hidden="true">${esc(t.emoji || '💬')}</span>
+        <span class="ct-emo" aria-hidden="true">${emojiIcon(t.emoji || '💬', 20)}</span>
         <span class="ct-main"><span class="ct-top"><b class="trunc">${esc(t.title)}</b><span class="muted small">${t.last_at ? esc(daysAgo(Date.parse(t.last_at)) === 0 ? time(Date.parse(t.last_at)) : dayLabel(Date.parse(t.last_at))) : ''}</span></span>
           <span class="ct-last trunc muted">${t.last ? esc((t.last.author ? t.last.author + ': ' : '') + (t.last.kind === 'image' ? '📷 Fotka' : t.last.kind === 'voice' ? '🎤 Hlasovka' : t.last.body)) : 'Zatím bez zpráv'}</span></span>
         ${t.unread ? `<span class="nav-count">${t.unread}</span>` : ''}</a>`).join('') : '<p class="muted chat-none">Zatím žádná konverzace.</p>'}
@@ -117,7 +117,7 @@ function convHtml(t, id) {
   const c = conv(id);
   return `<section class="chat-conv" data-el="konverzace-detail">
     <header class="chat-head"><a class="btn btn-icon btn-quiet chat-back" href="#/chat" aria-label="Zpět na konverzace">${icon('arrowL')}</a>
-      <span class="ct-emo" aria-hidden="true">${esc(t.emoji || '💬')}</span><h2 class="grow trunc">${esc(t.title)}</h2>
+      <span class="ct-emo" aria-hidden="true">${emojiIcon(t.emoji || '💬', 20)}</span><h2 class="grow trunc">${esc(t.title)}</h2>
       <button type="button" class="btn btn-icon btn-quiet" data-act="chat-edit" aria-label="Upravit konverzaci" title="Přejmenovat nebo archivovat">${icon('more')}</button></header>
     <div class="chat-msgs" data-scroll="chat-msgs" data-chat-msgs data-el="zpravy">${!c.loaded ? (c.err ? `<p class="muted chat-none">${esc(c.err.message || 'Načtení se nepovedlo.')}</p>` : '<p class="muted chat-none">Načítám…</p>') : c.list.length ? messagesHtml(c.list) : '<p class="muted chat-none">Napište první zprávu.</p>'}</div>
     ${composerHtml(id)}
@@ -139,7 +139,7 @@ function editHtml() {
   <form class="dialog chat-dlg" role="dialog" aria-modal="true" aria-labelledby="cd-t" data-submit="chat-save" data-layer>
     <h2 id="cd-t">${m.id ? 'Upravit konverzaci' : 'Nová konverzace'}</h2>
     <div class="body"><label class="field"><span class="label">Téma</span><input class="input" name="title" data-k="cd-title" maxlength="80" value="${esc(m.title || '')}" placeholder="Např. Tisk, Reklamy, Vánoce" required></label>
-      <div class="cd-emo" role="radiogroup" aria-label="Ikona">${EMOJI.map(e => `<button type="button" class="cd-e${(m.emoji || '💬') === e ? ' is-on' : ''}" data-act="chat-emoji" data-arg="${e}" role="radio" aria-checked="${(m.emoji || '💬') === e}">${e}</button>`).join('')}</div></div>
+      <div class="cd-emo" role="radiogroup" aria-label="Ikona">${EMOJI.map(e => `<button type="button" class="cd-e${(m.emoji || '💬') === e ? ' is-on' : ''}" data-act="chat-emoji" data-arg="${e}" role="radio" aria-checked="${(m.emoji || '💬') === e}" aria-label="Ikona">${emojiIcon(e, 20)}</button>`).join('')}</div></div>
     <div class="foot">${m.id ? '<button type="button" class="btn btn-quiet cd-arch" data-act="chat-archive">Archivovat</button>' : ''}<button type="submit" class="btn btn-primary">${m.id ? 'Uložit' : 'Založit'}</button></div>
   </form>`;
 }
