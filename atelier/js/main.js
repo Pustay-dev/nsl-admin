@@ -24,7 +24,7 @@ import zpetnaVazba from './screens/zpetna-vazba.js';
 import gls from './screens/gls.js';
 import tisk from './screens/tisk.js';
 import chat from './screens/chat.js';
-import { tabbarHtml, moreHtml as moreSheet, act as mobileAct } from './mobile.js';
+import { tabbarHtml, moreHtml as moreSheet, menuScreen, act as mobileAct } from './mobile.js';
 import { gateHtml } from './screens/prihlaseni.js';
 import { auth, init as authInit, signIn, verifyTotp, signOut } from './auth.js';
 import { mode, data } from './data/index.js';
@@ -181,6 +181,7 @@ const helpHtml = () => `<div class="layer-back" data-act="modal-cancel"></div>
   </div>`;
 
 const moreHtml = () => moreSheet(NAV, navItem, route().id);
+SCREENS.menu = menuScreen(NAV, navItem); // Menu z kolečka = normální stránka (Jakub 18. 12.)
 
 // ---------- render ----------
 const app = document.getElementById('app'), layer = document.getElementById('layer');

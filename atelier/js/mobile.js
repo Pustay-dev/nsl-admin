@@ -93,7 +93,6 @@ function choose(i) {
   const n = D.items[i];
   setTimeout(() => {
     setOpen(false);
-    if (n.id === 'menu') { D.rot = -D.sel * STEP; place(false); return set({ modal: { type: 'more' } }); }
     if (n.run) { D.rot = -D.sel * STEP; place(false); return n.run(); }
     D.sel = i; if (location.hash !== '#/' + n.id) location.hash = '#/' + n.id;
   }, 170);
@@ -156,6 +155,18 @@ export function moreHtml(NAV, navItem, cur) {
       ${NAV.map(g => ({ ...g, items: g.items.filter(n => !n.hidden && n.id !== 'chat') })).filter(g => g.items.length).map(g => `<div class="nav-group more-group"><div class="nav-label">${esc(g.group)}</div><div class="more-grid">${g.items.map(n => navItem(n, cur)).join('')}</div></div>`).join('')}
     </div>
   </aside>`;
+}
+
+// Menu jako hlavní stránka #/menu: v kolečku zůstane vybrané Menu.
+export function menuScreen(NAV, navItem) {
+  return {
+    title: () => 'Menu',
+    render: () => `<div class="page menu-page" data-el="menu">
+      <header class="page-head menu-head"><div class="titles"><h1>Menu</h1></div><div class="actions"><button type="button" class="btn btn-sm" data-act="zkratky-edit">${icon('grid', 16)}Upravit kolečko</button></div></header>
+      <div class="more-grid more-top"><a class="nav-item" href="#/dnes">${icon('sun')}<span>Dnes</span></a><a class="nav-item" href="#/chat">${icon('chat')}<span>Chat</span></a></div>
+      ${NAV.map(g => ({ ...g, items: g.items.filter(n => !n.hidden && n.id !== 'chat') })).filter(g => g.items.length).map(g => `<section class="nav-group more-group"><div class="nav-label">${esc(g.group)}</div><div class="more-grid">${g.items.map(n => navItem(n, '')).join('')}</div></section>`).join('')}
+    </div>`,
+  };
 }
 
 // Úprava: nahoře náhled polokruhu (klepnutím widget odeberete), dole dlaždice (klepnutím přidáte).
