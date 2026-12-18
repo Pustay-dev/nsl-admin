@@ -508,6 +508,28 @@ export const teamPayoutUpdate = (id, date, amount, note) => rpc('admin_team_payo
 // Zpětná vazba: recenze zákazníků (private.portrait_creator_reviews), moderace jen interní stav.
 export const feedback = () => rpc('admin_feedback');
 export const feedbackModerate = (id, status) => rpc('admin_feedback_moderate', { p_id: id, p_status: status });
+// Zeď zpětné vazby: videa (nahraná + z mailů na info@) a pochvaly se svolením (admin_feedback_wall*).
+export const feedbackWall = () => rpc('admin_feedback_wall');
+export const feedbackWallSet = (ref, patch) => rpc('admin_feedback_wall_set', { p_ref: ref, p_patch: patch });
+// Upload straight to Storage with progress (XHR; supabase-js has no progress). Files up to the bucket limit (500 MB).
+export async function feedbackUpload(file, onProgress) {
+  const kind = /^image\//.test(file.type) ? 'image' : 'video';
+  const ext = ((file.name.match(/\.([a-z0-9]{2,5})$/i) || [])[1] || (kind === 'image' ? 'jpg' : 'mp4')).toLowerCase();
+  const path = `${crypto.randomUUID()}.${ext}`, mime = file.type || (kind === 'image' ? 'image/jpeg' : 'video/mp4');
+  const c = await sb(); const { data: { session: s } } = await c.auth.getSession();
+  if (!s) throw new Error(MESSAGES.ADMIN_SIGN_IN_REQUIRED);
+  await new Promise((res, rej) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `${SUPABASE_URL}/storage/v1/object/feedback-videos/${path}`);
+    x.setRequestHeader('Authorization', 'Bearer ' + s.access_token); x.setRequestHeader('apikey', SUPABASE_KEY);
+    x.setRequestHeader('Content-Type', mime); x.setRequestHeader('x-upsert', 'false');
+    x.upload.onprogress = e => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    x.onload = () => (x.status < 300 ? res() : rej(new Error(x.status === 413 || /size/i.test(x.responseText) ? 'Soubor je na nahrání moc velký.' : 'Nahrání se nepovedlo (' + x.status + ').')));
+    x.onerror = () => rej(new Error('Nahrání se nepovedlo (síť).'));
+    x.send(file);
+  });
+  return rpc('admin_feedback_wall_add', { p_path: path, p_kind: kind, p_mime: mime, p_bytes: file.size, p_filename: file.name });
+}
 
 // Kukátko: skutečné relace, portréty a objednávky po dnech (admin_kukatko: jedno rychlé čtení místo admin_analytics, které na 16 dnech vyprší).
 export const analytics = (days, channel = null, device = null, visitor = null) => rpc('admin_kukatko', { p_days: days, p_channel: channel, p_device: device, p_visitor: visitor });

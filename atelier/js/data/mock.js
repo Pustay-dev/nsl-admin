@@ -65,3 +65,16 @@ export const urgentSave = async (id, order, note, done, del = false) => {
   URG = URG.flatMap(u => String(u.id) !== String(id) ? [u] : del ? [] : [{ ...u, note: note ?? u.note, done: done ?? u.done, done_by: done ? me : done === false ? null : u.done_by, done_at: done ? now : done === false ? null : u.done_at, updated_by: me, updated_at: now }]);
   return {};
 };
+
+// Zeď zpětné vazby (ukázka jen na localhostu; videa v _test/, která se necommitují).
+const FBW = {
+  media: [1, 2, 3, 4].map(i => ({ ref: 'up:m' + i, kind: 'video', url: `_test/v${i}.mp4`, source: i === 3 ? 'mail' : 'upload', name: i === 3 ? 'Monika K.' : null, filename: `video-${i}.mp4`, at: new Date(Date.now() - i * 36e5).toISOString(), hidden: false, pinned: i === 2 })),
+  quotes: [
+    { ref: 'quote:a@x', kind: 'quote', name: 'Lenka G.', body: 'Obraz dorazil v pořádku a je naprosto nádherný! Manžel byl dojatý, visí u nás v obýváku nad gaučem. Moc děkujeme.', at: new Date(Date.now() - 2e7).toISOString(), consent: 'true', hidden: false, pinned: false, order: '#1188' },
+    { ref: 'quote:b@x', kind: 'quote', name: 'Michal C.', body: 'Vypadá to fakt super 👍 jsem max. spokojený.', at: new Date(Date.now() - 5e7).toISOString(), consent: 'true', hidden: false, pinned: false },
+    { ref: 'quote:c@x', kind: 'quote', name: 'Jana B.', body: 'Zásilka v pořádku dorazila, balení perfektní a portrét babičky jako královny sklidil úspěch u celé rodiny.', at: new Date(Date.now() - 9e7).toISOString(), consent: 'waiting', hidden: false, pinned: false },
+  ],
+};
+export const feedbackWall = () => wait(structuredClone(FBW));
+export const feedbackWallSet = async (ref, patch) => { for (const x of [...FBW.media, ...FBW.quotes]) if (x.ref === ref) { if ('consent' in patch) patch.consent = patch.consent == null ? 'waiting' : String(patch.consent); Object.assign(x, patch); } return { ok: true }; };
+export const feedbackUpload = async (file, onProgress) => { for (let p = 0; p <= 1; p += .25) { onProgress?.(p); await new Promise(r => setTimeout(r, 150)); } FBW.media.unshift({ ref: 'up:' + Date.now(), kind: /^image/.test(file.type) ? 'image' : 'video', url: URL.createObjectURL(file), source: 'upload', filename: file.name, at: new Date().toISOString(), hidden: false, pinned: false }); return { ok: true }; };
