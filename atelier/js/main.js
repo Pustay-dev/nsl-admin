@@ -355,7 +355,8 @@ document.addEventListener('keydown', e => {
 // a style image that fails to load leaves the plain tile behind it
 document.addEventListener('error', e => { if (e.target instanceof HTMLImageElement) e.target.classList.add('img-failed'); }, true);
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {}); // kód offline + vždy aktuální
+// Service worker je vypnutý (iPhone 18. 12.): kdo ho má, ten se ho zbaví.
+if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
 await hydrate(); // saved data from last time: first screen shows at once, then refreshes
 authInit();
 startTasksSync();
