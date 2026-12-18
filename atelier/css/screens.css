@@ -844,3 +844,9 @@ td.neg { color: var(--bad); }
 .pm-g.is-on { border-color: var(--lilac-600); box-shadow: 0 0 0 2px var(--lilac-100); }
 .pm-g.is-ordered::after { content: 'objednaný'; font-size: 10px; color: var(--muted, inherit); opacity: .7; }
 @media (max-width: 520px) { .pm-top { flex-direction: column; align-items: center; } .pm-big { width: 180px; } }
+/* portrait menu: the big preview opens the print file (Jakub 18. 12.) */
+.pm-bigbtn { position: relative; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 12px; flex: none; }
+.pm-bigbtn .pm-big { display: block; transition: transform var(--t) var(--ease), box-shadow var(--t) var(--ease); }
+.pm-bigbtn:hover .pm-big { transform: translateY(-2px); box-shadow: 0 10px 22px rgb(0 0 0 / .18); }
+.pm-bigtip { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; background: rgb(0 0 0 / .6); color: #fff; font-size: 11px; opacity: 0; transition: opacity var(--t) var(--ease); }
+.pm-bigbtn:hover .pm-bigtip, .pm-bigbtn:focus-visible .pm-bigtip { opacity: 1; }
