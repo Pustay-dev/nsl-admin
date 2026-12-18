@@ -277,14 +277,14 @@ export default {
     if (!all) return `<div class="page inbox">${head(res.status === 'error' ? 'Zprávy se nepodařilo načíst.' : 'Načítám zprávy…')}
       <section class="card">${res.status === 'error' ? empty({ art: artSearch(), title: 'Data nejsou k dispozici', text: res.error?.message || '', action: '<button type="button" class="btn" data-act="in-reload">Zkusit znovu</button>' }) : '<div class="skeleton sk-block"></div>'}</section></div>`;
     if (IB.isOn()) return IB.render(all);
-    // Wide screen without a selected conversation: open the one waiting longest, so everything is there at first view.
+    // Wide screen (list + conversation + reply fit side by side) without a selected conversation: open the one waiting longest, so everything is there at first view.
     if (cur) ui.f.inNoAuto = false; // an explicit open re-enables auto-open
-    const first = !cur && !ui.f.inNoAuto && innerWidth > 900 ? list(all, null).ms[0]?.last.id : null, open = cur || first;
+    const first = !cur && !ui.f.inNoAuto && innerWidth > 1240 ? list(all, null).ms[0]?.last.id : null, open = cur || first;
     const { ms, html } = list(all, open);
     const cs = conversations(all), wait = cs.filter(c => c.open.length && c.stav === 'awaiting_approval').length, rev = cs.filter(c => c.open.length && c.stav === 'needs_review').length, n = cs.filter(c => c.open.length).length, unread = cs.filter(c => c.open.length && convUnread(c)).length;
     const lede = (n ? [wait && `<b>${count(wait, 'konverzace čeká', 'konverzace čekají', 'konverzací čeká')}</b> na schválení odpovědi`, rev && `<b>${count(rev, 'konverzace potřebuje', 'konverzace potřebují', 'konverzací potřebuje')}</b> ruční kontrolu`, n - wait - rev > 0 && `${count(n - wait - rev, 'nová', 'nové', 'nových')} zpracovává Tužka`].filter(Boolean).join(', ') + '.' : 'Všem zákazníkům je odpovězeno.') + (unread ? ` Z${NB}nevyřízených ${count(unread, 'je nepřečtená', 'jsou nepřečtené', 'je nepřečtených')}.` : '');
     return `<div class="page inbox">${head(lede)}
-      <section class="card inbox-card ${cur ? 'has-conv' : ''}" data-el="inbox">
+      <section class="card inbox-card ${open ? 'has-conv' : ''}" data-el="inbox">
         <div class="inbox-list">
           <div class="seg seg-full" role="group" aria-label="Zobrazit" data-el="filtr-inbox">${VIEWS.map(([k, l]) => `<button type="button" aria-pressed="${view() === k}" data-act="view" data-arg="${k}">${l}${k === 'open' && n ? ` (${n})` : ''}${k === 'open' && unread ? `<span class="seg-new" title="Nepřečtené">${unread}</span>` : ''}</button>`).join('')}</div>
           <label class="search"><span class="sr">Hledat ve zprávách</span>${icon('search', 18)}<input class="input" data-search data-input="q" data-k="inbox-q" value="${esc(ui.q.inbox || '')}" placeholder="Hledat ve zprávách…" autocomplete="off"><kbd>/</kbd></label>
