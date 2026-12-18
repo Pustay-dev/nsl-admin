@@ -82,3 +82,16 @@ export const mgeReady = () => wait(MGE_READY);
 export const mgeEnqueue = orders => wait({ queued: orders.length, orders: orders.map(o => ({ order: o, status: 'queued' })) });
 export const mgeResolve = () => wait({ ok: true });
 export const mgeAction = action => wait(action === 'check' ? { ok: true, result: { total_price: 612, currency: 'CZK' } } : action === 'sync' ? { checked: 2, updated: 2 } : { enabled: true, dry_run: false, results: [] });
+
+// Zeď zpětné vazby (ukázka jen na localhostu; videa v _test/, která se necommitují).
+const FBW = {
+  media: [1, 2, 3, 4].map(i => ({ ref: 'up:m' + i, kind: 'video', url: `_test/v${i}.mp4`, source: i === 3 ? 'mail' : 'upload', name: i === 3 ? 'Monika K.' : null, filename: `video-${i}.mp4`, at: new Date(Date.now() - i * 36e5).toISOString(), hidden: false, pinned: i === 2 })),
+  quotes: [
+    { ref: 'quote:a@x', kind: 'quote', name: 'Lenka G.', body: 'Obraz dorazil v pořádku a je naprosto nádherný! Manžel byl dojatý, visí u nás v obýváku nad gaučem. Moc děkujeme.', at: new Date(Date.now() - 2e7).toISOString(), consent: 'true', hidden: false, pinned: false, order: '#1188' },
+    { ref: 'quote:b@x', kind: 'quote', name: 'Michal C.', body: 'Vypadá to fakt super 👍 jsem max. spokojený.', at: new Date(Date.now() - 5e7).toISOString(), consent: 'true', hidden: false, pinned: false },
+    { ref: 'quote:c@x', kind: 'quote', name: 'Jana B.', body: 'Zásilka v pořádku dorazila, balení perfektní a portrét babičky jako královny sklidil úspěch u celé rodiny.', at: new Date(Date.now() - 9e7).toISOString(), consent: 'waiting', hidden: false, pinned: false },
+  ],
+};
+export const feedbackWall = () => wait(structuredClone(FBW));
+export const feedbackWallSet = async (ref, patch) => { for (const x of [...FBW.media, ...FBW.quotes]) if (x.ref === ref) { if ('consent' in patch) patch.consent = patch.consent == null ? 'waiting' : String(patch.consent); Object.assign(x, patch); } return { ok: true }; };
+export const feedbackUpload = async (file, onProgress) => { for (let p = 0; p <= 1; p += .25) { onProgress?.(p); await new Promise(r => setTimeout(r, 150)); } FBW.media.unshift({ ref: 'up:' + Date.now(), kind: /^image/.test(file.type) ? 'image' : 'video', url: URL.createObjectURL(file), source: 'upload', filename: file.name, at: new Date().toISOString(), hidden: false, pinned: false }); return { ok: true }; };

@@ -74,7 +74,7 @@ export const act = {
     if (s.mode === 'replace' && !it) return;
     s.busy = true; set({});
     try {
-      const r = await data.attachmentToOrder({ attachment: s.att, url: s.url, order: o.id, mode: s.mode, item: it?.id || null, revision: it?.rev ?? null, size: s.size, orient: s.orient, pos: s.pos / 100 });
+      const r = await data.attachmentToOrder({ attachment: s.att, url: s.url, order: o.id, mode: s.mode, item: it?.id || null, revision: it?.rev ?? null, size: s.size, orient: s.orient, pos: s.pos / 100, note: s.note || '' });
       ui.f.prTisk = null; set({ modal: null });
       toast(s.mode === 'replace' ? `Portrét ${it.kod || ''} nahrazen. Tiskový soubor bude do pár minut ve Várce ke kontrole.` : `Přidáno k ${o.cislo}${r?.code ? ' (kód ' + r.code + ')' : ''}. Tiskový soubor bude do pár minut ve Várce ke kontrole.`, { ico: 'check', ms: 9000 });
       reload('cust:'); reload('orders'); reload('order:'); reload('overview');

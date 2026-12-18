@@ -90,6 +90,12 @@ function photosOf(j, d, refs) {
 }
 const who = x => x.email || x.label || x.ref || String(x.id).slice(0, 8);
 const kc = v => (v ? num(Math.round(Number(v))) + NB + 'Kč' : '');
+// Košík ukládá cenu v měně zákazníka bez označení měny: SK košík má 79,90 / 119,90 (€), CZ 1 990 / 2 990 (Kč).
+// Nic v CZ nestojí 1–399 Kč (Mini zdarma = 0), takže cena pod 400 = eura → přepočet na Kč (Jakub 18. 12.: všude Kč).
+// Kurz = kurz Shopify u SK objednávek (49,90 € → 1 222 Kč); jen orientační, zaplacené objednávky mají kurz dne platby.
+const EUR_CZK = 24.5;
+const isEur = unit => unit > 0 && unit < 400;
+const cartMoney = (v, n) => { const x = Number(v) || 0; if (!x) return ''; return n && isEur(x / n) ? `<span title="${esc(String(x.toFixed(2)).replace('.', ','))}${NB}€ (kurz ${String(EUR_CZK).replace('.', ',')})">≈${NB}${kc(x * EUR_CZK)}</span>` : kc(x); };
 
 function row(x) {
   const u = S.th[x.id], isNew = S.fresh.has(x.id);
@@ -99,7 +105,7 @@ function row(x) {
       <span class="muted tiny">${x.email ? esc(x.ref || '') : 'bez e-mailu'}</span></td>
     <td class="r hide-sm">${x.generations || '<span class="muted">–</span>'}</td>
     <td class="r">${x.orders ? `<b>${x.orders}</b>` : '<span class="muted">–</span>'}</td>
-    <td class="r hide-sm">${x.cart ? `${x.cart}${NB}ks · ${kc(x.cart_value)}` : '<span class="muted">–</span>'}</td>
+    <td class="r hide-sm">${x.cart ? `${x.cart}${NB}ks · ${cartMoney(x.cart_value, x.cart)}` : '<span class="muted">–</span>'}</td>
     <td class="hide-sm muted small">${x.last_at ? ago(T(x.last_at)) : '—'}</td></tr>`;
 }
 
@@ -130,7 +136,7 @@ export function detail(id, close = '#/zakaznici') {
       return `<li><span class="grow"><span class="badge ${j.error === 'SAFETY_REJECTED' ? 'warn' : 'bad'}">${esc(ERR[j.error] || j.error || j.status)}</span><span class="muted tiny block">${j.style ? esc(j.style) + ' · ' : ''}${tShort(j.at)}${ph.guess ? ' · fotka podle času nahrání' : ''}</span></span>
         ${ph.length ? `<span class="zl-err-ph">${ph.slice(0, 3).map(p => { const u = S.th['r:' + p.path]; return `<button type="button" class="zl-img sm" data-act="zl-ref" data-arg="${esc(p.path)}" title="Otevřít fotku, kterou generování použilo">${u ? `<img src="${esc(u)}" alt="" decoding="async">` : `<span class="skeleton" data-sig="r:${esc(p.path)}"></span>`}</button>`; }).join('')}</span>` : refs?.data ? '<span class="muted tiny">fotka nenalezena</span>' : ''}</li>`; }).join('')}</ul>
       ${failed.length > 10 && S.errAll !== id ? `<button type="button" class="btn btn-sm" data-act="zl-err-all" data-arg="${esc(id)}">Zobrazit všech ${failed.length}</button>` : ''}</div>` : ''}
-    ${cart.length ? `<div><p class="section-title">Košík · ${ago(T(d.cart.at))}</p><ul class="checklog sec-list">${cart.map(i => `<li><span class="grow small">${esc(i.title || i.product_title || 'Položka')}${i.variant_title ? ' · ' + esc(i.variant_title) : ''}</span><span class="small tnum">${i.quantity || 1}× ${kc((i.price || 0) / 100)}</span></li>`).join('')}</ul></div>` : ''}`;
+    ${cart.length ? `<div><p class="section-title">Košík · ${ago(T(d.cart.at))}</p><ul class="checklog sec-list">${cart.map(i => `<li><span class="grow small">${esc(i.title || i.product_title || 'Položka')}${i.variant_title ? ' · ' + esc(i.variant_title) : ''}</span><span class="small tnum">${i.quantity || 1}× ${cartMoney((i.price || 0) / 100, 1)}</span></li>`).join('')}</ul></div>` : ''}`;
   const foot = `<button type="button" class="btn btn-primary" data-act="zl-ask" data-arg="${esc(id)}">${icon('spark', 18)}Zeptat se Tužky</button>${c?.email ? `<button type="button" class="btn" data-act="zl-inbox" data-arg="${esc(c.email)}">${icon('chat', 18)}Zprávy v Inboxu</button>` : ''}`;
   return drawer({ el: 'detail-relace', label: name, title: `<h2 class="trunc">${esc(name)}</h2>`, body, foot, close });
 }

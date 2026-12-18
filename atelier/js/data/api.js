@@ -74,6 +74,8 @@ const MESSAGES = {
   ATTACHMENT_UPLOAD_MISSING: 'Nahrání obrázku se nepovedlo. Zkuste to znovu.',
   PRINT_PREPARING: 'Portrét se právě připravuje k tisku. Zkuste to za pár minut.',
   ORDER_ON_HOLD: 'Objednávka je pozastavená (storno nebo vrácení peněz).',
+  IMAGE_NOT_PRINTABLE: 'Tento obrázek není hotový portrét, tisknout ho nejde.',
+  SAME_IMAGE: 'Objednávka už tenhle portrét má.',
   ORDERED_SOURCE_MISMATCH: 'U původního portrétu chybí údaje o generování, nahradit ho takhle nejde.',
   NOT_DEPLOYED_RPC: 'Tahle akce ještě není v databázi zapnutá (čeká na schválení).',
   DIRECTOR_SOURCE_CHANGED: 'Styl se mezitím změnil. Návrh je zastaralý, bot pošle nový.',
@@ -124,6 +126,7 @@ export async function signOut() { await (await sb()).auth.signOut(); }
 export async function userId() { const { data: { session } } = await (await sb()).auth.getSession(); return session?.user?.id || null; }
 
 export const styles = () => rpc('admin_styles');
+export const countryOrders = () => rpc('admin_country_orders'); // { "#1681": "SK" } objednávky mimo CZ (vlajka u čísla)
 export const styleRecent = days => rpc('admin_style_recent', { p_days: days });
 
 // ---------- production + support, built from the current admin's RPCs ----------
@@ -267,6 +270,12 @@ const STEP = {
   mail_vyresit: p => ['admin_mail_outbox_resolve', { p_id: p.mail, p_action: p.akce, p_confirmation: p.potvrzeni || null }],
 };
 export async function runStep(p) {
+  if (p?.typ === 'nahradit_prilohou') {
+    const url = await signed(p.priloha_path, 'support-attachments'); if (!url) throw new Error('Přílohu se nepodařilo otevřít.');
+    const dim = await new Promise(res => { const im = new Image(); im.onload = () => res([im.naturalWidth, im.naturalHeight]); im.onerror = () => res([2, 3]); im.src = url; });
+    return attachmentToOrder({ attachment: p.priloha, url, order: p.objednavka_id, mode: 'replace', item: p.polozka, revision: p.revize, orient: dim[0] > dim[1] ? 'landscape' : 'portrait', pos: 0.5, note: p.komentar || '' });
+  }
+  if (p?.typ === 'vymenit_portret') return swapImage(p.polozka, p.revize, p.obrazek, p.komentar || '');
   if (p?.typ === 'zmena_adresy') { const r = await changeAddress(p.cislo, p.adresa, 'Tužka: ' + (p.popis || '')); if (r?.shopify?.status !== 'done') throw new Error('Adresa je změněná v DB, ale Shopify se nepovedlo: ' + (r?.shopify?.error || 'neznámá chyba')); return r; }
   const f = STEP[p?.typ]; if (!f) throw new Error('Neznámý krok.');
   const [name, args] = f(p);
@@ -309,8 +318,13 @@ async function signFlush() {
 }
 // Inbox files: customers' attachments (copied from info@ every 3 min) and images we attach to a reply.
 export async function supportFiles(messageId) {
-  const rows = (await rpc('admin_support_attachments', { p_message_id: messageId })) || [];
-  return Promise.all(rows.map(async a => ({ ...a, url: await signed(a.path, 'support-attachments') })));
+  const [rows, links] = await Promise.all([rpc('admin_support_attachments', { p_message_id: messageId }), rpc('admin_attachment_links', { p_message_id: messageId }).catch(() => null)]);
+  return Promise.all((rows || []).map(async a => ({ ...a, portret: links?.[a.id] || null, url: await signed(a.path, 'support-attachments') })));
+}
+// Screenshot from the customer → which of their portraits it shows (kept for Tužka and the Inbox).
+export async function attachmentLink(attachment, image) {
+  try { return await rpc('admin_attachment_link', { p_attachment: attachment, p_image: image }); }
+  catch (e) { if (/PGRST202|Could not find the function/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }
 }
 export async function supportUpload(draftId, file) {
   if (file.size > 10_000_000) throw new Error('Soubor je větší než 10 MB.');
@@ -437,7 +451,7 @@ export async function customer({ email = '', orders = [], sessions = [] }) {
   const its = all.filter(i => (e && String(i.email || '').toLowerCase() === e) || on.has(digits(i.order_name)));
   const by = group(its);
   const objednavky = [...by.values()].map(g => ({ id: String(g[0].shopify_order_id), cislo: nameOf(g[0]), at: g.reduce((a, i) => (ms(i.at) < ms(a) ? i.at : a), g[0].at),
-    polozky: g.map(i => ({ id: i.id, rev: i.revision, kod: i.code || null, thumb: i.thumb, stav: i.production, styl: i.style, material: i.material, rozmer: i.size, gls: i.tracking || null })) }))
+    polozky: g.map(i => ({ id: i.id, rev: i.revision, kod: i.code || null, thumb: i.thumb, stav: i.production, pozn: i.edit_note || null, soubor: !!i.has_file, hold: i.hold || null, qc_pozn: i.qc_notes || null, styl: i.style, material: i.material, rozmer: i.size, gls: i.tracking || null })) }))
     .sort((a, b) => ms(b.at) - ms(a.at));
   return { jmeno: its.find(i => i.customer_name)?.customer_name || null, email: e || its[0]?.email || null, objednavky,
     sessions: [...new Set([...sessions, ...its.map(i => i.session)].filter(Boolean))] };
@@ -508,6 +522,28 @@ export const teamPayoutUpdate = (id, date, amount, note) => rpc('admin_team_payo
 // Zpětná vazba: recenze zákazníků (private.portrait_creator_reviews), moderace jen interní stav.
 export const feedback = () => rpc('admin_feedback');
 export const feedbackModerate = (id, status) => rpc('admin_feedback_moderate', { p_id: id, p_status: status });
+// Zeď zpětné vazby: videa (nahraná + z mailů na info@) a pochvaly se svolením (admin_feedback_wall*).
+export const feedbackWall = () => rpc('admin_feedback_wall');
+export const feedbackWallSet = (ref, patch) => rpc('admin_feedback_wall_set', { p_ref: ref, p_patch: patch });
+// Upload straight to Storage with progress (XHR; supabase-js has no progress). Files up to the bucket limit (500 MB).
+export async function feedbackUpload(file, onProgress) {
+  const kind = /^image\//.test(file.type) ? 'image' : 'video';
+  const ext = ((file.name.match(/\.([a-z0-9]{2,5})$/i) || [])[1] || (kind === 'image' ? 'jpg' : 'mp4')).toLowerCase();
+  const path = `${crypto.randomUUID()}.${ext}`, mime = file.type || (kind === 'image' ? 'image/jpeg' : 'video/mp4');
+  const c = await sb(); const { data: { session: s } } = await c.auth.getSession();
+  if (!s) throw new Error(MESSAGES.ADMIN_SIGN_IN_REQUIRED);
+  await new Promise((res, rej) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `${SUPABASE_URL}/storage/v1/object/feedback-videos/${path}`);
+    x.setRequestHeader('Authorization', 'Bearer ' + s.access_token); x.setRequestHeader('apikey', SUPABASE_KEY);
+    x.setRequestHeader('Content-Type', mime); x.setRequestHeader('x-upsert', 'false');
+    x.upload.onprogress = e => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    x.onload = () => (x.status < 300 ? res() : rej(new Error(x.status === 413 || /size/i.test(x.responseText) ? 'Soubor je na nahrání moc velký.' : 'Nahrání se nepovedlo (' + x.status + ').')));
+    x.onerror = () => rej(new Error('Nahrání se nepovedlo (síť).'));
+    x.send(file);
+  });
+  return rpc('admin_feedback_wall_add', { p_path: path, p_kind: kind, p_mime: mime, p_bytes: file.size, p_filename: file.name });
+}
 
 // Kukátko: skutečné relace, portréty a objednávky po dnech (admin_kukatko: jedno rychlé čtení místo admin_analytics, které na 16 dnech vyprší).
 export const analytics = (days, channel = null, device = null, visitor = null) => rpc('admin_kukatko', { p_days: days, p_channel: channel, p_device: device, p_visitor: visitor });
@@ -523,7 +559,7 @@ export const orderRecipient = order => rpc('admin_order_recipient', { p_order: S
 // Inbox → print: the customer's picture becomes a portrait of their order (replace one item or add a piece).
 // The browser crops it to 2:3 at 1024×1536 (what every generated original is), uploads it as a new original + preview
 // of the order's session and the RPC swaps / inserts the item. The print worker verifies the SHA-256 we send.
-export async function attachmentToOrder({ attachment, url, order, mode, item, revision, size, orient, pos }) {
+export async function attachmentToOrder({ attachment, url, order, mode, item, revision, size, orient, pos, note = '' }) {
   const blob = await cropForPrint(url, orient, pos);
   const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('');
   const t = await rpc('admin_attachment_target', { p_order: order, p_item: mode === 'replace' ? item : null });
@@ -534,7 +570,7 @@ export async function attachmentToOrder({ attachment, url, order, mode, item, re
   }
   const [w, h] = orient === 'landscape' ? [1536, 1024] : [1024, 1536];
   try { return await rpc('admin_attachment_to_order', { p_attachment: attachment, p_order: order, p_mode: mode, p_item: mode === 'replace' ? item : null, p_revision: mode === 'replace' ? revision : null,
-    p_size: mode === 'add' ? size : null, p_image: t.image_id, p_sha256: sha, p_width: w, p_height: h }); }
+    p_size: mode === 'add' ? size : null, p_image: t.image_id, p_sha256: sha, p_width: w, p_height: h, p_note: note || null }); }
   catch (e) { if (/PGRST202|Could not find the function/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }
   finally { itemsP = null; }
 }
@@ -572,3 +608,14 @@ export async function mgeAction(action, payload = {}) {
   itemsP = null;
   return d;
 }
+
+// Portrait menu: swap an order item for another finished portrait (any of the customer's galleries) and prepare it again.
+export async function swapImage(item, revision, image, note = '') {
+  try { return await rpc('admin_order_swap_image', { p_item: item, p_revision: revision, p_image: image, p_note: note || null }); }
+  catch (e) { if (/PGRST202|Could not find the function/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }
+  finally { itemsP = null; }
+}
+export const orderGallery = order => rpc('admin_order_gallery', { p_order: String(order) });
+export const imageFind = ref => rpc('admin_image_find', { p_ref: String(ref) });
+// One live portrait row (fresh), for the portrait menu's progress while the print file is being prepared.
+export async function itemLive(id) { const all = await items(true); const i = all.find(x => x.id === id); return i ? { id: i.id, rev: i.revision, kod: i.code || null, thumb: i.thumb, stav: i.production, pozn: i.edit_note || null, soubor: !!i.has_file, hold: i.hold || null, qc_pozn: i.qc_notes || null, rozmer: i.size, styl: i.style, gls: i.tracking || null } : null; }

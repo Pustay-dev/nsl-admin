@@ -29,10 +29,11 @@ import { mode, data } from './data/index.js';
 import { CONNECTED, LIVE } from './config.js';
 import { peek, beginRender } from './remote.js';
 import { syncFlaps } from './flap.js';
-import { act as rtAct } from './richtext.js';
+import { act as rtAct, caretGet, caretSet } from './richtext.js';
 import { available as tuzkaOn } from './tuzka.js';
 import { profitPill } from './profit-pill.js';
 import { startTasksSync } from './tasks-sync.js';
+import { load as loadCountries, flags as countryFlags } from './zeme.js';
 
 const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk };
 // In live modes the counts come from the live overview; sample counts would lie.
@@ -201,6 +202,7 @@ function render() {
   const ctx = { s: store.get(), r, ui, go };
   // remember focus + inner scroll
   const a = document.activeElement, fk = a?.dataset?.k, sel = a && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
+  const ce = a?.dataset?.rtEd != null ? caretGet(a) : null; // caret in a formatted mail editor
   document.querySelectorAll('[data-scroll]').forEach(el => { SCROLLS[el.dataset.scroll] = el.scrollTop; });
 
   app.className = '';
@@ -220,6 +222,7 @@ function render() {
   document.body.style.overflow = layerHtml ? 'hidden' : '';
   for (const el of document.querySelectorAll('[data-css]')) for (const decl of el.dataset.css.split(';')) { const i = decl.indexOf(':'); if (i > 0) el.style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim()); } // CSP-safe inline styles
   if (!appSame) czTypo(app); czTypo(layer);
+  countryFlags(app); countryFlags(layer); loadCountries(schedule); // 🇸🇰 před číslem objednávky
   document.title = (scr.title?.(ctx) || 'Studio') + ' · nechsenakreslit.cz Ateliér';
 
   document.querySelectorAll('[data-scroll]').forEach(el => { const v = SCROLLS[el.dataset.scroll]; if (v != null && el.scrollTop !== v) el.scrollTop = v; });
@@ -230,6 +233,7 @@ function render() {
   } else if (fk) {
     const el = document.querySelector(`[data-k="${CSS.escape(fk)}"]`);
     if (el) { el.focus({ preventScroll: true }); if (sel && 'setSelectionRange' in el) try { el.setSelectionRange(sel[0], sel[1]); } catch { /* not a text input */ } }
+    if (el && ce != null) caretSet(el, ce);
   }
   if (!layerKey && lastLayerKey && returnFocus) { document.querySelector(`[data-k="${CSS.escape(returnFocus)}"]`)?.focus({ preventScroll: true }); returnFocus = null; }
   lastLayerKey = layerKey;
