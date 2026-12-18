@@ -50,13 +50,13 @@ const NAV = [
     { id: 'tuzka', label: 'Tužka', icon: 'spark', key: 't' },
   ] },
   { group: 'Fulfilment', fold: true, items: [
+    { id: 'inbox', label: 'Inbox', icon: 'mail', key: 'i', count: () => (LIVE ? liveInbox() : store.unreadCount()) },
     { id: 'tisk', label: 'Fulfilment 2.0', icon: 'printer', key: 'u', count: () => (LIVE ? (peek('mge-overview')?.counts?.needs_review || 0) : 0) },
     { id: 'varka', label: 'Kontrola várky', icon: 'stack', key: 'v', count: () => (LIVE ? (peek('overview')?.vyroba?.awaiting_qc || 0) : data.items ? 0 : store.batchQueue().length) },
     { id: 'objednavky', label: 'Objednávky', icon: 'box', key: 'o' },
     { id: 'gls', label: 'GLS', icon: 'truck', key: 'l' },
   ] },
   { group: 'Zákazníci', fold: true, items: [
-    { id: 'inbox', label: 'Inbox', icon: 'chat', key: 'i', count: () => (LIVE ? liveInbox() : store.unreadCount()) },
     { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' },
     { id: 'zed', label: 'Zeď', icon: 'grid', key: 'w' },
     { id: 'zpetna-vazba', label: 'Zpětná vazba', icon: 'star', key: 'r', count: () => (LIVE ? peek('feedback')?.counts?.pending || 0 : 0) },
