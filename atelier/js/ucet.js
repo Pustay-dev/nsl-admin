@@ -65,6 +65,12 @@ export function account(me) {
   return `<button type="button" class="me me-btn" data-act="ucet" data-el="uzivatel" title="Účet a nastavení">${avatar(p.jmeno, p.foto)}<span class="me-txt"><b class="trunc">${esc(p.jmeno)}</b><small class="trunc">${esc(p.email)}</small></span>${icon('chevR', 16)}</button>`;
 }
 
+/** Malá profilovka do horní lišty na telefonu: otevře Můj účet (vzhled, heslo, odhlášení). */
+export function accountIcon() {
+  const p = mode === 'api' ? profil() : { jmeno: mode === 'artifact' ? 'Ž' : '?', foto: '' };
+  return `<button type="button" class="btn btn-icon btn-quiet top-ucet" data-act="ucet" aria-label="Můj účet a vzhled">${avatar(p.jmeno, p.foto)}</button>`;
+}
+
 // ---------- dialog Účet ----------
 const draft = { foto: undefined, err: '', busy: false };
 const segs = (label, key, opts) => { const L = look(); return `<div class="field"><span class="label">${label}</span><div class="seg" role="group" aria-label="${label}">${opts.map(([v, t]) => `<button type="button" data-act="ucet-look" data-arg="${key}:${v}" aria-pressed="${L[key] === v}">${t}</button>`).join('')}</div></div>`; };

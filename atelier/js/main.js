@@ -3,7 +3,7 @@ import * as store from './store.js';
 import { ui, set, onUi, toast, undoToast, dismiss, settle, confirmHtml, renderToasts } from './ui.js';
 import { esc, czTypo, norm } from './format.js';
 import { icon } from './icons.js';
-import { brand, account, setLook, act as ucetAct } from './ucet.js';
+import { brand, account, accountIcon, setLook, act as ucetAct } from './ucet.js';
 import { route as routeOf, go, openOrder } from './router.js';
 import dnes from './screens/dnes.js';
 import varka from './screens/varka.js';
@@ -100,7 +100,7 @@ function shell(r, body) {
     </nav>
     <header class="topbar">${brand('top')}
       <button type="button" class="btn btn-icon btn-quiet" data-act="palette" aria-label="Hledat a příkazy">${icon('search')}</button>
-      <button type="button" class="btn btn-icon btn-quiet" data-act="theme" aria-label="${dark() ? 'Světlý režim' : 'Tmavý režim'}">${icon(dark() ? 'sun' : 'moon')}</button>
+      ${accountIcon()}
       <button type="button" class="btn btn-icon btn-quiet" data-act="help" aria-label="Klávesové zkratky">${icon('keyboard')}</button></header>
     <main class="main" id="main" data-el="obsah">${LIVE && !CONNECTED.includes(r.id) ? `<div class="demo-banner" data-el="ukazkova-data">${icon('eye', 18)}<span>Tahle obrazovka zatím ukazuje <b>ukázková data</b>. Na živá data je napojeno: ${ALL.filter(n => CONNECTED.includes(n.id)).map(n => esc(n.label)).join(', ')}.</span></div>` : ''}${body}</main>
     ${tabbarHtml(r, ALL)}

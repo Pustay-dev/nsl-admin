@@ -93,3 +93,6 @@ i.prod, .sw.prod { background: #D9CFC6; }
 :root[data-theme="dark"][data-accent="fialova"] { --brand: #927BE8; --brand-dark: #AD9CEE; --lilac-600: #927BE8; --lilac-700: #AD9CEE; --lilac-50: #201E2D; --lilac-100: #27223C; --lilac-200: #322958; --lilac-300: #6A6A73; }
 :root[data-accent="grafit"] { --brand: #4E4541; --lilac-600: #4E4541; --lilac-700: #423B37; --lilac-50: #F6F6F5; --lilac-100: #EAE9E8; --lilac-200: #CDCBCA; --lilac-300: #9E9996; }
 :root[data-theme="dark"][data-accent="grafit"] { --brand: #8C8684; --brand-dark: #A9A5A3; --lilac-600: #8C8684; --lilac-700: #A9A5A3; --lilac-50: #1E1D20; --lilac-100: #222123; --lilac-200: #2A2728; --lilac-300: #6A6A73; }
+
+/* Profilovka v horní liště na telefonu (místo přepínače režimu). */
+.top-ucet .av { width: 30px; height: 30px; font-size: 13px; }
