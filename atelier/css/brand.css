@@ -105,7 +105,4 @@ i.prod, .sw.prod { background: #D9CFC6; }
 [data-theme="dark"] .th2 .th-emo.is-angry { background: #3D1F1C; color: #F29A90; }
 [data-theme="dark"] .cd-e { color: #F7A483; }
 
-/* Kolečko celé v barvě značky (Jakub 18. 12.): vybraná položka = oranžová s bílou ikonou, ostatní tónovaná oranžová. */
-@media (max-width: 760px) {
-  .wi.is-sel { color: #fff; background: radial-gradient(120% 120% at 30% 20%, #F58A63 0%, var(--brand, #EA653F) 55%, var(--brand-dark, #B84328) 100%); }
-}
+

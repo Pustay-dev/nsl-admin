@@ -1,7 +1,6 @@
-// Admin na telefonu jako aplikace (Jakub 18. 12., 2. verze): dole mírný polokruh, uprostřed velký Chat,
-// kolem něj 3 hravé widgety s živými čísly (hot actions) a Menu. Widgety si každý upraví sám:
-// podržet polokruh, nebo Menu → Upravit widgety. Ukládá se do prohlížeče i do účtu (prefs.zkratky).
-import { ui, set, toast } from './ui.js';
+// Admin na telefonu jako aplikace (Jakub 18. 12.): dole kolečko na velkém plochém oblouku s Chatem, až 5 položkami
+// a Menu. Pořadí si každý upraví sám (podržet kolečko, nebo Menu → Upravit kolečko), uloží se do prohlížeče i do účtu (prefs.zkratky).
+import { set } from './ui.js';
 import { esc } from './format.js';
 import { icon } from './icons.js';
 import { data } from './data/index.js';
@@ -9,24 +8,38 @@ import { use } from './remote.js';
 import { auth } from './auth.js';
 import { LIVE } from './config.js';
 
-const KEY = 'atelier.zkratky', MAX = 5;
-const DEFAULT = ['tisk', 'varka', 'inbox', 'gls'];
-const SKIP = new Set(['chat', 'dnes']); // Chat je vždycky uprostřed, Dnes = klik na logo
-// Akce, které nejsou stránka: dají se dát do polokruhu stejně jako stránky.
+const KEY = 'atelier.zkratky', MAX = 5; // widgetů navíc k Chatu a Menu
+// Pořadí v kolečku včetně Chatu a Menu (Jakub 18. 12.: obojí jde přesunout kamkoli, kolečko se otevírá na Chatu).
+const DEFAULT = ['tisk', 'varka', 'chat', 'inbox', 'gls', 'menu'];
+const FIXED = new Set(['chat', 'menu']);
+const SKIP = new Set(['chat', 'dnes']); // Chat je v kolečku vždycky, Dnes = klik na logo (jde přidat jako akce)
+// Akce, které nejsou stránka: dají se dát do kolečka stejně jako stránky.
 const ACTIONS = [
   { id: 'a:hlasovka', label: 'Hlasovka', icon: 'mic', run: () => import('./screens/chat.js').then(m => m.quickVoice()) },
   { id: 'a:hledat', label: 'Hledat', icon: 'search', run: () => set({ modal: { type: 'palette', q: '', sel: 0 } }) },
   { id: 'dnes', label: 'Dnes', icon: 'sun' },
 ];
 const TONES = ['t-peach']; // Jakub 18. 12.: kolečko celé v oranžové značky, žádné další barvy
+const CHAT = { id: 'chat', label: 'Chat', icon: 'chat' }, MENU = { id: 'menu', label: 'Menu', icon: 'menu' };
 let all = [];
 const pool = () => [...all.filter(n => !SKIP.has(n.id) && !n.hidden), ...ACTIONS];
 const find = id => pool().find(n => n.id === id);
+const item = id => (id === 'chat' ? CHAT : id === 'menu' ? MENU : find(id));
 const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(v)) return v; } catch { /* nic */ } return null; };
-export const shortcuts = () => (load() || DEFAULT).filter(id => find(id)).slice(0, MAX);
+// Starý formát (jen widgety) se převede: Chat doprostřed, Menu na konec.
+function order() {
+  let v = (load() || DEFAULT).filter((id, i, a) => a.indexOf(id) === i && (FIXED.has(id) || find(id)));
+  let w = 0; v = v.filter(id => FIXED.has(id) || ++w <= MAX);
+  if (!v.includes('chat')) v.splice(Math.floor(v.filter(id => id !== 'menu').length / 2), 0, 'chat');
+  if (!v.includes('menu')) v.push('menu');
+  return v;
+}
+export const shortcuts = () => order().filter(id => !FIXED.has(id));
+let saveT = 0;
 function save(list) {
   try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* private mode */ }
-  if (LIVE && data.profileSave) data.profileSave(null, null, { zkratky: list }).catch(() => { /* zůstane aspoň v tomhle prohlížeči */ });
+  clearTimeout(saveT); // do účtu až po chvíli klidu, ne při každém přetažení
+  if (LIVE && data.profileSave) saveT = setTimeout(() => data.profileSave(null, null, { zkratky: list }).catch(() => { /* zůstane aspoň v tomhle prohlížeči */ }), 900);
 }
 // Widgety nastavené na jiném zařízení (účet) se převezmou při prvním načtení.
 let synced = false;
@@ -43,104 +56,158 @@ const short = l => l.replace('Kontrola várky', 'Várka').replace('Fulfilment 2.
 const badge = c => (c ? `<b class="dk-n">${c > 99 ? '99+' : c}</b>` : '');
 const tone = id => TONES[[...id].reduce((s, ch) => s + ch.charCodeAt(0), 0) % TONES.length];
 
-// ---------- otočné kolečko (Jakub 18. 12., 3. verze) ----------
-// Zavřené: vidět je jen velká ikona vybrané stránky s textem a pod ní mírně vykukuje kolo.
-// Tah do strany kolo vysune a otáčí, po puštění se přichytí na nejbližší položku a ta se otevře.
-// Klepnutí na ikonu kolo vysune, klepnutí na položku ji vybere, klepnutí mimo kolo ho zase schová. Podržení = úprava.
-const STEP = 36, PX = 62; // úhel mezi položkami, kolik px tahu = jedna položka
-const D = { el: null, items: [], sel: 0, rot: 0, open: false, drag: null, key: '' };
-function wheelItems(r) {
-  const list = [{ id: 'chat', label: 'Chat', icon: 'chat' }, ...shortcuts().map(find), { id: 'menu', label: 'Menu', icon: 'menu' }];
-  if (!list.some(n => n.id === r.id)) {
-    const cur = all.find(n => n.id === r.id) || (r.id === 'dnes' ? { id: 'dnes', label: 'Dnes', icon: 'sun' } : null);
-    if (cur) list.splice(1, 0, cur);
-  }
-  return list;
-}
+// ---------- kolečko (Jakub 18. 12., 4. verze) ----------
+// Velký oblouk se středem hluboko pod displejem: tah je skoro vodorovný, jen s lehkým náklonem do kruhu.
+// Uprostřed stojí pevná oranžová „čočka“ (jako výběr v iOS pickeru). Položky pod ní projíždějí a jejich část pod čočkou
+// je bílá, takže barva ani jas nikdy neskočí. Pohyb vede pružina: drží rychlost prstu, švih promítne dopředu
+// (apple-design: velocity handoff + momentum projection), na konci gumový odpor. Chat je obyčejná položka, nesvítí.
+const R = 560, GAP = 74, STEP = GAP / R; // poloměr oblouku, rozestup položek po oblouku (px), úhel mezi nimi (rad)
+const D = { el: null, items: [], cur: 0, pos: 0, v: 0, target: 0, open: false, drag: null, raf: 0, last: 0, k: 0, c: 0, arrive: null, nodes: new Map() };
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wheelItems = () => order().map(item).filter(Boolean);
 const countOf = n => (n.id === 'chat' ? unread() : n.count?.() || 0);
-function itemHtml(n, i) {
-  const c = countOf(n), cls = n.id === 'chat' ? 't-chat' : tone(n.id);
-  return `<button type="button" class="wi ${cls}" data-wi="${i}" data-a="${i * STEP}" aria-label="${esc(n.label)}${c ? ', ' + c : ''}">${icon(n.icon, 22)}<span class="wi-l">${esc(short(n.label))}</span>${badge(c)}${!c && n.dot?.() ? '<i class="dk-dot"></i>' : ''}</button>`;
+function build() {
+  const el = document.createElement('div'); el.id = 'dock'; el.className = 'wheel-root';
+  el.innerHTML = `<div class="wheel-back" data-wb></div><div class="wheel">
+    <div class="wheel-o"><span class="wheel-disc" data-wd aria-hidden="true"></span></div>
+    <div class="wheel-track"><div class="wheel-o" data-base role="tablist" aria-label="Rychlá navigace"></div></div>
+    <div class="wheel-o"><span class="wheel-lens-bg" data-lens></span><div class="wheel-lens" data-lens aria-hidden="true"><div class="wheel-lens-o" data-copies></div></div></div>
+  </div><button type="button" class="wheel-edit" data-wedit>${icon('grid', 14)}Upravit kolečko</button>`;
+  document.body.append(el); D.el = el;
+  el.addEventListener('pointerdown', down); el.addEventListener('contextmenu', e => e.preventDefault());
 }
-function paint() {
-  if (!D.el) {
-    D.el = document.createElement('div'); D.el.id = 'dock'; D.el.className = 'wheel-root'; document.body.append(D.el);
-    D.el.addEventListener('pointerdown', down); D.el.addEventListener('contextmenu', e => e.preventDefault());
-  }
-  if (D.drag) return; // během tahu nic nepřekreslovat
-  const html = `<div class="wheel-back" data-wb></div><div class="wheel" data-wheel><span class="wheel-disc" aria-hidden="true"></span>${D.items.map(itemHtml).join('')}</div>
-    <button type="button" class="wheel-edit" data-wedit>${icon('grid', 14)}Upravit kolečko</button>`;
-  if (html !== D.key) { D.el.innerHTML = html; D.key = html; }
-  place(false);
-}
-// Rozmístí položky podle otočení: jen transformace, žádné překreslení (plynulé i na slabém telefonu).
-function place(live) {
-  const root = D.el; if (!root) return;
-  root.classList.toggle('is-open', D.open);
-  root.classList.toggle('is-drag', !!live);
-  root.querySelectorAll('[data-wi]').forEach(b => {
-    const ang = Number(b.dataset.a) + D.rot, sel = Math.abs(ang) < STEP / 2, far = Math.min(1, Math.abs(ang) / 95);
-    b.style.transform = `rotate(${ang}deg) translateY(calc(-1 * var(--wr))) rotate(${-ang}deg) scale(${sel ? 1 : 0.86})`;
-    b.classList.toggle('is-sel', sel);
-    b.style.opacity = D.open ? String(Math.max(0, 1 - far * far)) : sel ? '1' : '0';
-    b.style.pointerEvents = D.open || sel ? 'auto' : 'none';
+// Položky se nikdy nepřekreslují celé: podle id se jen doplní, odeberou nebo změní obsah (žádné probliknutí při navigaci).
+function sync() {
+  if (!D.el) build();
+  const base = D.el.querySelector('[data-base]'), copies = D.el.querySelector('[data-copies]'), seen = new Set();
+  D.items.forEach((n, i) => {
+    const c = countOf(n), dot = !c && n.dot?.(), key = `${n.icon}|${n.label}|${c}|${dot ? 1 : 0}`;
+    let e = D.nodes.get(n.id);
+    if (!e) {
+      e = { b: document.createElement('button'), c: document.createElement('span') };
+      e.b.type = 'button'; e.b.className = n.id === 'chat' ? 'wi is-main' : 'wi'; e.b.setAttribute('role', 'tab'); e.c.className = 'wc';
+      base.append(e.b); copies.append(e.c); D.nodes.set(n.id, e);
+    }
+    if (e.key !== key) {
+      e.key = key;
+      const extra = `${badge(c)}${dot ? '<i class="dk-dot"></i>' : ''}`;
+      e.b.innerHTML = `<span class="wi-ic">${icon(n.icon, 22)}${extra}</span><span class="wi-l">${esc(short(n.label))}</span>`;
+      e.c.innerHTML = `${icon(n.icon, 22)}${extra}`;
+      e.b.setAttribute('aria-label', `${n.label}${c ? ', ' + c : ''}`);
+    }
+    e.i = i; e.b.dataset.wi = i; seen.add(n.id);
+    const cur = i === D.cur; e.b.classList.toggle('is-cur', cur); e.b.setAttribute('aria-selected', String(cur));
   });
+  for (const [id, e] of D.nodes) if (!seen.has(id)) { e.b.remove(); e.c.remove(); D.nodes.delete(id); }
+  place();
 }
-const setOpen = v => { D.open = v; place(false); };
-function choose(i) {
+// Jen transformace (kompozitor), žádné překreslení. Spodní vrstva i bílá kopie v čočce mají stejnou pozici.
+function place() {
+  for (const e of D.nodes.values()) {
+    const d = e.i - D.pos, a = d * STEP, x = R * Math.sin(a), y = R * (1 - Math.cos(a)), s = 1 - 0.1 * Math.min(1, Math.abs(d));
+    e.b.style.transform = e.c.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) scale(${s.toFixed(3)})`;
+  }
+}
+// Pružina podle Apple (response = jak rychle, damping 1 = bez zákmitu; po švihu 0,85 = lehký dojezd).
+function springTo(target, { velocity = D.v, damping = 1, response = 0.36, arrive = null } = {}) {
+  D.target = target; D.v = velocity; D.arrive = arrive;
+  const w = (2 * Math.PI) / response; D.k = w * w; D.c = 2 * damping * w;
+  if (still()) { D.pos = target; D.v = 0; place(); const f = D.arrive; D.arrive = null; return f?.(); }
+  if (!D.raf) { D.last = performance.now(); D.raf = requestAnimationFrame(tick); }
+}
+function tick(now) {
+  const dt = Math.min(0.034, (now - D.last) / 1000); D.last = now;
+  for (let s = 0, h = dt / 4; s < 4; s++) { D.v += (-D.k * (D.pos - D.target) - D.c * D.v) * h; D.pos += D.v * h; }
+  const gap = Math.abs(D.pos - D.target);
+  if (D.arrive && gap < 0.12) { const f = D.arrive; D.arrive = null; f(); } // vybrat už při dojezdu, ne až po úplném zastavení
+  if (gap < 0.002 && Math.abs(D.v) < 0.02) { D.pos = D.target; D.v = 0; D.raf = 0; place(); return; }
+  place(); D.raf = requestAnimationFrame(tick);
+}
+const stop = () => { if (D.raf) cancelAnimationFrame(D.raf); D.raf = 0; };
+function setOpen(v) {
+  D.open = v;
+  if (!D.el) return;
+  D.el.classList.toggle('is-open', v);
+  if (!v && !D.drag && Math.round(D.target) !== D.cur && !D.arrive) springTo(D.cur);
+}
+// Výběr položky: kolečko dojede, zavře se a pak se otevře stránka (akce jako Hlasovka stránku nemění).
+function commit(i, opts = {}) {
   i = Math.max(0, Math.min(D.items.length - 1, i));
-  D.rot = -i * STEP; place(false); navigator.vibrate?.(8);
   const n = D.items[i];
-  setTimeout(() => {
-    setOpen(false);
-    if (n.run) { D.rot = -D.sel * STEP; place(false); return n.run(); }
-    D.sel = i; if (location.hash !== '#/' + n.id) location.hash = '#/' + n.id;
-  }, 170);
+  springTo(i, { ...opts, arrive: () => {
+    navigator.vibrate?.(8);
+    if (n.run) { setOpen(false); springTo(D.cur); setTimeout(() => n.run(), 120); return; }
+    D.cur = i; sync(); setOpen(false);
+    setTimeout(() => { if (location.hash !== '#/' + n.id) location.hash = '#/' + n.id; }, 60);
+  } });
 }
+const rubber = (o, dim = 2.2) => (o * dim * 0.55) / (dim + 0.55 * Math.abs(o)); // gumový konec (v položkách)
 let lpT = 0;
 function down(e) {
   const t = e.target;
   if (t.closest('[data-wedit]')) return openEditor(true);
-  if (t.closest('[data-wb]')) { e.preventDefault(); D.rot = -D.sel * STEP; return setOpen(false); }
-  if (!t.closest('[data-wheel]')) return;
-  e.preventDefault();
-  D.drag = { x: e.clientX, rot: D.rot, moved: false, item: t.closest('[data-wi]') };
+  if (t.closest('[data-wb]')) { e.preventDefault(); return setOpen(false); }
+  const onLens = !!t.closest('[data-lens]'), item = t.closest('[data-wi]');
+  if (!onLens && !item && !(D.open && t.closest('[data-wd]'))) return;
+  e.preventDefault(); stop();
+  D.drag = { x: e.clientX, y: e.clientY, pos: D.pos, moved: false, onLens, item, hist: [[performance.now(), D.pos]] };
   try { D.el.setPointerCapture(e.pointerId); } catch { /* */ }
-  clearTimeout(lpT); lpT = setTimeout(() => { if (D.drag && !D.drag.moved) { D.drag = null; navigator.vibrate?.(15); openEditor(true); } }, 600);
+  clearTimeout(lpT); lpT = setTimeout(() => { if (D.drag && !D.drag.moved) { D.drag = null; navigator.vibrate?.(15); openEditor(true); } }, 550);
   D.el.addEventListener('pointermove', move); D.el.addEventListener('pointerup', up); D.el.addEventListener('pointercancel', up);
 }
 function move(e) {
   const g = D.drag; if (!g) return;
-  const dx = e.clientX - g.x;
-  if (!g.moved && Math.abs(dx) < 6) return;
-  if (!g.moved) { g.moved = true; clearTimeout(lpT); D.open = true; }
-  const min = -(D.items.length - 1) * STEP;
-  let r = g.rot + (dx / PX) * STEP;
-  if (r > 0) r /= 3; if (r < min) r = min + (r - min) / 3; // gumový konec
-  D.rot = r; place(true);
-  const near = Math.round(-r / STEP); if (near !== g.near) { g.near = near; navigator.vibrate?.(4); }
+  const dx = e.clientX - g.x, dy = e.clientY - g.y;
+  if (!g.moved) {
+    if (!D.open && dy < -14 && Math.abs(dy) > Math.abs(dx)) { clearTimeout(lpT); g.moved = 'up'; setOpen(true); return; } // tah nahoru = jen otevřít
+    if (Math.abs(dx) < 8) return;
+    g.moved = true; g.x = e.clientX; clearTimeout(lpT); D.el.classList.add('is-drag'); setOpen(true); return; // od teď 1:1 s prstem
+  }
+  if (g.moved === 'up') return;
+  const max = D.items.length - 1;
+  let p = g.pos - dx / GAP;
+  if (p < 0) p = -rubber(-p); else if (p > max) p = max + rubber(p - max);
+  D.pos = p; D.v = 0; place();
+  const now = performance.now(); g.hist.push([now, p]); while (g.hist.length > 2 && now - g.hist[0][0] > 90) g.hist.shift();
+  const near = Math.round(p); if (near !== g.near) { g.near = near; navigator.vibrate?.(3); }
 }
 function up() {
   const g = D.drag; clearTimeout(lpT);
   D.el.removeEventListener('pointermove', move); D.el.removeEventListener('pointerup', up); D.el.removeEventListener('pointercancel', up);
-  D.drag = null; if (!g) return;
-  if (g.moved) return choose(Math.round(-D.rot / STEP));
-  if (!D.open) return setOpen(true); // klepnutí na ikonu = vysunout kolo
-  const i = g.item ? Number(g.item.dataset.wi) : -1;
-  if (i >= 0) return choose(i);
-  D.rot = -D.sel * STEP; setOpen(false);
+  D.drag = null; D.el.classList.remove('is-drag'); if (!g) return;
+  if (g.moved === 'up') return;
+  if (g.moved) {
+    const [t0, p0] = g.hist[0], [t1, p1] = g.hist[g.hist.length - 1];
+    const v = t1 > t0 ? ((p1 - p0) / (t1 - t0)) * 1000 : 0; // položky za sekundu
+    const proj = D.pos + (v / 1000) * 0.99 / (1 - 0.99); // Apple project() s rychlejším dojezdem (0,99), ať švih nepřeletí celé kolo
+    return commit(Math.round(proj), { velocity: v, damping: Math.abs(v) > 3 ? 0.85 : 1 });
+  }
+  if (!D.open) return setOpen(true); // klepnutí na čočku = otevřít
+  if (g.item) return commit(Number(g.item.dataset.wi));
+  if (g.onLens) return commit(Math.round(D.pos));
+  setOpen(false);
 }
-addEventListener('keydown', e => { if (e.key === 'Escape' && D.open) { D.rot = -D.sel * STEP; setOpen(false); } });
-addEventListener('hashchange', () => { if (D.open && !D.drag) setOpen(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && D.open) setOpen(false); });
+addEventListener('hashchange', () => { if (D.open && !D.drag && !D.arrive) setOpen(false); });
 
 // Spodní kolečko. ALL = položky menu ({id,label,icon,count,dot}). Kreslí se mimo #app, aby ho překreslení stránky nerušilo.
 export function tabbarHtml(r, ALL) {
-  all = ALL; syncFromProfile();
-  D.items = wheelItems(r);
-  const i = Math.max(0, D.items.findIndex(n => n.id === r.id));
-  if (!D.drag && !D.open) { D.sel = i; D.rot = -i * STEP; }
-  queueMicrotask(paint);
+  all = ALL; syncFromProfile(); D.route = r.id;
+  refresh();
   return '';
+}
+// Kde kolečko odpočívá: na otevřené stránce, když v něm je, jinak na Chatu (Jakub 18. 12.).
+const restOf = list => { const i = list.findIndex(n => n.id === D.route); return i >= 0 ? i : Math.max(0, list.findIndex(n => n.id === 'chat')); };
+function refresh() {
+  const prev = D.items.map(n => n.id).join(), list = wheelItems();
+  if (prev && prev !== list.map(n => n.id).join()) { // seznam se změnil: přepočítat pozici, ať nic neskočí
+    const shift = i => { const id = D.items[i]?.id, j = list.findIndex(n => n.id === id); return j < 0 ? restOf(list) : j; };
+    const pi = Math.round(D.pos); D.pos += shift(pi) - pi; D.target = shift(Math.round(D.target)); D.cur = shift(D.cur);
+  }
+  D.items = list;
+  const i = restOf(list);
+  if (!D.drag && !D.open && !D.arrive && i !== D.cur) { D.cur = i; if (D.el) springTo(i); else { D.pos = D.target = i; } }
+  queueMicrotask(sync);
 }
 
 // Menu: celé menu po skupinách jako dlaždice + úprava widgetů.
@@ -148,7 +215,7 @@ export function moreHtml(NAV, navItem, cur) {
   return `<div class="layer-back" data-act="modal-cancel"></div>
   <aside class="drawer more-sheet" role="dialog" aria-modal="true" aria-label="Menu" data-el="menu" data-layer>
     <div class="drawer-head"><h2 class="grow">Menu</h2>
-      <button type="button" class="btn btn-sm" data-act="zkratky-edit">${icon('grid', 16)}Upravit widgety</button>
+      <button type="button" class="btn btn-sm" data-act="zkratky-edit">${icon('grid', 16)}Upravit kolečko</button>
       <button type="button" class="btn btn-icon btn-quiet" data-act="modal-cancel" aria-label="Zavřít" data-autofocus>${icon('x')}</button></div>
     <div class="drawer-body">
       <div class="more-grid more-top"><a class="nav-item" href="#/dnes" ${cur === 'dnes' ? 'aria-current="page"' : ''}>${icon('sun')}<span>Dnes</span></a><a class="nav-item" href="#/chat" ${cur === 'chat' ? 'aria-current="page"' : ''}>${icon('chat')}<span>Chat</span></a></div>
@@ -169,39 +236,115 @@ export function menuScreen(NAV, navItem) {
   };
 }
 
-// Úprava: nahoře náhled polokruhu (klepnutím widget odeberete), dole dlaždice (klepnutím přidáte).
-function editorHtml() {
-  const sel = ui.modal.sel;
-  const slot = i => { const n = find(sel[i]); return n ? `<button type="button" class="ed-slot is-full" data-act="zkratky-toggle" data-arg="${esc(n.id)}" aria-label="Odebrat ${esc(n.label)}"><span class="dk-ic ${tone(n.id)}">${icon(n.icon, 22)}<i class="ed-x">${icon('x', 12)}</i></span><span class="dk-l">${esc(short(n.label))}</span></button>`
-    : `<span class="ed-slot"><span class="dk-ic ed-empty">${icon('plus', 20)}</span><span class="dk-l muted">volné</span></span>`; };
-  return `<div class="layer-back" data-act="modal-cancel"></div>
-  <aside class="drawer more-sheet zk-sheet" role="dialog" aria-modal="true" aria-labelledby="zk-t" data-el="upravit-widgety" data-layer>
-    <div class="drawer-head"><div class="grow"><h2 id="zk-t">Kolečko dole</h2><p class="muted small">Klepnutím přidáte nebo odeberete. Chat a Menu jsou v kolečku vždycky.</p></div>
-      <button type="button" class="btn btn-icon btn-quiet" data-act="modal-cancel" aria-label="Zavřít">${icon('x')}</button></div>
-    <div class="drawer-body">
-      <div class="ed-preview"><span class="ed-slot ed-fixed"><span class="dk-chat-in">${icon('chat', 20)}</span><span class="dk-l">Chat</span></span>${[0, 1, 2, 3, 4].map(slot).join('')}<span class="ed-slot ed-fixed"><span class="dk-ic t-ink">${icon('menu', 18)}</span><span class="dk-l">Menu</span></span></div>
-      <div class="ed-grid">${pool().map(n => { const on = sel.includes(n.id), c = n.count?.() || 0;
-        return `<button type="button" class="ed-tile${on ? ' is-on' : ''}" data-act="zkratky-toggle" data-arg="${esc(n.id)}" aria-pressed="${on}"><span class="dk-ic ${tone(n.id)}">${icon(n.icon, 22)}${badge(c)}</span><span class="dk-l">${esc(short(n.label))}</span>${on ? `<i class="ed-check">${icon('check', 12)}</i>` : ''}</button>`; }).join('')}</div>
-    </div>
-    <div class="zk-foot"><button type="button" class="btn btn-quiet" data-act="zkratky-reset">Výchozí</button><button type="button" class="btn btn-primary" data-act="zkratky-save">Hotovo</button></div>
-  </aside>`;
+// ---------- úprava kolečka (Jakub 18. 12.) ----------
+// Vlastní panel mimo překreslování aplikace: při přidání, odebrání ani přesunu se znovu nevysouvá.
+// Nahoře řada = kolečko v pořadí, položky se chytí a přetáhnou (i Chat a Menu), − odebere. Dole dlaždice k přidání.
+// Každá změna se hned uloží a kolečko pod panelem se rovnou přestaví.
+const E = { el: null, list: [], nodes: new Map(), drag: null, w: 0 };
+const arcY = (cx, W) => { const t = (cx - W / 2) / (W / 2); return 16 * t * t; }; // stejný mírný oblouk jako kolečko
+function openEditor(fromWheel) {
+  if (E.el) return;
+  if (fromWheel === true && D.open) setOpen(false);
+  E.list = order(); E.nodes = new Map();
+  const el = document.createElement('div'); el.className = 'wed-root';
+  el.innerHTML = `<div class="wed-back"></div>
+  <section class="wed" role="dialog" aria-modal="true" aria-labelledby="wed-t" data-el="upravit-kolecko">
+    <header class="wed-head"><h2 id="wed-t">Kolečko</h2><button type="button" class="btn btn-icon btn-quiet" data-wx aria-label="Zavřít">${icon('x')}</button></header>
+    <p class="wed-hint">Ikonu chyťte a přesuňte.</p>
+    <div class="wed-row" data-row></div>
+    <p class="wed-msg" data-msg aria-live="polite"></p>
+    <h3 class="wed-sub">Přidat do kolečka</h3>
+    <div class="wed-grid" data-grid>${pool().map(n => `<button type="button" class="wed-tile" data-add="${esc(n.id)}" aria-pressed="false"><span class="wed-ic">${icon(n.icon, 22)}<i class="wed-ok">${icon('check', 12)}</i></span><span class="wed-l">${esc(short(n.label))}</span></button>`).join('')}</div>
+    <footer class="wed-foot"><button type="button" class="btn btn-quiet" data-wreset>Výchozí</button><button type="button" class="btn btn-primary" data-wx>Hotovo</button></footer>
+  </section>`;
+  document.body.append(el); E.el = el;
+  el.addEventListener('click', edClick);
+  el.querySelector('[data-row]').addEventListener('pointerdown', edDown);
+  el.querySelector('[data-row]').addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('keydown', edKey); addEventListener('resize', edLayout);
+  edRender(true);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('is-in')));
 }
-// Bez probliknutí (Jakub 18. 12.): ztmavení pozadí se nepřehrává znovu a kolečko se zavře až pod hotovým editorem.
-const openEditor = fromWheel => {
-  document.body.classList.add('no-fade'); setTimeout(() => document.body.classList.remove('no-fade'), 450);
-  set({ modal: { type: 'zkratky', sel: shortcuts(), html: editorHtml } });
-  if (fromWheel === true) requestAnimationFrame(() => requestAnimationFrame(() => setOpen(false, true)));
-};
+function edClose() {
+  const el = E.el; if (!el) return;
+  E.el = null; removeEventListener('keydown', edKey); removeEventListener('resize', edLayout);
+  el.classList.remove('is-in'); el.classList.add('is-out');
+  setTimeout(() => el.remove(), still() ? 0 : 320);
+}
+const edKey = e => { if (e.key === 'Escape') edClose(); };
+function edCommit() { save(E.list); refresh(); edRender(); }
+function edRender(first) {
+  const row = E.el.querySelector('[data-row]');
+  const seen = new Set(E.list);
+  E.list.forEach(id => {
+    if (E.nodes.has(id)) return;
+    const n = item(id); if (!n) return;
+    const d = document.createElement('div');
+    d.className = `wed-it${id === 'chat' ? ' is-main' : ''}${first ? '' : ' is-new'}`; d.dataset.id = id;
+    d.innerHTML = `<span class="wed-ic">${icon(n.icon, 22)}</span><span class="wed-l">${esc(short(n.label))}</span>${FIXED.has(id) ? '' : `<button type="button" class="wed-x" data-rm="${esc(id)}" aria-label="Odebrat ${esc(n.label)}">${icon('minus', 12)}</button>`}`;
+    row.append(d); E.nodes.set(id, d);
+  });
+  for (const [id, d] of E.nodes) if (!seen.has(id)) { E.nodes.delete(id); d.classList.add('is-gone'); setTimeout(() => d.remove(), 220); }
+  edLayout();
+  requestAnimationFrame(() => row.querySelectorAll('.is-new').forEach(d => d.classList.remove('is-new')));
+  const full = E.list.filter(id => !FIXED.has(id)).length >= MAX;
+  E.el.querySelectorAll('[data-add]').forEach(b => { const on = E.list.includes(b.dataset.add); b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('is-full', full && !on); });
+}
+function edLayout() {
+  if (!E.el) return;
+  const row = E.el.querySelector('[data-row]'), W = row.clientWidth, n = E.list.length; E.w = W / n;
+  E.cw = Math.min(64, Math.floor(E.w)); row.style.setProperty('--cw', E.cw + 'px'); // položky se nikdy nepřekrývají (iPhone SE)
+  E.list.forEach((id, i) => {
+    const d = E.nodes.get(id); if (!d || (E.drag && E.drag.id === id)) return;
+    const cx = E.w * (i + 0.5); d.style.transform = `translate3d(${(cx - E.cw / 2).toFixed(1)}px,${arcY(cx, W).toFixed(1)}px,0)`;
+  });
+}
+function edClick(e) {
+  const t = e.target;
+  if (t.closest('[data-wx]')) return edClose();
+  if (t.closest('[data-wreset]')) { E.list = [...DEFAULT].filter(id => FIXED.has(id) || find(id)); return edCommit(); }
+  const rm = t.closest('[data-rm]');
+  if (rm) { E.list = E.list.filter(id => id !== rm.dataset.rm); msg(''); return edCommit(); }
+  const add = t.closest('[data-add]');
+  if (add) {
+    const id = add.dataset.add;
+    if (E.list.includes(id)) { E.list = E.list.filter(x => x !== id); msg(''); return edCommit(); }
+    if (E.list.filter(x => !FIXED.has(x)).length >= MAX) { msg('Kolečko je plné, nejdřív jednu ikonu odeberte.'); return shake(); }
+    const m = E.list.indexOf('menu'); if (m === E.list.length - 1) E.list.splice(m, 0, id); else E.list.push(id);
+    msg(''); return edCommit();
+  }
+}
+const msg = t => { const m = E.el?.querySelector('[data-msg]'); if (m) m.textContent = t; };
+const shake = () => { const r = E.el.querySelector('[data-row]'); r.classList.remove('is-shake'); void r.offsetWidth; r.classList.add('is-shake'); navigator.vibrate?.([10, 40, 10]); };
+// Přetažení: položka jede s prstem po oblouku, ostatní uhýbají; po puštění dosedne na místo.
+function edDown(e) {
+  const d = e.target.closest('.wed-it'); if (!d || e.target.closest('[data-rm]')) return;
+  e.preventDefault();
+  const row = E.el.querySelector('[data-row]'), r = row.getBoundingClientRect();
+  const i = E.list.indexOf(d.dataset.id);
+  E.drag = { id: d.dataset.id, d, x0: e.clientX, cx0: E.w * (i + 0.5), left: r.left, W: r.width, moved: false };
+  d.classList.add('is-lift'); navigator.vibrate?.(6);
+  try { row.setPointerCapture(e.pointerId); } catch { /* */ }
+  row.addEventListener('pointermove', edMove); row.addEventListener('pointerup', edUp); row.addEventListener('pointercancel', edUp);
+}
+function edMove(e) {
+  const g = E.drag; if (!g) return;
+  const dx = e.clientX - g.x0; if (!g.moved && Math.abs(dx) < 4) return; g.moved = true;
+  const cx = Math.max(E.w / 2, Math.min(g.W - E.w / 2, g.cx0 + dx));
+  g.d.style.transform = `translate3d(${(cx - E.cw / 2).toFixed(1)}px,${(arcY(cx, g.W) - 6).toFixed(1)}px,0) scale(1.14)`;
+  const to = Math.max(0, Math.min(E.list.length - 1, Math.floor(cx / E.w))), from = E.list.indexOf(g.id);
+  if (to !== from) { E.list.splice(from, 1); E.list.splice(to, 0, g.id); edLayout(); navigator.vibrate?.(4); }
+}
+function edUp() {
+  const g = E.drag, row = E.el?.querySelector('[data-row]'); E.drag = null;
+  if (row) { row.removeEventListener('pointermove', edMove); row.removeEventListener('pointerup', edUp); row.removeEventListener('pointercancel', edUp); }
+  if (!g) return;
+  g.d.classList.remove('is-lift'); edLayout();
+  if (g.moved) { save(E.list); refresh(); }
+}
 
 export const act = {
   'zkratky-edit': openEditor,
-  'zkratky-toggle': el => {
-    const id = el.dataset.arg, s = ui.modal.sel, i = s.indexOf(id);
-    if (i >= 0) s.splice(i, 1); else if (s.length < MAX) s.push(id); else { s.shift(); s.push(id); } // plno: nejstarší ustoupí, žádný mrtvý klik
-    set({});
-  },
-  'zkratky-reset': () => { ui.modal.sel = [...DEFAULT]; set({}); },
-  'zkratky-save': () => { save(ui.modal.sel.slice(0, MAX)); set({ modal: null }); toast('Widgety uložené', { ico: 'check', ms: 1800 }); },
   'dock-run': el => find(el.dataset.arg)?.run?.(),
 };
 
