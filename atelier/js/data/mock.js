@@ -131,9 +131,15 @@ export const chatSend = (thread, body, f = {}) => { const m = { id: CH.next++, t
 export const chatHide = id => { CH.msgs = CH.msgs.filter(m => m.id !== id); return wait(null); };
 export const chatReads = thread => wait([{ email: 'tonda@x', name: 'Tonda', avatar: null, last_read_id: Math.max(0, ...CH.msgs.filter(m => m.thread_id === thread && m.mine).map(m => m.id)) }, { email: 'vojta@x', name: 'Vojta', avatar: null, last_read_id: 1 }]);
 export const chatPhoto = (id, photo) => { const t = CH.threads.find(x => x.id === id); if (t) t.photo = photo || null; return wait({ id }); };
+export const chatSearch = q => { const n = String(q || '').toLowerCase(); return wait(n.length < 2 ? [] : CH.msgs.filter(m => (m.body || '').toLowerCase().includes(n)).slice(-40).reverse().map(m => { const t = CH.threads.find(x => x.id === m.thread_id) || {}; return { ...m, thread_title: t.title, thread_emoji: t.emoji, thread_photo: t.photo || null, avatar: null }; })); };
+// Ukázkové fotky do zdi médií: barevné plochy jako data: obrázky (bez externích souborů).
+const MOCK_PIX = ['#EA653F', '#F2B880', '#7A9E7E', '#B84328', '#E8D5C4', '#5C6B8A', '#D98E73', '#A3B18A', '#C9A227'];
+const pix = (i, w = 300, h = 400) => 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${MOCK_PIX[i % 9]}"/><stop offset="1" stop-color="${MOCK_PIX[(i + 4) % 9]}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="${w / 2}" cy="${h * 0.42}" r="${w / 5}" fill="rgba(255,255,255,.55)"/><rect x="${w * 0.22}" y="${h * 0.66}" width="${w * 0.56}" height="${h * 0.3}" rx="40" fill="rgba(255,255,255,.4)"/></svg>`);
+const MOCK_MEDIA = Array.from({ length: 11 }, (_, i) => ({ id: 900 + i, thread_id: i % 3 ? '11111111-1111-4111-8111-111111111111' : '22222222-2222-4222-8222-222222222222', thread_title: i % 3 ? 'Obecné' : 'Tisk a nová tiskárna', author: i % 2 ? 'tonda@x' : 'vojta@x', name: i % 2 ? 'Tonda' : 'Vojta', mine: false, kind: i === 4 || i === 8 ? 'voice' : i === 10 ? 'file' : 'image', path: 'mock/' + i, duration_s: 7 + i, body: i === 2 ? 'Hotový obraz z tiskárny' : '', created_at: new Date(Date.now() - i * 54e5).toISOString(), avatar: null }));
+export const chatMedia = (thread, kind) => wait(MOCK_MEDIA.filter(m => (!thread || m.thread_id === thread) && (!kind || m.kind === kind)));
 export const chatTranscript = () => wait(null);
 const chatBlobs = new Map();
-export const chatUrl = async path => chatBlobs.get(path) || null;
+export const chatUrl = async path => chatBlobs.get(path) || (/^mock\/\d+$/.test(path) ? pix(Number(path.slice(5))) : null);
 export const chatUpload = async (thread, blob, ext) => { const path = `${thread}/${crypto.randomUUID()}.${ext}`; chatBlobs.set(path, URL.createObjectURL(blob)); return { path, mime: blob.type, bytes: blob.size }; };
 export const chatDictate = async () => { await new Promise(r => setTimeout(r, 900)); return 'Tohle je ukázkový přepis diktování.'; };
 export const chatTranscribe = async () => { throw new Error('Přepis hlasovek na serveru zatím není zapnutý.'); };

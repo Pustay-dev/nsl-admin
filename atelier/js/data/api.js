@@ -649,6 +649,8 @@ export const chatMessages = (thread, after = 0) => rpc('admin_chat_messages', { 
 export const chatSend = (thread, body, f = {}) => rpc('admin_chat_send', { p_thread: thread, p_body: body || '', p_kind: f.kind || 'text', p_path: f.path || null, p_mime: f.mime || null, p_bytes: f.bytes || null, p_duration: f.duration || null });
 export const chatHide = id => rpc('admin_chat_hide', { p_id: id });
 export const chatReads = thread => rpc('admin_chat_reads', { p_thread: thread });
+export const chatSearch = q => rpc('admin_chat_search', { p_q: q, p_limit: 40 });
+export const chatMedia = (thread, kind) => rpc('admin_chat_media', { p_thread: thread || null, p_kind: kind || null, p_limit: 120 });
 // Živý kanál (Supabase Realtime, soukromý broadcast): DB posílá do 'team-chat' jen id při nové zprávě, přečtení a úpravě
 // konverzace; poslouchat smí člen adminu s MFA. onStatus dostane true/false podle spojení (bez spojení klient častěji ověřuje).
 export async function live(topic, onEvent, onStatus = () => {}) {

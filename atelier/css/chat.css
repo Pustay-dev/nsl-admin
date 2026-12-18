@@ -156,3 +156,33 @@
 /* fotky ve zprávách mají pevný rámeček, aby po načtení neposouvaly konverzaci */
 .cm-img { width: min(240px, 100%); height: auto; max-height: none; aspect-ratio: 4 / 5; }
 .cm-img-wait { width: min(240px, 100%); height: auto; aspect-ratio: 4 / 5; }
+
+/* ---------- hledání ve zprávách ---------- */
+.chat-search { flex: none; max-width: none; display: block; margin: 0 12px 8px; }
+.chat-search .input { width: 100%; }
+.cs-hit { width: 100%; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.cs-snip { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
+.cs-snip mark, .cs-hit mark { background: color-mix(in srgb, var(--brand, #EA653F) 22%, transparent); color: var(--ink); border-radius: 3px; padding: 0 1px; }
+.cs-n { margin: 4px 16px 6px; }
+.cm-row.cm-flash .cm-b { animation: cm-flash 1.5s ease-out; }
+@keyframes cm-flash { 0%, 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand, #EA653F) 55%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+
+/* ---------- hravá zeď fotek: polaroidy lehce nakřivo, po dotyku se srovnají ---------- */
+.mw-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.mw { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 14px 12px; padding: 4px 2px 12px; }
+.mw-it { position: relative; display: block; padding: 6px 6px 0; border: 0; border-radius: 6px; background: #fff; box-shadow: 0 1px 2px rgb(39 33 30 / .12), 0 8px 18px -10px rgb(39 33 30 / .35);
+  cursor: zoom-in; transform: rotate(var(--rot, 0deg)); transition: transform 220ms cubic-bezier(.2, .8, .2, 1); -webkit-tap-highlight-color: transparent; }
+.mw-it:nth-child(4n+1) { --rot: -2.2deg; } .mw-it:nth-child(4n+2) { --rot: 1.6deg; } .mw-it:nth-child(4n+3) { --rot: -.8deg; } .mw-it:nth-child(4n) { --rot: 2.4deg; }
+.mw-it:nth-child(7n+3)::before { content: ""; position: absolute; top: -7px; left: 50%; width: 38px; height: 14px; margin-left: -19px; background: color-mix(in srgb, var(--brand, #EA653F) 30%, #fff 50%); opacity: .8; transform: rotate(-4deg); border-radius: 2px; }
+@media (hover: hover) { .mw-it:hover { transform: rotate(0deg) scale(1.04); } }
+.mw-it:active { transform: rotate(0deg) scale(.97); }
+.mw-it img, .mw-wait { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 2px; background: var(--mist-2); }
+.mw-cap { display: flex; align-items: center; gap: 5px; height: 28px; font: 500 12px/1 var(--font-text); color: #4a403b; min-width: 0; }
+.mw-av { width: 16px !important; height: 16px !important; font-size: 9px !important; flex: none; }
+:root[data-theme="dark"] .mw-it { background: #f4efe9; }
+.ml { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.ml-it { display: flex; gap: 10px; align-items: flex-start; }
+.ml-it .cm-voice { max-width: 320px; background: var(--mist); border-radius: 18px; padding: 6px 10px 6px 6px; }
+.ml-it p { margin: 4px 0 0; }
+.ml-av { width: 28px !important; height: 28px !important; flex: none; }
+@media (prefers-reduced-motion: reduce) { .mw-it { transition: none; } .cm-row.cm-flash .cm-b { animation: none; } }
