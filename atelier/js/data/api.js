@@ -552,3 +552,23 @@ export async function cropForPrint(url, orient, pos = 0.5) {
   if (!blob) throw new Error('Obrázek se nepodařilo připravit.');
   return blob;
 }
+// Fulfilment 2.0 (18. 12.): tisk přes API nové tiskárny (MGE). Fronta = private.mge_orders, odeslání/stav/storno = Edge mge-handoff.
+export const mgeOverview = (days = 14) => rpc('admin_mge_overview', { p_days: days });
+export const mgeReady = () => rpc('admin_mge_ready');
+export const mgeEnqueue = (orders, note = null, force = []) => rpc('admin_mge_enqueue', { p_orders: orders, p_note: note, p_force: force });
+export const mgeResolve = (id, action, mgeOrderId = null) => rpc('admin_mge_resolve', { p_id: id, p_action: action, p_mge_order_id: mgeOrderId });
+const MGE_ERR = {
+  MGE_API_KEY_MISSING: 'Chybí API klíč tiskárny (secret MGE_API_KEY).', MGE_CONFIG_BRAND_MISSING: 'Tiskárna ještě není nastavená (chybí značka).',
+  MGE_CANNOT_CANCEL: 'Tiskárna už zrušení nedovolí (asi je ve výrobě).', MGE_NO_ORDER: 'U tiskárny žádná objednávka není.',
+  ADMIN_ROLE_INSUFFICIENT: 'Na odesílání do tisku je potřeba role editor.', ORIGIN_NOT_ALLOWED: 'Volání z této adresy není povolené.',
+};
+export async function mgeAction(action, payload = {}) {
+  const session = (await (await sb()).auth.getSession()).data.session;
+  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  const r = await fetch(SUPABASE_URL + '/functions/v1/mge-handoff', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ action, ...payload }) });
+  const d = await r.json().catch(() => null);
+  if (r.status === 404) throw new Error('Napojení na tiskárnu ještě není nasazené.');
+  if (!r.ok) throw new Error(MGE_ERR[d?.error || d?.reason] || d?.error || d?.reason || 'Tiskárna neodpověděla (HTTP ' + r.status + ').');
+  itemsP = null;
+  return d;
+}

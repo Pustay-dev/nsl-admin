@@ -22,6 +22,7 @@ import zed from './screens/zed.js';
 import kukatko from './screens/kukatko.js';
 import zpetnaVazba from './screens/zpetna-vazba.js';
 import gls from './screens/gls.js';
+import tisk from './screens/tisk.js';
 import { gateHtml } from './screens/prihlaseni.js';
 import { auth, init as authInit, signIn, verifyTotp, signOut } from './auth.js';
 import { mode, data } from './data/index.js';
@@ -33,20 +34,24 @@ import { available as tuzkaOn } from './tuzka.js';
 import { profitPill } from './profit-pill.js';
 import { startTasksSync } from './tasks-sync.js';
 
-const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls };
+const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk };
 // In live modes the counts come from the live overview; sample counts would lie.
 const liveInbox = () => { const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
+// Fulfilment (Jakub 18. 12.): sekce výroby a odbavení v jedné rozbalovací skupině, nově s Fulfilment 2.0 (tisk přes API).
 const NAV = [
   { group: 'Den', items: [
     { id: 'dnes', label: 'Dnes', icon: 'sun', key: 'd' },
     { id: 'tuzka', label: 'Tužka', icon: 'spark', key: 't' },
+  ] },
+  { group: 'Fulfilment', fold: true, items: [
+    { id: 'tisk', label: 'Fulfilment 2.0', icon: 'printer', key: 'u', count: () => (LIVE ? (peek('mge-overview')?.counts?.needs_review || 0) : 0) },
     { id: 'varka', label: 'Kontrola várky', icon: 'stack', key: 'v', count: () => (LIVE ? (peek('overview')?.vyroba?.awaiting_qc || 0) : data.items ? 0 : store.batchQueue().length) },
+    { id: 'gls', label: 'GLS', icon: 'truck', key: 'l' },
   ] },
   { group: 'Zakázky', items: [
     { id: 'objednavky', label: 'Objednávky', icon: 'box', key: 'o' },
     { id: 'inbox', label: 'Inbox', icon: 'chat', key: 'i', count: () => (LIVE ? liveInbox() : store.unreadCount()) },
     { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' },
-    { id: 'gls', label: 'GLS', icon: 'truck', key: 'l' },
     { id: 'zed', label: 'Zeď', icon: 'grid', key: 'w' },
     { id: 'zpetna-vazba', label: 'Zpětná vazba', icon: 'star', key: 'r', count: () => (LIVE ? peek('feedback')?.counts?.pending || 0 : 0) },
   ] },
@@ -57,6 +62,14 @@ const NAV = [
     { id: 'kukatko', label: 'Kukátko', icon: 'eye', key: 'k' },
   ] },
 ];
+const foldKey = g => 'atelier.nav.' + g.group;
+const folded = g => { try { return localStorage.getItem(foldKey(g)) === 'closed'; } catch { return false; } };
+const navGroup = (g, cur) => {
+  if (!g.fold) return `<div class="nav-group"><div class="nav-label">${g.group}</div>${g.items.map(n => navItem(n, cur)).join('')}</div>`;
+  const inside = g.items.some(n => n.id === cur), open = inside || !folded(g);
+  const sum = g.items.reduce((s, n) => s + (n.count?.() || 0), 0);
+  return `<div class="nav-group nav-fold${open ? ' is-open' : ''}"><button type="button" class="nav-label nav-fold-btn" data-act="nav-fold" data-arg="${esc(g.group)}" aria-expanded="${open}" ${inside ? 'aria-disabled="true" title="Otevřená sekce je uvnitř"' : ''}>${icon('chevR', 14)}<span>${g.group}</span>${!open && sum ? `<span class="nav-count">${sum}</span>` : ''}</button>${g.items.map(n => navItem(n, cur)).join('')}</div>`;
+};
 const ALL = NAV.flatMap(g => g.items);
 const TABS = ['dnes', 'varka', 'objednavky', 'inbox'];
 
@@ -80,7 +93,7 @@ function shell(r, body) {
   return `<div class="shell">
     <nav class="rail" aria-label="Hlavní navigace" data-el="navigace">
       <a class="brand" href="#/dnes" aria-label="nechsenakreslit.cz Ateliér, Dnes">${logo()}<span class="brand-text"><span class="brand-name">nechsenakreslit.cz</span><span class="brand-tag">Ateliér · interní</span></span></a>
-      ${NAV.map(g => `<div class="nav-group"><div class="nav-label">${g.group}</div>${g.items.map(n => navItem(n, r.id)).join('')}</div>`).join('')}
+      ${NAV.map(g => navGroup(g, r.id)).join('')}
       <div class="rail-foot">
         <button type="button" class="theme-sw" role="switch" aria-checked="${dark()}" data-act="theme" data-el="tmavy-rezim">${icon('moon', 18)}<span>Tmavý režim</span><span class="sw-track" aria-hidden="true"></span></button>
         <button type="button" class="search-btn" data-act="palette" data-el="hledat" title="Hledat a příkazy (Ctrl K)">${icon('search', 18)}<span>Hledat</span><kbd>Ctrl K</kbd></button>
@@ -239,6 +252,7 @@ const GLOBAL = {
   help: () => set({ modal: { type: 'help' } }),
   theme: () => { setTheme(!dark()); set({}); },
   more: () => set({ modal: { type: 'more' } }),
+  'nav-fold': el => { const g = NAV.find(x => x.group === el.dataset.arg); if (!g || el.getAttribute('aria-disabled') === 'true') return; try { localStorage.setItem(foldKey(g), folded(g) ? 'open' : 'closed'); } catch { /* private mode */ } set({}); },
   'modal-cancel': () => (ui.modal?.type === 'confirm' ? settle(false) : set({ modal: null })),
   'modal-ok': () => settle(true),
   'toast-undo': el => undoToast(el.dataset.arg),

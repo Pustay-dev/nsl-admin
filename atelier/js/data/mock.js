@@ -65,3 +65,20 @@ export const urgentSave = async (id, order, note, done, del = false) => {
   URG = URG.flatMap(u => String(u.id) !== String(id) ? [u] : del ? [] : [{ ...u, note: note ?? u.note, done: done ?? u.done, done_by: done ? me : done === false ? null : u.done_by, done_at: done ? now : done === false ? null : u.done_at, updated_by: me, updated_at: now }]);
   return {};
 };
+// Fulfilment 2.0 (ukázka): fronta nové tiskárny.
+const MGE_READY = [
+  { id: '9001', name: '#1612', customer: 'Jana Nováková', city: 'Praha', country: 'CZ', paid_at: '2026-12-17T18:02:00Z', items: 1, sizes: [{ size: '60x40', qty: 1 }], unsupported: false, reasons: [], soft: [] },
+  { id: '9002', name: '#1613', customer: 'Peter Horváth', city: 'Žilina', country: 'SK', paid_at: '2026-12-17T18:40:00Z', items: 2, sizes: [{ size: '20x30', qty: 2 }], unsupported: false, reasons: ['zákazník psal mail'], soft: ['zákazník psal mail'] },
+  { id: '9003', name: '#1614', customer: 'Eva Malá', city: 'Brno', country: 'CZ', paid_at: '2026-12-17T19:11:00Z', items: 1, sizes: [{ size: '90x135', qty: 1 }], unsupported: true, reasons: [], soft: [] },
+  { id: '9004', name: '#1615', customer: 'Tomáš Černý', city: 'Ostrava', country: 'CZ', paid_at: '2026-12-17T20:30:00Z', items: 1, sizes: [{ size: '60x90', qty: 1 }], unsupported: false, reasons: ['chybí číslo domu'], soft: [] },
+];
+const MGE_ROWS = [
+  { id: 'a1', order: '8001', name: '#1598', status: 'submitted', mge_order_id: 'MGE-55120', mge_status: 'Ve výrobě', tracking_number: null, can_cancel: true, items: 1, created_at: '2026-12-18T06:10:00Z', submitted_at: '2026-12-18T06:10:05Z' },
+  { id: 'a2', order: '8002', name: '#1601', status: 'submitted', mge_order_id: 'MGE-55121', mge_status: 'Odesláno', tracking_number: '6210098812', tracking_url: null, can_cancel: false, items: 2, created_at: '2026-12-18T06:10:00Z', submitted_at: '2026-12-18T06:10:07Z', shipped_at: '2026-12-18T14:00:00Z' },
+  { id: 'a3', order: '8003', name: '#1604', status: 'needs_review', error: 'MGE_RESULT_UNKNOWN', items: 1, created_at: '2026-12-18T06:12:00Z' },
+];
+export const mgeOverview = () => wait({ config: { enabled: true, dry_run: false, manufacturing: 'STD' }, counts: { submitted: 2, needs_review: 1 }, orders: MGE_ROWS });
+export const mgeReady = () => wait(MGE_READY);
+export const mgeEnqueue = orders => wait({ queued: orders.length, orders: orders.map(o => ({ order: o, status: 'queued' })) });
+export const mgeResolve = () => wait({ ok: true });
+export const mgeAction = action => wait(action === 'check' ? { ok: true, result: { total_price: 612, currency: 'CZK' } } : action === 'sync' ? { checked: 2, updated: 2 } : { enabled: true, dry_run: false, results: [] });
