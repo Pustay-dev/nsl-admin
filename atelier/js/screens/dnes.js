@@ -14,6 +14,7 @@ import { capitalCard, capitalAct } from './capital.js';
 // Half-typed task title survives re-renders (assignee click, data refresh).
 document.addEventListener('input', e => { if (e.target.matches?.('.task-new [name=title]')) ui.f.taskNew = e.target.value; });
 import { projectCard, payoutsCard, payoutAct } from './project.js';
+import { profitChart, profitAct } from './zisk-graf.js';
 
 const greet = h => (h < 10 ? 'Dobré ráno' : h < 18 ? 'Dobrý den' : 'Dobrý večer');
 
@@ -156,7 +157,7 @@ export default {
     const lede = `${greet(new Date(n).getHours())}. ${bits.length ? bits.join(' a ') + '.' : 'Všechno je vyřízené.'}${late ? ` <span class="lede-warn">${icon('alert', 16)}${count(late, 'objednávka', 'objednávky', 'objednávek')} bez čísla GLS déle než ${o.approx ? 'týden' : '5' + NB + 'dní'}.</span>` : ''}`;
     return `<div class="page dnes">${head(lede)}
       ${res.error ? `<div class="note warn">${icon('alert', 18)}<p><b>Obnovení se nepovedlo:</b> ${esc(res.error.message)} Zobrazuji poslední načtený stav.</p></div>` : ''}
-      <div class="dnes-grid">${heroCard(o)}${todoCard(o)}<div class="a-side">${focusCard()}${projectCard()}${capitalCard()}${payoutsCard()}</div>${kpiCards(o)}${workCard(o)}</div>
+      <div class="dnes-grid">${heroCard(o)}${todoCard(o)}<div class="a-side">${focusCard()}${projectCard()}${capitalCard()}${payoutsCard()}</div>${kpiCards(o)}${profitChart()}${workCard(o)}</div>
     </div>`;
   },
   act: {
@@ -173,6 +174,7 @@ export default {
     'task-toggle': el => { const t = store.get().tasks.find(x => x.id === el.dataset.arg); store.actions.toggleTask(t.id); if (!t.done) return; toast('Hotovo: ' + t.title, { undo: true }); },
     ...capitalAct,
     ...payoutAct,
+    ...profitAct,
     'todo-ignore': el => { ignored[el.dataset.arg] = el.dataset.title; saveIgnored(); set({}); toast('Skryto, dokud se počet nezmění', { undo: false, ico: 'eye' }); },
     'todo-unhide': () => { ignored = {}; saveIgnored(); set({}); },
     noop: () => {},
