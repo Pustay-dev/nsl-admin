@@ -2,6 +2,7 @@
 // written by the bot. Read-only here: approving and sending stays in the current admin until writes are approved.
 import { ui, set, empty, toast, confirm } from '../ui.js';
 import { esc, norm, initials, count, NB, pct } from '../format.js';
+import { osoba } from '../ucet.js';
 import { icon, emojiIcon } from '../icons.js';
 import { artInbox, artSearch } from '../art.js';
 import { data } from '../data/index.js';
@@ -139,7 +140,7 @@ function list(all, cur) {
 
 function draftHtml(k, last) {
   const tone = { pending: 'warn', needs_review: 'bad', failed: 'bad', sent: 'ok', approved: 'info', sending: 'info', rejected: 'neutral' }[k.stav] || 'neutral';
-  const who = k.stav === 'sent' ? (k.auto ? 'Tužka odeslala samostatně' : `Odesláno${k.schvalil ? ', schválil ' + esc(k.schvalil) : ''}`) : 'Koncept od Tužky';
+  const who = k.stav === 'sent' ? (k.auto ? 'Tužka odeslala samostatně' : `Odesláno${k.schvalil ? ', schválil ' + osoba(k.schvalil) : ''}`) : 'Koncept od Tužky';
   return `<li class="msg team ${k.stav === 'rejected' ? 'is-off' : ''}"><div class="bubble">${rich(k.text || '')}</div>
       <div class="msg-meta">${who} · ${tShort(k.odeslano || k.vytvoreno)}${k.upraveno_clovekem ? ' · upraveno člověkem' : ''} <span class="badge ${tone}">${esc(DRAFT[k.stav] || k.stav)}</span></div>
       ${(k.akce || []).length ? `<div class="chips">${k.akce.map(a => `<span class="badge ${a.stav === 'done' ? 'ok' : a.stav === 'failed' || a.stav === 'needs_review' ? 'bad' : 'warn'}">${esc(AKCE[a.druh] || a.druh)}${akceCastka(a)} · ${esc(AKCE_STAV[a.stav] || a.stav)}</span>`).join('')}</div>` : ''}</li>`;

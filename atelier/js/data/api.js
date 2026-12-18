@@ -648,6 +648,8 @@ export const chatSet = (id, { title = null, emoji = null, archived = null } = {}
 export const chatMessages = (thread, after = 0) => rpc('admin_chat_messages', { p_thread: thread, p_after: after });
 export const chatSend = (thread, body, f = {}) => rpc('admin_chat_send', { p_thread: thread, p_body: body || '', p_kind: f.kind || 'text', p_path: f.path || null, p_mime: f.mime || null, p_bytes: f.bytes || null, p_duration: f.duration || null });
 export const chatHide = id => rpc('admin_chat_hide', { p_id: id });
+export const chatReads = thread => rpc('admin_chat_reads', { p_thread: thread });
+export const chatPhoto = (id, photo) => rpc('admin_chat_thread_photo', { p_id: id, p_photo: photo || '' });
 export const chatTranscript = (id, text) => rpc('admin_chat_transcript', { p_id: id, p_text: text });
 export const chatUrl = path => signed(path, 'team-chat');
 export async function chatUpload(thread, blob, ext) {

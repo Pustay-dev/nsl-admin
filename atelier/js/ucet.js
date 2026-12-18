@@ -56,6 +56,19 @@ export function profil() {
 /** Profil kohokoli z týmu podle e-mailu. */
 export const clen = mail => { load(); const r = st.p?.team?.find(t => t.email === mail); return r ? { jmeno: r.name || mail.split('@')[0], foto: r.avatar || '' } : { jmeno: (mail || '?').split('@')[0], foto: '' }; };
 
+/** Člen týmu jako profilovka (Jakub 18. 12.: místo jmen všude naše ikony). Pozná e-mail, začátek e-mailu i jméno.
+ *  Neznámého (třeba „Tužka“) nechá jako text, ať se informace neztratí. */
+export function osoba(kdo, cls = '') {
+  const k = String(kdo || '').trim(); if (!k) return '';
+  load();
+  const low = k.toLowerCase(), pre = low.split('@')[0];
+  const r = st.p?.team?.find(t => t.email?.toLowerCase() === low || t.email?.toLowerCase().split('@')[0] === pre || (t.name || '').toLowerCase() === low || (t.name || '').toLowerCase().split(' ')[0] === low);
+  if (!r && !/@|\./.test(k) && k.length > 12) return esc(k);
+  if (!r && /^(tužka|tuzka|systém|system|automat|n8n)$/i.test(k)) return `<span class="osoba-t">${esc(k)}</span>`;
+  const jmeno = r?.name || (pre[0] || '?').toUpperCase() + pre.slice(1);
+  return `<span class="osoba ${cls}" role="img" aria-label="${esc(jmeno)}" title="${esc(jmeno)}">${r?.avatar ? `<img src="${esc(r.avatar)}" alt="">` : esc(jmeno[0].toUpperCase())}</span>`;
+}
+
 const avatar = (name, foto, cls = '') => foto ? `<img class="av av-img ${cls}" src="${esc(foto)}" alt="">` : `<span class="av lilac ${cls}">${esc((name || '?')[0].toUpperCase())}</span>`;
 
 export function account(me) {

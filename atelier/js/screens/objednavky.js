@@ -2,6 +2,7 @@
 // Read-only: approving, releasing holds and handing over to the printer stay in the current admin until writes are approved.
 import { ui, set, drawer, empty, toast, confirm } from '../ui.js';
 import { esc, num, count, norm, NB, pcode } from '../format.js';
+import { osoba } from '../ucet.js';
 import { icon } from '../icons.js';
 import { artSearch } from '../art.js';
 import { go } from '../router.js';
@@ -164,7 +165,7 @@ export function detail(id, close = '#/objednavky') {
         ${i.predano_tiskarne ? `<div class="muted small">Předáno tiskárně ${tShort(i.predano_tiskarne)} · ${i.gls ? 'GLS ' + esc(i.gls) : 'číslo GLS zatím není'}</div>` : ''}
         ${i.pozadavek_na_upravu ? `<div class="note">${icon('return', 18)}<p><b>Žádost o úpravu:</b> ${esc(i.pozadavek_na_upravu)}</p></div>` : ''}
         ${i.duvod && !i.hold ? `<div class="muted small">Poznámka z kontroly: ${esc(DUVOD[i.duvod] || i.duvod)}</div>` : ''}</div></li>`; }).join('')}</ul></div>
-    <div><p class="section-title">Průběh</p>${(d.historie || []).length ? `<ol class="timeline">${[...d.historie].reverse().map(e => `<li class="tl ${/reject|cancel|recall/.test(e.co) ? 'k-return' : /dispatched|delivered|submission/.test(e.co) ? 'k-ship' : ''}"><div class="t">${tShort(e.kdy)} · ${esc(e.kdo || '')}</div><div class="x">${esc(CO[e.co] || e.co)}</div></li>`).join('')}</ol>` : '<p class="muted small">Zatím žádný zaznamenaný krok výroby.</p>'}</div>
+    <div><p class="section-title">Průběh</p>${(d.historie || []).length ? `<ol class="timeline">${[...d.historie].reverse().map(e => `<li class="tl ${/reject|cancel|recall/.test(e.co) ? 'k-return' : /dispatched|delivered|submission/.test(e.co) ? 'k-ship' : ''}"><div class="t">${tShort(e.kdy)}${e.kdo ? ' · ' + osoba(e.kdo) : ''}</div><div class="x">${esc(CO[e.co] || e.co)}</div></li>`).join('')}</ol>` : '<p class="muted small">Zatím žádný zaznamenaný krok výroby.</p>'}</div>
     ${(d.shopify_sync || []).length ? `<div><p class="section-title">Zápis stavu do Shopify</p><ul class="mini">${d.shopify_sync.map(s => `<li><span class="dot ${s.stav === 'done' ? '' : s.stav === 'failed' ? 'bad' : 'warn'}"></span><span class="grow">${esc({ in_progress: 'Ve výrobě', handoff: 'Předáno dopravci', fulfil: 'Odesláno' }[s.akce] || s.akce)} · ${esc({ done: 'zapsáno', failed: 'selhalo', queued: 've frontě', leased: 'zapisuje se' }[s.stav] || s.stav)}${s.chyba ? ' · ' + esc(String(s.chyba).slice(0, 120)) : ''}</span><span class="muted tiny">${tShort(s.kdy)}</span></li>`).join('')}</ul></div>` : ''}
     ${(d.zpravy || []).length ? `<div><p class="section-title">Zprávy k objednávce</p><ul class="mini">${d.zpravy.map(m => `<li>${icon(m.smer === 'out' ? 'send' : 'mail', 16)}<a class="link grow trunc" href="#/inbox/${esc(m.id)}">${esc(m.predmet || '(bez předmětu)')}</a><span class="muted tiny nowrap">${esc((MSG[m.stav] || [m.stav])[0])} · ${dShort(m.kdy)}</span></li>`).join('')}</ul></div>` : ''}`;
   const foot = `${data.invoice ? `<button type="button" class="btn" data-act="o-inv-open" data-arg="${esc(id)}" data-el="faktura-otevrit">${icon('download', 18)}Faktura</button>` : ''}<button type="button" class="btn" data-act="discuss" data-arg="Podívej se na objednávku ${esc(name)}. V jakém je stavu, co ji drží a co navrhuješ?">${icon('spark', 18)}Probrat s${NB}Tužkou</button>

@@ -8,10 +8,11 @@ import { icon, emojiIcon } from '../icons.js';
 import { data } from '../data/index.js';
 import { use, reload } from '../remote.js';
 import { go } from '../router.js';
+import { muteButton, chatMuted } from '../push.js';
 
 const st = () => (ui.f.chat ||= { draft: {} });
 const S = { conv: new Map(), urls: new Map(), rec: null, dict: null, stick: true, pendingRefresh: false };
-const EMOJI = ['💬', '🖨️', '📦', '📣', '🎨', '💰', '🛠️', '🎄', '📞', '⭐'];
+const EMOJI = ['💬', '🖨️', '📦', '🚚', '📣', '🎨', '🖼️', '✨', '💰', '🛍️', '🛠️', '📞', '✉️', '👥', '❤️', '⭐', '🎄', '🌍', '⏰', '😊'];
 const on = () => !!data.chatThreads;
 const curId = () => { const m = location.hash.match(/^#\/chat\/([0-9a-f-]{36})/); return m ? m[1] : null; };
 const playing = () => [...document.querySelectorAll('.chat audio')].some(a => !a.paused);
@@ -23,9 +24,16 @@ function conv(id) {
   if (!c) { c = { list: [], last: 0, loaded: false, busy: false, err: null }; S.conv.set(id, c); pull(id); }
   return c;
 }
+// Kdo kam dočetl (přečtení jako v Messengeru): stahuje se spolu se zprávami, nejvýš jednou za 8 s.
+async function pullReads(id, c) {
+  if (!data.chatReads || Date.now() - (c.readsAt || 0) < 8000) return false;
+  c.readsAt = Date.now();
+  try { const r = await data.chatReads(id); const k = JSON.stringify(r); if (k === c.readsKey) return false; c.reads = r; c.readsKey = k; return true; } catch { return false; }
+}
 async function pull(id) {
   const c = S.conv.get(id); if (!c || c.busy) return;
   c.busy = true;
+  if (c.loaded) pullReads(id, c).then(ch => { if (ch && curId() === id) soft(); });
   try {
     const rows = await data.chatMessages(id, c.last);
     const first = !c.loaded; c.loaded = true; c.err = null;
@@ -51,7 +59,11 @@ const url = path => {
 // ---------- html ----------
 const linkify = s => esc(s).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`).replace(/(^|\s)#(\d{4,5})\b/g, '$1<a href="#/objednavky/$2">#$2</a>');
 const dayLabel = t => { const d = daysAgo(t); return d === 0 ? 'Dnes' : d === 1 ? 'Včera' : dateLong(t); };
-const av = (name, avatar, cls = '') => (avatar ? `<img class="av av-img ${cls}" src="${esc(avatar)}" alt="">` : `<span class="av lilac ${cls}" aria-hidden="true">${esc((name || '?')[0].toUpperCase())}</span>`);
+// Profilovka místo jména (Jakub 18. 12.): jméno je jen v popisku pro čtečku a po podržení myši.
+const av = (name, avatar, cls = '') => (avatar ? `<img class="av av-img ${cls}" src="${esc(avatar)}" alt="${esc(name || '')}" title="${esc(name || '')}">` : `<span class="av lilac ${cls}" role="img" aria-label="${esc(name || '')}" title="${esc(name || '')}">${esc((name || '?')[0].toUpperCase())}</span>`);
+// Obrázek konverzace: vlastní fotka, jinak ikona.
+const tav = (t, s = 20, cls = '') => (t.photo ? `<img class="ct-emo ct-photo ${cls}" src="${esc(t.photo)}" alt="">` : `<span class="ct-emo ${cls}" aria-hidden="true">${emojiIcon(t.emoji || '💬', s)}</span>`);
+const kindTxt = k => (k === 'image' ? `${icon('image', 14)} Fotka` : k === 'voice' ? `${icon('mic', 14)} Hlasovka` : k === 'file' ? `${icon('download', 14)} Soubor` : '');
 const dur = s => { s = Math.round(s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 function bodyHtml(m) {
@@ -68,8 +80,11 @@ function bodyHtml(m) {
   return `<div class="cm-txt">${linkify(m.body)}</div>`;
 }
 
-function messagesHtml(list) {
+function messagesHtml(list, reads = []) {
   let out = '', prev = null, day = '';
+  // přečtení: každého člověka ukážeme jen u poslední zprávy, kterou viděl
+  const seenAt = new Map();
+  for (const r of reads) { let at = null; for (const m of list) if (!m.temp && m.id <= r.last_read_id) at = m.id; if (at != null && !(list.find(m => m.id === at)?.author === r.email)) (seenAt.get(at) || seenAt.set(at, []).get(at)).push(r); }
   for (const m of list) {
     const t = Date.parse(m.created_at), dk = new Date(t).toDateString();
     if (dk !== day) { out += `<div class="cm-day"><span>${esc(dayLabel(t))} ${esc(time(t))}</span></div>`; day = dk; prev = null; }
@@ -77,9 +92,11 @@ function messagesHtml(list) {
     const cont = prev && prev.author === m.author && t - Date.parse(prev.created_at) < 10 * 60e3;
     out += `<div class="cm-row${m.mine ? ' mine' : ''}"><div class="cm${m.mine ? ' mine' : ''}${cont ? ' cont' : ''}${m.temp ? ' temp' : ''}" data-el="zprava"${m.mine && !m.temp ? ` data-mine="${m.id}"` : ''}>
       ${!m.mine ? (cont ? '<span class="av-gap"></span>' : av(m.name, m.avatar, 'cm-av')) : ''}
-      <div class="cm-col">${!m.mine && !cont ? `<div class="cm-who">${esc(m.name || '')}</div>` : ''}
+      <div class="cm-col">
         <div class="cm-b" title="${esc(time(t))}">${bodyHtml(m)}${m.mine && !m.temp ? `<button type="button" class="cm-del" data-act="chat-hide" data-arg="${m.id}" aria-label="Smazat zprávu" title="Smazat">${icon('trash', 13)}</button>` : ''}</div></div>
     </div><time class="cm-t tnum">${m.temp ? '…' : esc(time(t))}</time></div>`;
+    const seen = seenAt.get(m.id);
+    if (seen) out += `<div class="cm-seen" aria-label="Přečetli: ${esc(seen.map(r => r.name).join(', '))}">${seen.slice(0, 5).map(r => av(r.name, r.avatar, 'cm-seen-av')).join('')}</div>`;
     prev = m;
   }
   return out;
@@ -90,9 +107,9 @@ function listHtml(threads, id) {
     <div class="chat-list-head"><h1 class="grow">Chat</h1><button type="button" class="btn btn-primary btn-sm" data-act="chat-new" data-el="nova-konverzace">${icon('plus', 18)}<span>Nová</span></button></div>
     <div class="chat-threads" data-scroll="chat-threads">
       ${threads.length ? threads.map(t => `<a class="ct${t.id === id ? ' is-on' : ''}" href="#/chat/${t.id}" ${t.id === id ? 'aria-current="true"' : ''}>
-        <span class="ct-emo" aria-hidden="true">${emojiIcon(t.emoji || '💬', 20)}</span>
-        <span class="ct-main"><span class="ct-top"><b class="trunc">${esc(t.title)}</b><span class="muted small">${t.last_at ? esc(daysAgo(Date.parse(t.last_at)) === 0 ? time(Date.parse(t.last_at)) : dayLabel(Date.parse(t.last_at))) : ''}</span></span>
-          <span class="ct-last trunc muted">${t.last ? esc((t.last.author ? t.last.author + ': ' : '') + (t.last.kind === 'image' ? '📷 Fotka' : t.last.kind === 'voice' ? '🎤 Hlasovka' : t.last.body)) : 'Zatím bez zpráv'}</span></span>
+        ${tav(t)}
+        <span class="ct-main"><span class="ct-top"><b class="trunc">${esc(t.title)}</b>${chatMuted(t.id) ? `<span class="ct-mute" title="Ztlumeno">${icon('bellOff', 13)}</span>` : ''}<span class="muted small">${t.last_at ? esc(daysAgo(Date.parse(t.last_at)) === 0 ? time(Date.parse(t.last_at)) : dayLabel(Date.parse(t.last_at))) : ''}</span></span>
+          <span class="ct-last muted">${t.last ? `${t.last.mine ? '<span class="ct-me">Vy:</span>' : t.last.author ? av(t.last.author, t.last.avatar, 'ct-av') : ''}<span class="trunc">${t.last.kind !== 'text' ? kindTxt(t.last.kind) : esc(t.last.body || '')}</span>` : '<span class="trunc">Zatím bez zpráv</span>'}</span></span>
         ${t.unread ? `<span class="nav-count">${t.unread}</span>` : ''}</a>`).join('') : '<p class="muted chat-none">Zatím žádná konverzace.</p>'}
     </div></aside>`;
 }
@@ -134,9 +151,10 @@ function convHtml(t, id) {
   const c = conv(id);
   return `<section class="chat-conv" data-el="konverzace-detail">
     <header class="chat-head"><a class="btn btn-icon btn-quiet chat-back" href="#/chat" aria-label="Zpět na konverzace">${icon('arrowL')}</a>
-      <span class="ct-emo" aria-hidden="true">${emojiIcon(t.emoji || '💬', 20)}</span><h2 class="grow trunc">${esc(t.title)}</h2>
-      <button type="button" class="btn btn-icon btn-quiet" data-act="chat-edit" aria-label="Upravit konverzaci" title="Přejmenovat nebo archivovat">${icon('more')}</button></header>
-    <div class="chat-msgs" data-scroll="chat-msgs" data-chat-msgs data-el="zpravy">${!c.loaded ? (c.err ? `<p class="muted chat-none">${esc(c.err.message || 'Načtení se nepovedlo.')}</p>` : '<p class="muted chat-none">Načítám…</p>') : c.list.length ? messagesHtml(c.list) : '<p class="muted chat-none">Napište první zprávu.</p>'}</div>
+      <button type="button" class="chat-who" data-act="chat-edit" aria-label="Upravit konverzaci: název, fotka, ikona">${tav(t, 20)}<h2 class="trunc">${esc(t.title)}</h2></button>
+      ${muteButton(t.id)}
+      <button type="button" class="btn btn-icon btn-quiet" data-act="chat-edit" aria-label="Upravit konverzaci" title="Název, fotka, ikona">${icon('more')}</button></header>
+    <div class="chat-msgs" data-scroll="chat-msgs" data-chat-msgs data-el="zpravy">${!c.loaded ? (c.err ? `<p class="muted chat-none">${esc(c.err.message || 'Načtení se nepovedlo.')}</p>` : '<p class="muted chat-none">Načítám…</p>') : c.list.length ? messagesHtml(c.list, c.reads || []) : '<p class="muted chat-none">Napište první zprávu.</p>'}</div>
     ${composerHtml(id)}
   </section>`;
 }
@@ -151,14 +169,26 @@ function render(ctx) {
 
 // ---------- modals ----------
 function editHtml() {
-  const m = ui.modal;
+  const m = ui.modal, cur = { photo: m.photo, emoji: m.emoji || '💬' };
   return `<div class="layer-back" data-act="modal-cancel"></div>
   <form class="dialog chat-dlg" role="dialog" aria-modal="true" aria-labelledby="cd-t" data-submit="chat-save" data-layer>
     <h2 id="cd-t">${m.id ? 'Upravit konverzaci' : 'Nová konverzace'}</h2>
-    <div class="body"><label class="field"><span class="label">Téma</span><input class="input" name="title" data-k="cd-title" maxlength="80" value="${esc(m.title || '')}" placeholder="Např. Tisk, Reklamy, Vánoce" required></label>
-      <div class="cd-emo" role="radiogroup" aria-label="Ikona">${EMOJI.map(e => `<button type="button" class="cd-e${(m.emoji || '💬') === e ? ' is-on' : ''}" data-act="chat-emoji" data-arg="${e}" role="radio" aria-checked="${(m.emoji || '💬') === e}" aria-label="Ikona">${emojiIcon(e, 20)}</button>`).join('')}</div></div>
+    <div class="body">
+      <div class="cd-top"><button type="button" class="cd-pic" data-act="chat-pic" aria-label="${m.photo ? 'Změnit fotku konverzace' : 'Přidat fotku konverzace'}">${tav(cur, 30, 'cd-big')}<span class="cd-cam">${icon('image', 14)}</span></button>
+        <input type="file" accept="image/*" hidden data-change="chat-pic-file" data-k="chat-pic-file" tabindex="-1" aria-hidden="true">
+        <label class="field grow"><span class="label">Název</span><input class="input" name="title" data-k="cd-title" maxlength="80" value="${esc(m.title || '')}" placeholder="Např. Tisk, Reklamy, Vánoce" required></label></div>
+      ${m.photo ? '<button type="button" class="btn btn-quiet btn-sm cd-nopic" data-act="chat-pic-del">Odebrat fotku a použít ikonu</button>' : ''}
+      <div class="cd-emo" role="radiogroup" aria-label="Ikona">${EMOJI.map(e => `<button type="button" class="cd-e${!m.photo && (m.emoji || '💬') === e ? ' is-on' : ''}" data-act="chat-emoji" data-arg="${e}" role="radio" aria-checked="${!m.photo && (m.emoji || '💬') === e}" aria-label="Ikona">${emojiIcon(e, 20)}</button>`).join('')}</div>
+      <p class="muted small cd-note">Změna se ukáže všem v týmu.</p></div>
     <div class="foot">${m.id ? '<button type="button" class="btn btn-quiet cd-arch" data-act="chat-archive">Archivovat</button>' : ''}<button type="submit" class="btn btn-primary">${m.id ? 'Uložit' : 'Založit'}</button></div>
   </form>`;
+}
+// Fotka konverzace: čtverec 192 px jako JPEG (řádově 15 kB), uložená přímo u konverzace.
+async function squarePhoto(file) {
+  const bmp = await createImageBitmap(file), side = Math.min(bmp.width, bmp.height), N = 192;
+  const c = document.createElement('canvas'); c.width = c.height = N;
+  c.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, N, N);
+  return c.toDataURL('image/jpeg', 0.82);
 }
 
 // ---------- voice + dictation ----------
@@ -361,6 +391,8 @@ document.addEventListener('pointercancel', peekEnd);
 const bodyClass = () => document.body.classList.toggle('chat-conv-open', !!curId());
 addEventListener('hashchange', () => { bodyClass(); if (!/^#\/chat/.test(location.hash)) { stopDict(); if (S.rec) stopRec(false); } else if (S.vd && S.vd.id !== curId()) dropVd(); });
 
+const keepTitle = () => { const v = document.querySelector('[data-k="cd-title"]')?.value; if (v != null) ui.modal.title = v; };
+
 export default {
   title: () => 'Chat',
   render,
@@ -392,14 +424,18 @@ export default {
       if (!(await confirm({ title: 'Smazat zprávu?', body: 'Zmizí všem v konverzaci.', ok: 'Smazat', tone: 'danger' }))) return;
       try { await data.chatHide(Number(el.dataset.arg)); c.list = c.list.filter(m => String(m.id) !== el.dataset.arg); reload('chat-threads'); refresh(); } catch (e) { toast(e.message, { tone: 'bad', ico: 'alert' }); }
     },
-    'chat-new': () => set({ modal: { type: 'chat-edit', title: '', emoji: '💬', html: editHtml } }),
-    'chat-edit': () => { const t = (use('chat-threads', data.chatThreads).data || []).find(x => x.id === curId()); if (t) set({ modal: { type: 'chat-edit', id: t.id, title: t.title, emoji: t.emoji || '💬', html: editHtml } }); },
-    'chat-emoji': el => { ui.modal.title = document.querySelector('[data-k="cd-title"]')?.value ?? ui.modal.title; ui.modal.emoji = el.dataset.arg; set({}); },
+    'chat-new': () => set({ modal: { type: 'chat-edit', title: '', emoji: '💬', photo: null, html: editHtml } }),
+    'chat-edit': () => { const t = (use('chat-threads', data.chatThreads).data || []).find(x => x.id === curId()); if (t) set({ modal: { type: 'chat-edit', id: t.id, title: t.title, emoji: t.emoji || '💬', photo: t.photo || null, photo0: t.photo || null, html: editHtml } }); },
+    'chat-emoji': el => { keepTitle(); ui.modal.emoji = el.dataset.arg; ui.modal.photo = null; set({}); },
+    'chat-pic': () => document.querySelector('[data-k="chat-pic-file"]')?.click(),
+    'chat-pic-file': async el => { const f = el.files?.[0]; el.value = ''; if (!f) return; keepTitle(); try { ui.modal.photo = await squarePhoto(f); set({}); } catch { toast('Fotku se nepodařilo načíst.', { ico: 'alert' }); } },
+    'chat-pic-del': () => { keepTitle(); ui.modal.photo = null; set({}); },
     'chat-save': async form => {
       const m = ui.modal, title = form.title.value.trim(); if (!title) return;
       try {
-        if (m.id) { await data.chatSet(m.id, { title, emoji: m.emoji }); set({ modal: null }); reload('chat-threads'); }
-        else { const t = await data.chatNew(title, m.emoji); set({ modal: null }); reload('chat-threads'); go('chat/' + t.id); }
+        const photoChanged = (m.photo || null) !== (m.photo0 || null);
+        if (m.id) { await data.chatSet(m.id, { title, emoji: m.emoji }); if (photoChanged && data.chatPhoto) await data.chatPhoto(m.id, m.photo || ''); set({ modal: null }); reload('chat-threads'); }
+        else { const t = await data.chatNew(title, m.emoji); if (m.photo && data.chatPhoto) await data.chatPhoto(t.id, m.photo); set({ modal: null }); reload('chat-threads'); go('chat/' + t.id); }
       } catch (e) { toast(e.message, { tone: 'bad', ico: 'alert' }); }
     },
     'chat-archive': async () => {

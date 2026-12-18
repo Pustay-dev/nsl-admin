@@ -72,5 +72,6 @@ export const icon = (n, s = 20, cls = '') =>
 
 // Emoji uložená v datech (vlákna chatu, témata Inboxu) se kreslí jako ikony značky (Jakub 18. 12.: žádná emoji).
 const EMO = { '💬': 'chat', '🖨️': 'printer', '🖨': 'printer', '📦': 'box', '📣': 'megaphone', '🎨': 'palette', '💰': 'coins', '🛠️': 'tool', '🛠': 'tool', '🎄': 'tree', '📞': 'phone', '⭐': 'star',
-  '😊': 'smile', '🙏': 'heart', '🚚': 'truck', '✏️': 'pencil', '⚠️': 'alert', '💸': 'coins', '❓': 'question', '✅': 'check', '😠': 'frown', '✉️': 'mail', '✉': 'mail', '👍': 'check' };
+  '😊': 'smile', '🙏': 'heart', '🚚': 'truck', '✏️': 'pencil', '⚠️': 'alert', '💸': 'coins', '❓': 'question', '✅': 'check', '😠': 'frown', '✉️': 'mail', '✉': 'mail', '👍': 'check',
+  '❤️': 'heart', '❤': 'heart', '👥': 'people', '🖼️': 'image', '🖼': 'image', '✨': 'spark', '🌍': 'globe', '🛍️': 'bag', '🛍': 'bag', '⏰': 'clock' };
 export const emojiIcon = (e, s = 20) => icon(EMO[e] || EMO[String(e || '').replace(/\uFE0F/g, '')] || 'chat', s);

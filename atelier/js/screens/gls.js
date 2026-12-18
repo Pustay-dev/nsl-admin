@@ -3,6 +3,7 @@
 // (Edge gls-status-sync á 10 min přes n8n). Nic se neodhaduje: když Shopify od GLS nic nemá, píšeme to tak.
 import { ui, set, empty, toast, confirm } from '../ui.js';
 import { esc, num, dateShort, ago, count, daysAgo, NB } from '../format.js';
+import { osoba } from '../ucet.js';
 import { icon } from '../icons.js';
 import { data } from '../data/index.js';
 import { use, reload, peek } from '../remote.js';
@@ -72,7 +73,7 @@ function row(x) {
 }
 
 // ---------- Urgentní objednávky (Jakub 17. 12.): Jakub a Vojta si píšou číslo, poznámku a odškrtnou hotové. ----------
-const who = e => { const n = String(e || '').split('@')[0]; return n ? n[0].toUpperCase() + n.slice(1) : ''; };
+const who = e => osoba(e); // profilovka místo jména
 const normName = s => { const t = String(s || '').replace(/\s+/g, ''); return /^\d+$/.test(t) ? '#' + t : t; };
 
 // Fulfilment 2.0 (18. 12.): urgentní objednávku jde rovnou poslat nové tiskárně přes API, s aktuálním obrazem a adresou.

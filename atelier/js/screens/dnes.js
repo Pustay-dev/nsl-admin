@@ -3,6 +3,7 @@
 import * as store from '../store.js';
 import { ui, set, toast, empty, confirm } from '../ui.js';
 import { esc, num, count, pct, weekday, dateLong, NB } from '../format.js';
+import { osoba } from '../ucet.js';
 import { icon } from '../icons.js';
 import { artPrinted, artDone, artSearch } from '../art.js';
 import { data, mode } from '../data/index.js';
@@ -125,7 +126,7 @@ function workCard(o) {
   const w = o.aktivita || [];
   return `<section class="card a-ops" data-el="posledni-prace" aria-labelledby="h-work">
     <div class="card-head"><h2 id="h-work">Poslední práce</h2><span class="meta">po hodinách, 4 dny</span></div>
-    ${w.length ? `<ul class="work">${w.map(a => `<li><span class="muted tiny tnum">${tShort(a.kdy)}</span><span class="grow"><span>${num(a.n)}× ${esc((CO[a.co] || a.co).toLowerCase())}</span><span class="muted tiny"> · ${esc(a.kdo)}</span></span><span class="badge ${a.typ === 'podpora' ? 'lilac' : 'neutral'}">${a.typ === 'podpora' ? 'Podpora' : 'Výroba'}</span></li>`).join('')}</ul>`
+    ${w.length ? `<ul class="work">${w.map(a => `<li><span class="muted tiny tnum">${tShort(a.kdy)}</span><span class="grow"><span>${num(a.n)}× ${esc((CO[a.co] || a.co).toLowerCase())}</span><span class="muted tiny"> · </span>${osoba(a.kdo)}</span><span class="badge ${a.typ === 'podpora' ? 'lilac' : 'neutral'}">${a.typ === 'podpora' ? 'Podpora' : 'Výroba'}</span></li>`).join('')}</ul>`
       : `<p class="muted small">${o.approx ? 'Historie práce zatím jde vidět jen v artifactu Ateliér.' : 'Za poslední 4 dny žádná zaznamenaná práce.'}</p>`}
   </section>`;
 }

@@ -120,13 +120,15 @@ const CH = { threads: [
   { id: 2, thread_id: '11111111-1111-4111-8111-111111111111', author: 'ukazka@studio', name: 'Jakub', mine: true, kind: 'text', body: 'Super, nech ji běžet do večera a pak porovnáme.', created_at: new Date(Date.now() - 6e5).toISOString() },
   { id: 3, thread_id: '22222222-2222-4222-8222-222222222222', author: 'vojta@x', name: 'Vojta', mine: false, kind: 'text', body: 'Várka odešla, 42 kusů.', created_at: new Date(Date.now() - 36e5).toISOString() },
 ], next: 4 };
-export const chatThreads = () => wait(CH.threads.map(t => { const m = CH.msgs.filter(x => x.thread_id === t.id).at(-1); return { ...t, last: m ? { author: m.name, kind: m.kind, body: m.body } : null, unread: t.emoji === '📣' ? 0 : t.emoji === '🖨️' ? 1 : 0 }; }).sort((a, b) => b.last_at.localeCompare(a.last_at)));
+export const chatThreads = () => wait(CH.threads.map(t => { const m = CH.msgs.filter(x => x.thread_id === t.id).at(-1); return { ...t, last: m ? { author: m.name, email: m.author, mine: !!m.mine, avatar: null, kind: m.kind, body: m.body } : null, unread: t.emoji === '📣' ? 0 : t.emoji === '🖨️' ? 1 : 0 }; }).sort((a, b) => b.last_at.localeCompare(a.last_at)));
 export const chatUnread = () => wait(1);
 export const chatNew = (title, emoji) => { const t = { id: crypto.randomUUID(), title, emoji, last_at: new Date().toISOString() }; CH.threads.push(t); return wait(t); };
 export const chatSet = (id, p) => { const t = CH.threads.find(x => x.id === id); if (p.title) t.title = p.title; if (p.archived) CH.threads.splice(CH.threads.indexOf(t), 1); return wait(t); };
 export const chatMessages = (thread, after = 0) => wait(CH.msgs.filter(m => m.thread_id === thread && m.id > after));
 export const chatSend = (thread, body, f = {}) => { const m = { id: CH.next++, thread_id: thread, author: 'ukazka@studio', name: 'Jakub', mine: true, kind: f.kind || 'text', body, path: f.path || null, mime: f.mime, duration_s: f.duration, created_at: new Date().toISOString() }; CH.msgs.push(m); CH.threads.find(t => t.id === thread).last_at = m.created_at; return wait({ id: m.id }); };
 export const chatHide = id => { CH.msgs = CH.msgs.filter(m => m.id !== id); return wait(null); };
+export const chatReads = thread => wait([{ email: 'tonda@x', name: 'Tonda', avatar: null, last_read_id: Math.max(0, ...CH.msgs.filter(m => m.thread_id === thread && m.mine).map(m => m.id)) }, { email: 'vojta@x', name: 'Vojta', avatar: null, last_read_id: 1 }]);
+export const chatPhoto = (id, photo) => { const t = CH.threads.find(x => x.id === id); if (t) t.photo = photo || null; return wait({ id }); };
 export const chatTranscript = () => wait(null);
 const chatBlobs = new Map();
 export const chatUrl = async path => chatBlobs.get(path) || null;

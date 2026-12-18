@@ -2,6 +2,7 @@
 // anything that would change production comes back as "Návrh kroku", which Jakub copies into the project thread.
 import { ui, set, toast } from '../ui.js';
 import { esc, NB } from '../format.js';
+import { osoba } from '../ucet.js';
 import { icon } from '../icons.js';
 import { artInbox } from '../art.js';
 import { chat, chats, current, select, closeChat, available, send, reset, execute, restore } from '../tuzka.js';
@@ -35,7 +36,7 @@ function lessonsPanel() {
     </form>
     ${L.err ? `<p class="small txt-bad">${esc(L.err)}</p>` : ''}
     ${rows.length ? `<ul class="tz-rules">${rows.map(l => `<li class="${l.aktivni ? '' : 'is-off'}"><p>${esc(l.text)}</p>
-      <div class="row small muted"><span class="grow">${esc(l.kdo || '')} · ${esc(new Date(l.kdy).toLocaleDateString('cs-CZ'))}${l.zdroj === 'chat' ? ' · z chatu' : ''}${l.aktivni ? '' : ' · vypnuto'}</span>
+      <div class="row small muted"><span class="grow">${l.kdo ? osoba(l.kdo) + ' · ' : ''}${esc(new Date(l.kdy).toLocaleDateString('cs-CZ'))}${l.zdroj === 'chat' ? ' · z chatu' : ''}${l.aktivni ? '' : ' · vypnuto'}</span>
       <button type="button" class="btn btn-sm btn-quiet" data-act="tz-learn-toggle" data-arg="${esc(l.id)}">${l.aktivni ? 'Vypnout' : 'Zapnout'}</button></div></li>`).join('')}</ul>` : '<p class="muted small">Zatím nic. První pravidlo napište výše.</p>'}
     ${off.length ? `<button type="button" class="link small" data-act="tz-learn-all">${L.all ? 'Skrýt vypnutá' : `Ukázat vypnutá (${off.length})`}</button>` : ''}
   </section>`;

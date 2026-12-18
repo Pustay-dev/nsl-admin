@@ -125,3 +125,27 @@
 .vd-voice .vp-t { color: var(--ink-2); }
 .chat-comp.is-vprev .chat-send:disabled { opacity: .5; }
 @media (prefers-reduced-motion: reduce) { .rec-lv i, .vd-on { transition: none; } }
+
+/* Konverzace s fotkou a ikonou, profilovky místo jmen, přečtení (Jakub 18. 12.) */
+.ct-photo { object-fit: cover; padding: 0; }
+.ct-mute { display: inline-flex; color: var(--ink-3); margin-left: 4px; vertical-align: -2px; }
+.ct-last { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ct-last .trunc { min-width: 0; }
+.ct-last .i { vertical-align: -2px; }
+.ct-av { width: 18px !important; height: 18px !important; flex: none; font-size: 10px !important; }
+.ct-me { flex: none; color: var(--ink-3); }
+.chat-who { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; padding: 4px 6px 4px 2px; margin: -4px 0; border: 0; border-radius: 14px; background: none; color: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background 160ms; }
+.chat-who:hover { background: var(--mist); }
+.chat-who h2 { margin: 0; font-size: 17px; }
+.cm-seen { display: flex; justify-content: flex-end; gap: 2px; margin: 2px 6px 6px 0; }
+.cm-seen-av { width: 16px !important; height: 16px !important; font-size: 9px !important; box-shadow: 0 0 0 1.5px var(--sheet); animation: seen-in 260ms cubic-bezier(.2, .8, .2, 1); }
+@keyframes seen-in { from { opacity: 0; transform: translateY(-4px) scale(.8); } }
+.cd-top { display: flex; align-items: flex-end; gap: 14px; }
+.cd-pic { position: relative; flex: none; width: 64px; height: 64px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.cd-pic .cd-big { width: 64px; height: 64px; border-radius: 50%; }
+.cd-cam { position: absolute; right: -2px; bottom: -2px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--brand, #EA653F); color: #fff; box-shadow: 0 0 0 2px var(--sheet); }
+.cd-nopic { align-self: flex-start; margin-top: 6px; }
+.chat-dlg .cd-emo { margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
+.cd-e { border-radius: 50%; }
+.cd-note { margin: 10px 0 0; }
+@media (prefers-reduced-motion: reduce) { .cm-seen-av { animation: none; } }
