@@ -363,6 +363,16 @@ export async function changeAddress(order, address, note = '') {
   return d;
 }
 const ADDR_ERR = { ADDRESS_INCOMPLETE: 'Chybí jméno, ulice, město, PSČ nebo kód země (CZ/SK).', ADDRESS_UNCHANGED: 'Adresa je stejná jako dosud.', ORDER_RECIPIENT_NOT_FOUND: 'K objednávce nemám uloženou adresu.' };
+// Delete a customer's photo with an ID card / sensitive data (VOP 8.10): original + small copy, Edge atelier-photo-remove.
+export async function removePhoto(photoId, reason = 'doklad') {
+  const session = (await (await sb()).auth.getSession()).data.session;
+  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  const r = await fetch(SUPABASE_URL + '/functions/v1/atelier-photo-remove', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ photo_id: photoId, reason }) });
+  const d = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(PHOTO_ERR[d?.error] || d?.detail || d?.error || 'Smazání se nepovedlo.');
+  return d;
+}
+const PHOTO_ERR = { PHOTO_ALREADY_REMOVED: 'Fotka už je smazaná.', PHOTO_NOT_FOUND: 'Fotku jsem nenašel.', PHOTO_REMOVE_RATE_LIMIT: 'Moc mazání za hodinu (limit 100).' };
 // Manual order cancel: DB (hold, items cancelled, queued KvikTisk mails cancelled) + Shopify orderCancel, Edge atelier-cancel.
 export async function cancelOrder({ order, reason, note, refund }) {
   const session = (await (await sb()).auth.getSession()).data.session;

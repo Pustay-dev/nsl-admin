@@ -41,3 +41,7 @@
   .zed-ctl { left: 8px; right: 8px; bottom: 8px; flex-wrap: wrap; justify-content: center; }
 }
 .zed-lb .zed-cust { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); pointer-events: auto; gap: 6px; }
+
+/* Smazat: doklad (18. 12.) */
+.zed-lb .zed-del { position: fixed; left: 16px; bottom: 16px; pointer-events: auto; gap: 6px; }
+.zed-lb .zed-del.is-armed { background: #b42318; color: #fff; border-color: #b42318; }

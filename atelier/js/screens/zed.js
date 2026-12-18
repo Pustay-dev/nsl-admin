@@ -193,7 +193,26 @@ function showLb(url, r, loading) {
   W.lb.innerHTML = `<div class="lightbox zed-lb-in">${url ? `<img class="zoomable zed-lb-img" src="${esc(url)}" alt="" title="Kolečkem přiblížit, tažením posunout, dvojklik zpět">` : ''}
     <span class="lb-note tiny">${note.join(' · ')}</span>
     ${ses ? `<a class="btn btn-sm zed-cust" href="#/zed/z/${esc(ses)}">${icon('people', 16)}Otevřít zákazníka${m?.ref ? ' · ' + esc(m.ref) : ''}</a>` : ''}
+    ${m && data.removePhoto ? `<button type="button" class="btn btn-sm zed-del" title="Fotka s dokladem nebo citlivými údaji: smaže originál i zmenšeninu">${icon('x', 16)}Smazat: doklad</button>` : ''}
     <button type="button" class="btn btn-icon lb-x" aria-label="Zavřít">${icon('x')}</button></div>`;
+  const del = W.lb.querySelector('.zed-del');
+  if (del) del.addEventListener('click', e => { e.stopPropagation(); removePhoto(r, del); });
+}
+// Two clicks (no browser dialog): first arms the button for 4 s, the second deletes. Then the tile leaves the wall.
+async function removePhoto(r, btn) {
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = '1'; btn.classList.add('is-armed'); btn.lastChild.textContent = 'Opravdu smazat? Klikněte znovu';
+    setTimeout(() => { if (btn.isConnected && btn.dataset.armed === '1') { delete btn.dataset.armed; btn.classList.remove('is-armed'); btn.lastChild.textContent = 'Smazat: doklad'; } }, 4000);
+    return;
+  }
+  btn.dataset.armed = 'busy'; btn.disabled = true; btn.lastChild.textContent = 'Mažu…';
+  try {
+    const d = await data.removePhoto(r.id, 'doklad');
+    W.grid.querySelectorAll(`.zed-t[data-id="${CSS.escape(r.id)}"]`).forEach(t => t.remove());
+    W.rows = W.rows.filter(x => x.id !== r.id);
+    btn.lastChild.textContent = d?.has_order ? 'Smazáno · zákazník má objednávku, ozvěte se mu' : 'Smazáno';
+    const img = W.lb.querySelector('.zed-lb-img'); if (img) img.remove();
+  } catch (e) { btn.disabled = false; delete btn.dataset.armed; btn.lastChild.textContent = 'Nepovedlo se: ' + (e.message || 'chyba'); }
 }
 function closeLb() { lbReq++; if (!W.lb) return; W.lb.hidden = true; W.lb.textContent = ''; delete W.lb.dataset.id; }
 
