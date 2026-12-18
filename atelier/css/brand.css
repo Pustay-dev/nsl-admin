@@ -28,10 +28,15 @@
 @media (max-width: 1024px) { .nav-item[aria-current="page"]::before { display: none; } }
 
 /* ---------- akcenty natvrdo ---------- */
-.btn-primary { box-shadow: 0 8px 18px -8px rgb(201 74 34 / .5); }
-.hero { background: radial-gradient(120% 140% at 100% 0%, #FFDCC6 0%, var(--lilac-100) 38%, var(--lilac-50) 100%); box-shadow: var(--s1), inset 0 0 0 1px rgb(201 74 34 / .07); }
-.vd-send:hover { box-shadow: 0 14px 26px -10px rgb(201 74 34 / .7); }
+.btn-primary { box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--lilac-600) 50%, transparent); }
+.hero { background: radial-gradient(120% 140% at 100% 0%, var(--lilac-200) 0%, var(--lilac-100) 38%, var(--lilac-50) 100%); box-shadow: var(--s1), inset 0 0 0 1px color-mix(in srgb, var(--lilac-600) 7%, transparent); }
+.vd-send:hover { box-shadow: 0 14px 26px -10px color-mix(in srgb, var(--lilac-600) 70%, transparent); }
 .profit-pill:focus-visible { outline-color: var(--brand, #EA653F); }
+
+/* ---------- účet a hledání nahoře pod logem ---------- */
+.rail-top { display: flex; flex-direction: column; gap: var(--s-2); }
+.rail-top .me-btn { padding: var(--s-2); }
+@media (max-width: 1024px) { .rail-top { align-items: center; width: 100%; } }
 
 /* ---------- účet ---------- */
 .me-btn { width: 100%; border: 1px solid transparent; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit; transition: background var(--t) var(--ease), border-color var(--t) var(--ease); }
@@ -60,3 +65,31 @@
 :root:not([data-theme="dark"]) .bar.rev, :root:not([data-theme="dark"]) .sw.rev { background: var(--brand, #EA653F); }
 i.ads, .sw.ads { background: #7FA6F2; }
 i.prod, .sw.prod { background: #D9CFC6; }
+
+/* ---------- vzhled z účtu ---------- */
+.dialog.ucet { max-height: calc(100dvh - 24px); overflow-y: auto; }
+.ucet-vzhled { display: flex; flex-direction: column; gap: var(--s-3); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.ucet-vzhled h3 { font-size: var(--fs-15); font-weight: 600; }
+.ucet-vzhled .seg { align-self: flex-start; flex-wrap: wrap; }
+.ucet-barvy { display: flex; gap: 10px; flex-wrap: wrap; }
+.ucet-barva { width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--sw); cursor: pointer; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08); transition: transform var(--t) var(--ease); }
+.ucet-barva:hover { transform: scale(1.08); }
+.ucet-barva[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--sw); }
+:root[data-density="compact"] { --gap: 12px; --pad: 16px; }
+:root[data-density="compact"] .nav-item { height: 34px; }
+:root[data-density="compact"] .rail { gap: var(--s-4); }
+:root[data-density="compact"] .main { padding-top: var(--s-5); }
+:root[data-font="s"] body { zoom: .92; }
+:root[data-font="l"] body { zoom: 1.1; }
+
+/* Barva akcentu z Můj účet → Vzhled (výchozí oranžová značky je v tokens.css / dark.css). */
+:root[data-accent="malinova"] { --brand: #D6336C; --lilac-600: #D6336C; --lilac-700: #B62B5C; --lilac-50: #FDF5F8; --lilac-100: #FAE7ED; --lilac-200: #F4C6D6; --lilac-300: #E88FAE; }
+:root[data-theme="dark"][data-accent="malinova"] { --brand: #DF608C; --brand-dark: #E788A9; --lilac-600: #DF608C; --lilac-700: #E788A9; --lilac-50: #291C23; --lilac-100: #381E2A; --lilac-200: #522235; --lilac-300: #6A6A73; }
+:root[data-accent="modra"] { --brand: #2F6FDB; --lilac-600: #2F6FDB; --lilac-700: #285EBA; --lilac-50: #F5F8FD; --lilac-100: #E6EEFB; --lilac-200: #C5D7F5; --lilac-300: #8DB0EB; }
+:root[data-theme="dark"][data-accent="modra"] { --brand: #5287E1; --brand-dark: #7DA5E9; --lilac-600: #5287E1; --lilac-700: #7DA5E9; --lilac-50: #1C212C; --lilac-100: #1D283B; --lilac-200: #203456; --lilac-300: #6A6A73; }
+:root[data-accent="zelena"] { --brand: #1F9D6B; --lilac-600: #198057; --lilac-700: #156D4A; --lilac-50: #F4FAF8; --lilac-100: #E4F3ED; --lilac-200: #C0E4D6; --lilac-300: #84C9AE; }
+:root[data-theme="dark"][data-accent="zelena"] { --brand: #1F9D6B; --brand-dark: #57B690; --lilac-600: #1F9D6B; --lilac-700: #57B690; --lilac-50: #1A2423; --lilac-100: #1B2F2A; --lilac-200: #1C4134; --lilac-300: #6A6A73; }
+:root[data-accent="fialova"] { --brand: #6A4BE0; --lilac-600: #6A4BE0; --lilac-700: #5A40BE; --lilac-50: #F8F6FD; --lilac-100: #EDE9FB; --lilac-200: #D5CDF6; --lilac-300: #AD9CEE; }
+:root[data-theme="dark"][data-accent="fialova"] { --brand: #927BE8; --brand-dark: #AD9CEE; --lilac-600: #927BE8; --lilac-700: #AD9CEE; --lilac-50: #201E2D; --lilac-100: #27223C; --lilac-200: #322958; --lilac-300: #6A6A73; }
+:root[data-accent="grafit"] { --brand: #4E4541; --lilac-600: #4E4541; --lilac-700: #423B37; --lilac-50: #F6F6F5; --lilac-100: #EAE9E8; --lilac-200: #CDCBCA; --lilac-300: #9E9996; }
+:root[data-theme="dark"][data-accent="grafit"] { --brand: #8C8684; --brand-dark: #A9A5A3; --lilac-600: #8C8684; --lilac-700: #A9A5A3; --lilac-50: #1E1D20; --lilac-100: #222123; --lilac-200: #2A2728; --lilac-300: #6A6A73; }

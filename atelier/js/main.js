@@ -3,7 +3,7 @@ import * as store from './store.js';
 import { ui, set, onUi, toast, undoToast, dismiss, settle, confirmHtml, renderToasts } from './ui.js';
 import { esc, czTypo, norm } from './format.js';
 import { icon } from './icons.js';
-import { brand, account, act as ucetAct } from './ucet.js';
+import { brand, account, setLook, act as ucetAct } from './ucet.js';
 import { route as routeOf, go, openOrder } from './router.js';
 import dnes from './screens/dnes.js';
 import varka from './screens/varka.js';
@@ -86,24 +86,17 @@ const navItem = (n, cur) => {
 };
 
 const dark = () => document.documentElement.dataset.theme === 'dark';
-function setTheme(on) {
-  if (on) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
-  try { localStorage.setItem('atelier.theme', on ? 'dark' : 'light'); } catch { /* private mode */ }
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', on ? '#111113' : '#FFFDFB');
-}
-if (dark()) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#111113');
 
 function shell(r, body) {
   const me = store.member(store.ME);
   return `<div class="shell">
     <nav class="rail" aria-label="Hlavní navigace" data-el="navigace">
       ${brand()}
-      ${NAV.map(g => navGroup(g, r.id)).join('')}
-      <div class="rail-foot">
-        <button type="button" class="theme-sw" role="switch" aria-checked="${dark()}" data-act="theme" data-el="tmavy-rezim">${icon('moon', 18)}<span>Tmavý režim</span><span class="sw-track" aria-hidden="true"></span></button>
-        <button type="button" class="search-btn" data-act="palette" data-el="hledat" title="Hledat a příkazy (Ctrl K)">${icon('search', 18)}<span>Hledat</span><kbd>Ctrl K</kbd></button>
+      <div class="rail-top" data-el="ucet-a-hledani">
         ${account(me)}
+        <button type="button" class="search-btn" data-act="palette" data-el="hledat" title="Hledat a příkazy (Ctrl K)">${icon('search', 18)}<span>Hledat</span><kbd>Ctrl K</kbd></button>
       </div>
+      ${NAV.map(g => navGroup(g, r.id)).join('')}
     </nav>
     <header class="topbar">${brand('top')}
       <button type="button" class="btn btn-icon btn-quiet" data-act="palette" aria-label="Hledat a příkazy">${icon('search')}</button>
@@ -250,7 +243,7 @@ const GLOBAL = {
   nav: el => { const m = el.dataset.arg.match(/^#\/objednavky\/#?([0-9]{1,20})$/); if (m && route().id !== 'objednavky') return openOrder(m[1]); go(el.dataset.arg.replace(/^#\//, '')); },
   palette: () => set({ modal: { type: 'palette', q: '', sel: 0 } }),
   help: () => set({ modal: { type: 'help' } }),
-  theme: () => { setTheme(!dark()); set({}); },
+  theme: () => { setLook({ theme: dark() ? 'light' : 'dark' }); set({}); },
   more: () => set({ modal: { type: 'more' } }),
   'nav-fold': el => { const g = NAV.find(x => x.group === el.dataset.arg); if (!g || el.getAttribute('aria-disabled') === 'true') return; try { localStorage.setItem(foldKey(g), folded(g) ? 'open' : 'closed'); } catch { /* private mode */ } set({}); },
   'modal-cancel': () => (ui.modal?.type === 'confirm' ? settle(false) : set({ modal: null })),
