@@ -61,6 +61,8 @@
   .wheel { position: fixed; left: 0; right: 0; bottom: 0; height: calc(env(safe-area-inset-bottom) + 200px); pointer-events: none; }
   /* počátek = střed čočky; zvedne se jen transformací (kompozitor) */
   .wheel-o { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + var(--base)); width: 0; height: 0; transform: translateY(calc(-1 * var(--lift))); transition: transform 460ms var(--ease-sheet); }
+  .wheel-grab { position: absolute; left: 0; right: 0; bottom: 0; height: calc(env(safe-area-inset-bottom) + 66px); pointer-events: auto; touch-action: none;
+    background: linear-gradient(to top, color-mix(in srgb, var(--sheet) 88%, transparent), color-mix(in srgb, var(--sheet) 0%, transparent)); }
   .wheel-track { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18%, #000 82%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 18%, #000 82%, transparent 100%); }
   /* deska: obrovský kruh, z něhož je vidět jen mírná kupole; zavřené kolečko z ní nechá vykukovat jen kousek */
   .wheel-disc { position: absolute; left: calc(-1 * (var(--wr) + 58px)); top: -58px; width: calc(2 * (var(--wr) + 58px)); height: calc(2 * (var(--wr) + 58px)); border-radius: 50%;

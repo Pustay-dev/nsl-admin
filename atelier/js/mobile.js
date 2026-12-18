@@ -68,7 +68,7 @@ const wheelItems = () => order().map(item).filter(Boolean);
 const countOf = n => (n.id === 'chat' ? unread() : n.count?.() || 0);
 function build() {
   const el = document.createElement('div'); el.id = 'dock'; el.className = 'wheel-root';
-  el.innerHTML = `<div class="wheel-back" data-wb></div><div class="wheel">
+  el.innerHTML = `<div class="wheel-back" data-wb></div><div class="wheel"><div class="wheel-grab" data-grab aria-hidden="true"></div>
     <div class="wheel-o"><span class="wheel-disc" data-wd aria-hidden="true"></span></div>
     <div class="wheel-track"><div class="wheel-o" data-base role="tablist" aria-label="Rychlá navigace"></div></div>
     <div class="wheel-o"><span class="wheel-lens-bg" data-lens></span><div class="wheel-lens" data-lens aria-hidden="true"><div class="wheel-lens-o" data-copies></div></div></div>
@@ -148,7 +148,8 @@ function down(e) {
   if (t.closest('[data-wedit]')) return openEditor(true);
   if (t.closest('[data-wb]')) { e.preventDefault(); return setOpen(false); }
   const onLens = !!t.closest('[data-lens]'), item = t.closest('[data-wi]');
-  if (!onLens && !item && !(D.open && t.closest('[data-wd]'))) return;
+  // Točit jde odkudkoli z celé spodní lišty, ne jen ze středu (Jakub 18. 12.).
+  if (!onLens && !item && !t.closest('[data-grab]') && !(D.open && t.closest('[data-wd]'))) return;
   e.preventDefault(); stop();
   D.drag = { x: e.clientX, y: e.clientY, pos: D.pos, moved: false, onLens, item, hist: [[performance.now(), D.pos]] };
   try { D.el.setPointerCapture(e.pointerId); } catch { /* */ }

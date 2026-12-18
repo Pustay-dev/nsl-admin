@@ -110,3 +110,18 @@
 .cm-b:is(:has(> .cm-imgl), :has(> .cm-img-wait)):not(:has(> .cm-txt)) { background: none; padding: 0; }
 .cm-b:has(> .cm-imgl):not(:has(> .cm-txt)) .cm-imgl { margin: 0; }
 .cm-b:not(:has(> .cm-txt)) .cm-img { border-radius: 20px; }
+
+/* Hlasovka: živá hladina při nahrávání, poslech před odesláním (Jakub 18. 12.) */
+.rec-lv { display: flex; align-items: center; gap: 3px; height: 28px; min-width: 0; overflow: hidden; }
+.rec-lv i { flex: 1 1 0; max-width: 4px; height: 100%; border-radius: 2px; background: var(--brand, #EA653F); transform: scaleY(.12); transition: transform 90ms linear; }
+.rec-stop { width: 44px; height: 44px; border-radius: 50%; flex: none; color: var(--bad, #C22F3A); background: var(--mist); border-color: transparent; }
+.chat-comp.is-vprev { align-items: center; }
+.vd-voice { flex: 1; width: auto; max-width: none; min-width: 0; padding: 4px 12px 4px 4px; border-radius: 22px; background: var(--lilac-50, #FFF7F1); color: var(--brand, #EA653F); }
+.vd-voice .vp-btn { width: 36px; height: 36px; background: var(--brand, #EA653F); }
+.vd-wave { position: relative; flex: 1; min-width: 0; height: 28px; display: flex; align-items: center; gap: 2px; }
+.vd-wave i { flex: 1 1 0; max-width: 4px; height: calc(var(--h) * 100%); border-radius: 2px; background: color-mix(in srgb, var(--brand, #EA653F) 32%, transparent); }
+.vd-on { position: absolute; inset: 0; display: flex; align-items: center; gap: 2px; clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0); transition: clip-path .25s linear; }
+.vd-on i { background: var(--brand, #EA653F); }
+.vd-voice .vp-t { color: var(--ink-2); }
+.chat-comp.is-vprev .chat-send:disabled { opacity: .5; }
+@media (prefers-reduced-motion: reduce) { .rec-lv i, .vd-on { transition: none; } }
