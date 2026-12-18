@@ -109,7 +109,7 @@ export function open(from = 'manual') { st.err = ''; loadPrefs().then(() => set(
 
 const preview = () => `<div class="pz-prev" aria-hidden="true">
   <img src="img/app-192.png" alt="" width="38" height="38">
-  <div class="pz-prev-t"><div class="pz-prev-h"><b>Tonda · Fulfilment</b><span>teď</span></div><p>Várka odešla, kouknete prosím na GLS?</p></div></div>`;
+  <div class="pz-prev-t"><div class="pz-prev-h"><b>Vojta · Fulfilment</b><span>teď</span></div><p>Várka odešla, kouknete prosím na GLS?</p></div></div>`;
 
 const step = (n, ico, html) => `<li><span class="pz-n">${n}</span><span class="pz-ico">${icon(ico, 18)}</span><span>${html}</span></li>`;
 
