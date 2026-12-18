@@ -99,7 +99,7 @@ function render() {
     <div class="actions"><div class="seg" role="group" aria-label="Zobrazení">${[['ready', 'Připraveno', ready.length], ['tisk', 'U tiskárny', atMge.length], ['kontrola', 'Ke kontrole', review.length]]
       .map(([k, l, n]) => `<button type="button" aria-pressed="${f.v === k}" data-act="tisk-v" data-arg="${k}">${l} ${k === 'kontrola' && n ? `<span class="badge bad">${n}</span>` : `<span class="muted">${num(n)}</span>`}</button>`).join('')}</div>
       <button type="button" class="btn" data-act="tisk-sync" ${f.busy ? 'disabled' : ''} title="Stáhne stav a GLS čísla od tiskárny">${icon('refresh', 18)}Obnovit stav</button></div></header>`;
-  if (!live) return `<div class="page">${head('Tisk přes API tiskárny.')}${empty({ title: 'Jen v živých datech', text: 'Otevřete Ateliér na admin.pustay.cz/atelier/ a přihlaste se.' })}</div>`;
+  if (!live) return `<div class="page">${head('Tisk přes API tiskárny.')}${empty({ title: 'Jen v živých datech', text: 'Otevřete admin na admin.pustay.cz/atelier/ a přihlaste se.' })}</div>`;
   if (!ov.data || !rd.data) {
     const e = ov.error || rd.error, off = /PGRST202|Could not find/.test(String(e?.message) + e?.code);
     return `<div class="page">${head(ov.status === 'error' || rd.status === 'error' ? (off ? 'Napojení na tiskárnu ještě není zapnuté v databázi.' : 'Nepodařilo se načíst.') : 'Načítám…')}<section class="card">${e ? `<p class="muted">${esc(e.message || '')}</p>` : '<div class="skeleton sk-block"></div>'}</section></div>`;

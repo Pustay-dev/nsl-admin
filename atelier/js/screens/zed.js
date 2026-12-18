@@ -200,7 +200,7 @@ function closeLb() { lbReq++; if (!W.lb) return; W.lb.hidden = true; W.lb.textCo
 export default {
   title: () => 'Zeď',
   render: () => (data.wall ? '<div class="zed-host"></div>'
-    : '<div class="page"><div class="empty"><h3>Zeď ukazuje jen živá data</h3><p>Otevřete Ateliér na admin.pustay.cz/atelier/ a přihlaste se.</p></div></div>'),
+    : '<div class="page"><div class="empty"><h3>Zeď ukazuje jen živá data</h3><p>Otevřete admin na admin.pustay.cz/atelier/ a přihlaste se.</p></div></div>'),
   after: () => {
     const host = document.querySelector('.zed-host'); if (!host) return;
     if (!W.el) build();

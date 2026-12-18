@@ -1,4 +1,4 @@
-/* Tmavý režim: stejné tvary a měkkost, jen tmavá, šedá, černá, bílá a naše oranžová místo fialové.
+/* Tmavý režim: stejné tvary a měkkost, jen tmavá, šedá, černá, bílá a oranžová značky #EA653F.
    Zapíná se přepínačem v levém menu (html[data-theme="dark"]); ukládá se do localStorage 'atelier.theme'. */
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -11,8 +11,9 @@
   --lilac-100: #2A221B;
   --lilac-200: #3D2E21;
   --lilac-300: #6A6A73;
-  --lilac-600: #F28C3B;
-  --lilac-700: #FFA65E;
+  --lilac-600: #EA653F;
+  --brand: #EA653F; --brand-dark: #F58A63;
+  --lilac-700: #F58A63;
   --ink: #F3F3F4;
   --ink-2: #C2C2C8;
   --ink-3: #8D8D95;
@@ -35,10 +36,10 @@
 [data-theme="dark"] .btn-primary, [data-theme="dark"] .check input:checked + .box, [data-theme="dark"] .nav-item[aria-current="page"] .nav-count,
 [data-theme="dark"] .tab .nav-count, [data-theme="dark"] .fin-kpi.is-accent, [data-theme="dark"] .seg-new, [data-theme="dark"] .vd-send,
 [data-theme="dark"] .vd-r.go { color: var(--on-accent); }
-[data-theme="dark"] .btn-primary { box-shadow: 0 8px 18px -8px rgb(242 140 59 / .45); }
+[data-theme="dark"] .btn-primary { box-shadow: 0 8px 18px -8px rgb(234 101 63 / .45); }
 [data-theme="dark"] .btn-primary kbd { background: rgb(0 0 0 / .12); border-color: rgb(0 0 0 / .2); color: var(--on-accent); }
 [data-theme="dark"] .fin-kpi.is-accent .kpi-label, [data-theme="dark"] .fin-kpi.is-accent .kpi-sub, [data-theme="dark"] .fin-kpi.is-accent .fin-delta { color: rgb(23 19 15 / .78); }
-[data-theme="dark"] .vd-send:hover { box-shadow: 0 14px 26px -10px rgb(242 140 59 / .6); }
+[data-theme="dark"] .vd-send:hover { box-shadow: 0 14px 26px -10px rgb(234 101 63 / .6); }
 
 /* Prvky „naruby“ (tmavé na světlém): ve tmě světle šedá plocha s tmavým textem, nebo zvednutá šedá. */
 [data-theme="dark"] .chip[aria-pressed="true"], [data-theme="dark"] .ib-strip .chip.is-current { background: var(--ink); border-color: var(--ink); color: var(--paper); }

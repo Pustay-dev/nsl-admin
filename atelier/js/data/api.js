@@ -631,3 +631,11 @@ export const orderGallery = order => rpc('admin_order_gallery', { p_order: Strin
 export const imageFind = ref => rpc('admin_image_find', { p_ref: String(ref) });
 // One live portrait row (fresh), for the portrait menu's progress while the print file is being prepared.
 export async function itemLive(id) { const all = await items(true); const i = all.find(x => x.id === id); return i ? { id: i.id, rev: i.revision, kod: i.code || null, thumb: i.thumb, stav: i.production, pozn: i.edit_note || null, soubor: !!i.has_file, hold: i.hold || null, qc_pozn: i.qc_notes || null, rozmer: i.size, styl: i.style, gls: i.tracking || null } : null; }
+
+// Účet (Jakub 18. 12.): sdílený profil týmu (jméno + profilovka vidí všichni, prefs jen já) a změna hesla.
+export const profileGet = () => rpc('admin_profile_get');
+export const profileSave = (name, avatar, prefs = null) => rpc('admin_profile_save', { p_name: name, p_avatar: avatar, p_prefs: prefs });
+export async function changePassword(password) {
+  const { error } = await (await sb()).auth.updateUser({ password });
+  if (error) throw new Error(/same|different/i.test(error.message) ? 'Nové heslo musí být jiné než současné.' : /weak|short|least/i.test(error.message) ? 'Heslo je moc slabé. Zkuste delší.' : error.message);
+}

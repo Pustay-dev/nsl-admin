@@ -2,7 +2,7 @@
 // Accounts, allowlist and TOTP enrolment are managed in the current admin; this screen only signs in.
 import { auth } from '../auth.js';
 import { esc } from '../format.js';
-import { logo } from '../art.js';
+import { brand } from '../ucet.js';
 import { OLD_ADMIN_URL } from '../config.js';
 
 const err = () => (auth.error ? `<p class="gate-err" role="alert">${esc(auth.error)}</p>` : '');
@@ -23,7 +23,7 @@ const STEPS = {
       <button type="button" class="link" data-act="auth-out">Přihlásit se jiným účtem</button>`,
 };
 export const gateHtml = () => `<main class="gate" data-el="prihlaseni"><div class="card gate-card">
-    <div class="gate-brand">${logo()}<span class="brand-name">nechsenakreslit.cz</span></div>
-    <h1>Přihlášení do Ateliéru</h1>${(STEPS[auth.step] || STEPS.login)()}
+    <div class="gate-brand">${brand('gate')}</div>
+    <h1>Přihlášení do adminu</h1>${(STEPS[auth.step] || STEPS.login)()}
     <p class="muted tiny">Živá data. Stejný účet a druhý faktor jako v současném adminu.</p>
   </div></main>`;
