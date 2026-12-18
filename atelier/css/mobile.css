@@ -159,6 +159,14 @@
   .page.inbox .conv-side .cust-card { order: 2; border-top: 1px solid var(--line); }
   .page.inbox .conv .msgs { padding-bottom: var(--s-2); }
   .page.inbox .conv-side .composer-foot { position: sticky; bottom: 0; z-index: 2; background: var(--sheet); margin: 0 calc(var(--s-4) * -1); padding: var(--s-2) var(--s-4) calc(var(--s-2) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
-  body:has(.inbox-card.has-conv) .wheel-root, body:has(.inbox-card.has-conv) .topbar { display: none; }
+  body:has(.inbox-card.has-conv) .wheel-root, body:has(.inbox-card.has-conv) .topbar, body:has(.inbox-card.has-conv) .profit-pill { display: none; }
+  .page.inbox .inbox-card.has-conv .inbox-conv, .page.inbox .conv-wrap { display: block; height: auto; }
+  .page.inbox .inbox-card.has-conv .inbox-conv { height: 100dvh; }
+  .page.inbox .conv, .page.inbox .conv .msgs, .page.inbox .conv-side { height: auto; max-height: none; overflow: visible; }
+  .page.inbox .conv-head { gap: var(--s-2); padding-left: var(--s-2); padding-right: var(--s-3); }
+  .page.inbox .conv-head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .page.inbox .conv-acts { flex: none; gap: 4px; }
+  .page.inbox .conv-acts .btn { font-size: 0; gap: 0; width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .page.inbox .conv-acts .btn svg { width: 18px; height: 18px; }
 }
 @keyframes conv-in { from { opacity: 0; transform: translateX(24px); } }

@@ -104,3 +104,9 @@
   .chat-head h2 { font-size: var(--fs-18); }
   body.chat-conv-open .tabbar, body.chat-conv-open .topbar, body.chat-conv-open .profit-pill { display: none; }
 }
+.chat-in textarea { scrollbar-width: none; }
+.chat-in textarea::-webkit-scrollbar { display: none; }
+/* fotka bez rámečku bubliny (jako v aplikacích) */
+.cm-b:is(:has(> .cm-imgl), :has(> .cm-img-wait)):not(:has(> .cm-txt)) { background: none; padding: 0; }
+.cm-b:has(> .cm-imgl):not(:has(> .cm-txt)) .cm-imgl { margin: 0; }
+.cm-b:not(:has(> .cm-txt)) .cm-img { border-radius: 20px; }
