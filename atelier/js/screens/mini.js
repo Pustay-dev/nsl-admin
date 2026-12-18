@@ -1,6 +1,6 @@
 // Mini zdarma (Jakub 18. 12.): jednorázový slevový kód na Mini portrét jedním klepnutím, místo skriptu mini-link.cmd na počítači.
-// Edge atelier-mini-kod: Shopify kód OMLUVA-… nebo VIDEO-…, pevná sleva 1 290 Kč na 1 Mini, 1 použití, platí 90 dní.
-// Odkaz https://nechsenakreslit.cz/discount/KÓD?redirect=/ kód rovnou uplatní a otevře web. Seznam = RPC admin_mini_codes.
+// Edge atelier-mini-kod: Shopify kód OMLUVA-… nebo VIDEO-…, pevná sleva 1 290 Kč na 1 Mini, 1 použití, platí 10 dní.
+// Platí 10 dní (Jakub 18. 12.). Seznam = RPC admin_mini_codes.
 import { ui, set, toast } from '../ui.js';
 import { esc, dateShort, ago } from '../format.js';
 import { icon } from '../icons.js';
@@ -8,10 +8,11 @@ import { data } from '../data/index.js';
 import { use, reload } from '../remote.js';
 
 const st = () => (ui.f.mini ||= { kind: 'video', note: '', busy: false, last: null });
-const link = code => `https://nechsenakreslit.cz/discount/${encodeURIComponent(code)}?redirect=%2F`;
+// Odkaz otevře na webu oddělenou Mini session (nsl-gff.js MINI_MODE): jen Mini, vlastní košík s kódem; po objednávce kód (1 použití) přestane platit.
+const link = code => `https://nechsenakreslit.cz/?nsl_mini=1&kod=${encodeURIComponent(code)}`;
 const msg = (x) => (x.kind === 'video'
-  ? `Moc děkujeme za video! Jako poděkování vám posíláme portrét Mini zdarma, i s poštovným. Stačí otevřít tento odkaz, nahrát fotku a vybrat Mini, sleva se uplatní sama: ${link(x.code)} (kód ${x.code}, platí do ${dateShort(Date.parse(x.ends_at))}).`
-  : `Omlouváme se za komplikace. Jako omluvu vám posíláme portrét Mini zdarma, i s poštovným. Stačí otevřít tento odkaz, nahrát fotku a vybrat Mini, sleva se uplatní sama: ${link(x.code)} (kód ${x.code}, platí do ${dateShort(Date.parse(x.ends_at))}).`);
+  ? `Moc děkujeme za video! Jako poděkování vám posíláme portrét Mini zdarma, i s poštovným. Stačí otevřít tento odkaz, nahrát fotku a vybrat styl, Mini už je zdarma v košíku: ${link(x.code)} (kód ${x.code}, platí do ${dateShort(Date.parse(x.ends_at))}).`
+  : `Omlouváme se za komplikace. Jako omluvu vám posíláme portrét Mini zdarma, i s poštovným. Stačí otevřít tento odkaz, nahrát fotku a vybrat styl, Mini už je zdarma v košíku: ${link(x.code)} (kód ${x.code}, platí do ${dateShort(Date.parse(x.ends_at))}).`);
 const KIND = { video: 'Za video', omluva: 'Omluva' };
 const STATUS = { active: ['ok', 'Platný'], pending: ['warn', 'Ověřit v Shopify'], failed: ['bad', 'Nevznikl'] };
 
