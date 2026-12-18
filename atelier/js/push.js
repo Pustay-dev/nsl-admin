@@ -16,7 +16,7 @@ const hasPush = () => 'serviceWorker' in navigator && 'PushManager' in window &&
 const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } return null; };
 
 // ---------- stav ----------
-const st = { notify: { chat: true, inbox: false, muted: [] }, threads: null, devices: 0, key: null, busy: false, err: '', install: null, loaded: false };
+const st = { notify: { chat: true, inbox: false, self: false, muted: [] }, threads: null, devices: 0, key: null, busy: false, err: '', install: null, loaded: false };
 /** on | off | denied | ios-install | unsupported */
 export function state() {
   if (isIOS && !isStandalone() && !hasPush()) return 'ios-install';
@@ -28,7 +28,7 @@ const live = () => mode === 'api' && !!data.pushKey;
 
 async function loadPrefs() {
   if (!live()) { if (data.chatThreads) st.threads = await data.chatThreads().catch(() => null); st.loaded = true; return; }
-  try { const r = await data.pushKey(); st.key = r?.key || null; st.devices = r?.devices || 0; st.notify = { chat: r?.notify?.chat !== false, inbox: r?.notify?.inbox === true, muted: Array.isArray(r?.notify?.muted) ? r.notify.muted : [] };
+  try { const r = await data.pushKey(); st.key = r?.key || null; st.devices = r?.devices || 0; st.notify = { chat: r?.notify?.chat !== false, inbox: r?.notify?.inbox === true, self: r?.notify?.self === true, muted: Array.isArray(r?.notify?.muted) ? r.notify.muted : [] };
     if (data.chatThreads) st.threads = await data.chatThreads().catch(() => st.threads); }
   catch { /* offline: necháme výchozí */ }
   st.loaded = true;
@@ -179,6 +179,7 @@ export function accountSection() {
     ${sw('chat', 'Chat', 'Nové zprávy od týmu')}
     ${st.notify.chat && st.threads?.length ? `<div class="pz-vlakna" role="group" aria-label="Konverzace v Chatu">${st.threads.filter(t => !t.archived).map(t => `<button type="button" class="pz-vl" data-act="push-mute" data-arg="${t.id}" aria-pressed="${!chatMuted(t.id)}" ${state() !== 'on' ? 'disabled' : ''}>${icon(chatMuted(t.id) ? 'bellOff' : 'bell', 14)}<span class="trunc">${esc(t.title || 'Konverzace')}</span></button>`).join('')}</div>` : ''}
     ${sw('inbox', 'Inbox', 'Nové maily od zákazníků')}
+    ${sw('self', 'Moje zprávy', 'Upozornit i na to, co napíšu z jiného zařízení')}
     ${st.install ? `<button type="button" class="btn btn-sm pz-inst" data-act="push-install">${icon('addHome', 16)}Přidat admin na plochu jako aplikaci</button>` : ''}
   </section>`;
 }
