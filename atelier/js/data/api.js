@@ -124,7 +124,7 @@ export async function session() {
 }
 export async function signIn(email, password) {
   const { error } = await (await sb()).auth.signInWithPassword({ email: email.trim(), password });
-  if (error) throw new ApiError(error.status === 429 ? 'Příliš mnoho pokusů. Počkejte minutu.' : 'Nesprávný e-mail nebo heslo. Kdo ještě nemá účet, vytvoří si ho v současném adminu (odkaz níže).');
+  if (error) throw new ApiError(error.status === 429 ? 'Příliš mnoho pokusů. Počkejte minutu.' : 'Nesprávný e-mail nebo heslo. Nemáte účet? Klepněte na Vytvořit účet.');
 }
 export async function verifyTotp(code) {
   const c = await sb();
@@ -688,3 +688,26 @@ export const pushKey = () => rpc('admin_push_key');
 export const pushSubscribe = (endpoint, p256dh, auth, ua) => rpc('admin_push_subscribe', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_ua: ua || null });
 export const pushUnsubscribe = endpoint => rpc('admin_push_unsubscribe', { p_endpoint: endpoint });
 export const pushTest = () => rpc('admin_push_test');
+
+// Registrace a ověřovací aplikace (Jakub 18. 12.: celý tok přihlášení v novém adminu, jako ve starém).
+export async function signUp(email, password) {
+  const { data, error } = await (await sb()).auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: location.origin + location.pathname } });
+  if (error) throw new ApiError(error.status === 429 ? 'Příliš mnoho pokusů. Počkejte minutu.' : /password|heslo|weak|short/i.test(error.message) ? 'Heslo je moc slabé. Použijte aspoň 12 znaků, nejlépe větu.' : 'Účet se nepodařilo vytvořit. Zkuste to znovu, nebo se přihlaste.');
+  return { session: !!data?.session };
+}
+// Nový druhý faktor: staré nedokončené pokusy (neověřené) se nejdřív uklidí, ověřené faktory zůstávají.
+export async function mfaEnrollStart() {
+  const c = await sb();
+  const { data: f } = await c.auth.mfa.listFactors();
+  for (const x of (f?.all || []).filter(x => x.status !== 'verified')) await c.auth.mfa.unenroll({ factorId: x.id });
+  const { data, error } = await c.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'nechsenakreslit.cz admin ' + new Date().toISOString().slice(0, 10) });
+  if (error) throw new ApiError('Nepodařilo se připravit QR kód pro ověřovací aplikaci.');
+  return { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret, uri: data.totp.uri };
+}
+export async function mfaEnrollVerify(factorId, code) {
+  const { error } = await (await sb()).auth.mfa.challengeAndVerify({ factorId, code });
+  if (error) throw new ApiError('Kód nesedí. Opište aktuální kód z aplikace (mění se každých 30 sekund).');
+}
+export const requestAccess = note => rpc('admin_request_access', { p_note: note || '' });
+export const accessRequests = () => rpc('admin_access_requests');
+export const accessResolve = (userId, role) => rpc('admin_access_resolve', { p_user_id: userId, p_role: role });

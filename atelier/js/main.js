@@ -26,7 +26,7 @@ import tisk from './screens/tisk.js';
 import chat from './screens/chat.js';
 import { maybeAsk as pushAsk, initPush } from './push.js';
 import { tabbarHtml, moreHtml as moreSheet, menuScreen, act as mobileAct } from './mobile.js';
-import { gateHtml } from './screens/prihlaseni.js';
+import { gateHtml, act as gateAct } from './screens/prihlaseni.js';
 import { auth, init as authInit, signIn, verifyTotp, signOut } from './auth.js';
 import { mode, data } from './data/index.js';
 import { CONNECTED, LIVE } from './config.js';
@@ -197,7 +197,7 @@ function render() {
     app.className = ''; app.innerHTML = gateHtml(); layer.innerHTML = ''; app._html = layer._html = null; lastLayerKey = lastBaseKey = ''; /* the gate replaced both: next real render must rebuild them */ document.body.style.overflow = ''; document.title = 'Přihlášení · nechsenakreslit.cz admin';
     for (const [k, v] of Object.entries(keep)) { const i = app.querySelector(`[data-k="${k}"]`); if (i) i.value = v; }
     const el = (fk && app.querySelector(`[data-k="${CSS.escape(fk)}"]`)) || app.querySelector('.gate input');
-    if (el) { if (fk && val != null && el.type !== 'password' && !el.value) el.value = val; el.focus({ preventScroll: true }); }
+    if (el) { if (fk && el.dataset.k === fk && val != null && el.type !== 'password' && !el.value) el.value = val; /* jen stejné pole: dřív se e-mail přepsal do pole na kód */ if (!matchMedia('(pointer: coarse)').matches || el.dataset.k === fk) el.focus({ preventScroll: true }); }
     return;
   }
   const r = route(), scr = SCREENS[r.id];
@@ -268,6 +268,7 @@ const GLOBAL = {
   'toast-close': el => dismiss(Number(el.dataset.arg)),
   'auth-login': form => signIn(form.email.value, form.password.value),
   'auth-totp': form => verifyTotp(form.code.value.replace(/\D/g, '')),
+  ...gateAct,
   'auth-out': () => signOut(),
   ...rtAct,
   ...mobileAct,
