@@ -109,3 +109,28 @@ let LES = [{ id: 'l1', text: 'Na poděkování odpovídej jen díkem, bez stavu 
 export const tuzkaLessons = () => wait(LES.map(l => ({ ...l })));
 export const tuzkaLessonAdd = async text => { LES.unshift({ id: 'l' + Date.now(), text, kdo: 'ukazka', kdy: new Date().toISOString(), zdroj: 'atelier', aktivni: true }); return { ok: true }; };
 export const tuzkaLessonSet = async (id, on) => { LES = LES.map(l => l.id === id ? { ...l, aktivni: on } : l); return { ok: true }; };
+
+// Týmový chat: ukázková data jen v prohlížeči (localhost).
+const CH = { threads: [
+  { id: '11111111-1111-4111-8111-111111111111', title: 'Obecné', emoji: '💬', last_at: new Date(Date.now() - 6e5).toISOString() },
+  { id: '22222222-2222-4222-8222-222222222222', title: 'Tisk a nová tiskárna', emoji: '🖨️', last_at: new Date(Date.now() - 36e5).toISOString() },
+  { id: '33333333-3333-4333-8333-333333333333', title: 'Reklamy', emoji: '📣', last_at: new Date(Date.now() - 864e5).toISOString() },
+], msgs: [
+  { id: 1, thread_id: '11111111-1111-4111-8111-111111111111', author: 'tonda@x', name: 'Tonda', mine: false, kind: 'text', body: 'Nová kreativa jede, ROAS zatím 3,1.', created_at: new Date(Date.now() - 9e5).toISOString() },
+  { id: 2, thread_id: '11111111-1111-4111-8111-111111111111', author: 'ukazka@studio', name: 'Jakub', mine: true, kind: 'text', body: 'Super, nech ji běžet do večera a pak porovnáme.', created_at: new Date(Date.now() - 6e5).toISOString() },
+  { id: 3, thread_id: '22222222-2222-4222-8222-222222222222', author: 'vojta@x', name: 'Vojta', mine: false, kind: 'text', body: 'Várka odešla, 42 kusů.', created_at: new Date(Date.now() - 36e5).toISOString() },
+], next: 4 };
+export const chatThreads = () => wait(CH.threads.map(t => { const m = CH.msgs.filter(x => x.thread_id === t.id).at(-1); return { ...t, last: m ? { author: m.name, kind: m.kind, body: m.body } : null, unread: t.emoji === '📣' ? 0 : t.emoji === '🖨️' ? 1 : 0 }; }).sort((a, b) => b.last_at.localeCompare(a.last_at)));
+export const chatUnread = () => wait(1);
+export const chatNew = (title, emoji) => { const t = { id: crypto.randomUUID(), title, emoji, last_at: new Date().toISOString() }; CH.threads.push(t); return wait(t); };
+export const chatSet = (id, p) => { const t = CH.threads.find(x => x.id === id); if (p.title) t.title = p.title; if (p.archived) CH.threads.splice(CH.threads.indexOf(t), 1); return wait(t); };
+export const chatMessages = (thread, after = 0) => wait(CH.msgs.filter(m => m.thread_id === thread && m.id > after));
+export const chatSend = (thread, body, f = {}) => { const m = { id: CH.next++, thread_id: thread, author: 'ukazka@studio', name: 'Jakub', mine: true, kind: f.kind || 'text', body, path: f.path || null, mime: f.mime, duration_s: f.duration, created_at: new Date().toISOString() }; CH.msgs.push(m); CH.threads.find(t => t.id === thread).last_at = m.created_at; return wait({ id: m.id }); };
+export const chatHide = id => { CH.msgs = CH.msgs.filter(m => m.id !== id); return wait(null); };
+export const chatTranscript = () => wait(null);
+const chatBlobs = new Map();
+export const chatUrl = async path => chatBlobs.get(path) || null;
+export const chatUpload = async (thread, blob, ext) => { const path = `${thread}/${crypto.randomUUID()}.${ext}`; chatBlobs.set(path, URL.createObjectURL(blob)); return { path, mime: blob.type, bytes: blob.size }; };
+export const chatTranscribe = async () => { throw new Error('Přepis hlasovek na serveru zatím není zapnutý.'); };
+export const profileGet = () => wait({ me: 'ukazka@studio', team: [] });
+export const profileSave = () => profileGet();

@@ -23,6 +23,8 @@ import kukatko from './screens/kukatko.js';
 import zpetnaVazba from './screens/zpetna-vazba.js';
 import gls from './screens/gls.js';
 import tisk from './screens/tisk.js';
+import chat from './screens/chat.js';
+import { tabbarHtml, moreHtml as moreSheet, act as mobileAct } from './mobile.js';
 import { gateHtml } from './screens/prihlaseni.js';
 import { auth, init as authInit, signIn, verifyTotp, signOut } from './auth.js';
 import { mode, data } from './data/index.js';
@@ -35,13 +37,14 @@ import { profitPill } from './profit-pill.js';
 import { startTasksSync } from './tasks-sync.js';
 import { load as loadCountries, flags as countryFlags } from './zeme.js';
 
-const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk };
+const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat };
 // In live modes the counts come from the live overview; sample counts would lie.
 const liveInbox = () => { const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
 // Fulfilment (Jakub 18. 12.): sekce výroby a odbavení v jedné rozbalovací skupině, nově s Fulfilment 2.0 (tisk přes API).
 const NAV = [
   { group: 'Den', items: [
     { id: 'dnes', label: 'Dnes', icon: 'sun', key: 'd' },
+    { id: 'chat', label: 'Chat', icon: 'chat', key: 'c' },
     { id: 'tuzka', label: 'Tužka', icon: 'spark', key: 't' },
   ] },
   { group: 'Fulfilment', fold: true, items: [
@@ -72,7 +75,6 @@ const navGroup = (g, cur) => {
   return `<div class="nav-group nav-fold${open ? ' is-open' : ''}"><button type="button" class="nav-label nav-fold-btn" data-act="nav-fold" data-arg="${esc(g.group)}" aria-expanded="${open}" ${inside ? 'aria-disabled="true" title="Otevřená sekce je uvnitř"' : ''}>${icon('chevR', 14)}<span>${g.group}</span>${!open && sum ? `<span class="nav-count">${sum}</span>` : ''}</button>${g.items.map(n => navItem(n, cur)).join('')}</div>`;
 };
 const ALL = NAV.flatMap(g => g.items);
-const TABS = ['dnes', 'varka', 'objednavky', 'inbox'];
 
 const route = () => routeOf(SCREENS);
 
@@ -108,8 +110,7 @@ function shell(r, body) {
       <button type="button" class="btn btn-icon btn-quiet" data-act="theme" aria-label="${dark() ? 'Světlý režim' : 'Tmavý režim'}">${icon(dark() ? 'sun' : 'moon')}</button>
       <button type="button" class="btn btn-icon btn-quiet" data-act="help" aria-label="Klávesové zkratky">${icon('keyboard')}</button></header>
     <main class="main" id="main" data-el="obsah">${LIVE && !CONNECTED.includes(r.id) ? `<div class="demo-banner" data-el="ukazkova-data">${icon('eye', 18)}<span>Tahle obrazovka zatím ukazuje <b>ukázková data</b>. Na živá data je napojeno: ${ALL.filter(n => CONNECTED.includes(n.id)).map(n => esc(n.label)).join(', ')}.</span></div>` : ''}${body}</main>
-    <nav class="tabbar" aria-label="Rychlá navigace" data-el="spodni-navigace">${TABS.map(id => { const n = ALL.find(x => x.id === id), c = n.count?.() || 0; return `<a class="tab" href="#/${id}" ${r.id === id ? 'aria-current="page"' : ''}>${icon(n.icon, 22)}<span>${esc(n.label.replace('Kontrola várky', 'Várka'))}</span>${c ? `<span class="nav-count">${c}</span>` : ''}</a>`; }).join('')}
-      <button type="button" class="tab" data-act="more" ${!TABS.includes(r.id) ? 'aria-current="page"' : ''}>${icon('menu', 22)}<span>Další</span></button></nav>
+    ${tabbarHtml(r, ALL)}
   </div>`;
 }
 
@@ -176,12 +177,7 @@ const helpHtml = () => `<div class="layer-back" data-act="modal-cancel"></div>
     <div class="foot"><button type="button" class="btn btn-primary" data-act="modal-cancel" data-autofocus>Rozumím</button></div>
   </div>`;
 
-const moreHtml = () => `<div class="layer-back" data-act="modal-cancel"></div>
-  <aside class="drawer more-sheet" role="dialog" aria-modal="true" aria-label="Další sekce" data-el="dalsi-sekce" data-layer>
-    <div class="drawer-head"><h2 class="grow">Další</h2><button type="button" class="btn btn-icon btn-quiet" data-act="modal-cancel" aria-label="Zavřít" data-autofocus>${icon('x')}</button></div>
-    <div class="drawer-body"><div class="nav-group">${ALL.map(n => navItem(n, route().id)).join('')}</div>
-      <button type="button" class="btn" data-act="palette">${icon('search', 18)}Hledat a příkazy</button></div>
-  </aside>`;
+const moreHtml = () => moreSheet(NAV, navItem, route().id);
 
 // ---------- render ----------
 const app = document.getElementById('app'), layer = document.getElementById('layer');
@@ -265,6 +261,7 @@ const GLOBAL = {
   'auth-totp': form => verifyTotp(form.code.value.replace(/\D/g, '')),
   'auth-out': () => signOut(),
   ...rtAct,
+  ...mobileAct,
   pcode: el => { const c = el.dataset.arg; (navigator.clipboard?.writeText(c) || Promise.reject()).then(() => toast('Kód ' + c + ' zkopírován', { ico: 'check', ms: 2000 }), () => toast('Kód portrétu: ' + c, { ms: 4000 })); },
   'pal-run': el => { const c = paletteResults()[Number(el.dataset.arg)]; set({ modal: null }); c?.run(); },
 };

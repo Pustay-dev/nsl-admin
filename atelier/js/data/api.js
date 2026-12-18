@@ -33,6 +33,13 @@ async function sb() {
 }
 
 const MESSAGES = {
+  TRANSCRIBE_UNAVAILABLE: 'Přepis hlasovek na serveru zatím není zapnutý.',
+  TRANSCRIBE_FAILED: 'Přepis se nepovedl, zkuste to znovu.',
+  CHAT_EMPTY: 'Zpráva je prázdná.',
+  CHAT_NOT_FOUND: 'Konverzace už neexistuje.',
+  CHAT_TITLE_REQUIRED: 'Doplňte název konverzace.',
+  CHAT_NOT_YOURS: 'Smazat jde jen vlastní zprávu.',
+  PROFILE_AVATAR_TOO_BIG: 'Profilovka je moc velká.',
   ADMIN_MFA_REQUIRED: 'Je potřeba druhý faktor.',
   PAYOUT_OVER_SHARE: 'Výběr by přesáhl poskytnutý kapitál a podíl na zisku dohromady.',
   PAYOUT_NAME_MISSING: 'Nejdřív si v Kapitálu týmu zapište jméno.',
@@ -631,3 +638,32 @@ export const orderGallery = order => rpc('admin_order_gallery', { p_order: Strin
 export const imageFind = ref => rpc('admin_image_find', { p_ref: String(ref) });
 // One live portrait row (fresh), for the portrait menu's progress while the print file is being prepared.
 export async function itemLive(id) { const all = await items(true); const i = all.find(x => x.id === id); return i ? { id: i.id, rev: i.revision, kod: i.code || null, thumb: i.thumb, stav: i.production, pozn: i.edit_note || null, soubor: !!i.has_file, hold: i.hold || null, qc_pozn: i.qc_notes || null, rozmer: i.size, styl: i.style, gls: i.tracking || null } : null; }
+
+// Týmový chat (Jakub 18. 12.): konverzace podle témat, text, fotky, hlasovky. Soubory v bucketu team-chat (<vlákno>/<uuid>.<ext>).
+export const chatThreads = () => rpc('admin_chat_threads');
+export const chatUnread = () => rpc('admin_chat_unread');
+export const chatNew = (title, emoji) => rpc('admin_chat_thread_new', { p_title: title, p_emoji: emoji || null });
+export const chatSet = (id, { title = null, emoji = null, archived = null } = {}) => rpc('admin_chat_thread_set', { p_id: id, p_title: title, p_emoji: emoji, p_archived: archived });
+export const chatMessages = (thread, after = 0) => rpc('admin_chat_messages', { p_thread: thread, p_after: after });
+export const chatSend = (thread, body, f = {}) => rpc('admin_chat_send', { p_thread: thread, p_body: body || '', p_kind: f.kind || 'text', p_path: f.path || null, p_mime: f.mime || null, p_bytes: f.bytes || null, p_duration: f.duration || null });
+export const chatHide = id => rpc('admin_chat_hide', { p_id: id });
+export const chatTranscript = (id, text) => rpc('admin_chat_transcript', { p_id: id, p_text: text });
+export const chatUrl = path => signed(path, 'team-chat');
+export async function chatUpload(thread, blob, ext) {
+  if (blob.size > 25_000_000) throw new Error('Soubor je větší než 25 MB.');
+  const path = `${thread}/${crypto.randomUUID()}.${ext}`, mime = (blob.type || 'application/octet-stream').split(';')[0];
+  const { error } = await (await sb()).storage.from('team-chat').upload(path, blob, { contentType: mime, upsert: false });
+  if (error) throw new Error('Nahrání se nepovedlo: ' + error.message);
+  return { path, mime, bytes: blob.size };
+}
+// Přepis hlasovky na serveru (Edge atelier-chat-transcribe). TRANSCRIBE_UNAVAILABLE = chybí klíč na serveru.
+export async function chatTranscribe(id, path) {
+  const s = (await (await sb()).auth.getSession()).data.session; if (!s) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/atelier-chat-transcribe`, { method: 'POST', headers: { Authorization: 'Bearer ' + s.access_token, apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ id, path }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ApiError(d.error || 'TRANSCRIBE_FAILED');
+  return d.text || '';
+}
+// Sdílený profil člena týmu (jméno, profilovka, nastavení jako zkratky spodní lišty).
+export const profileGet = () => rpc('admin_profile_get');
+export const profileSave = ({ name = null, avatar = null, prefs = null } = {}) => rpc('admin_profile_save', { p_name: name, p_avatar: avatar, p_prefs: prefs });
