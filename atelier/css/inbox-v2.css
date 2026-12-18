@@ -126,3 +126,5 @@
 .foot-att { flex: none; cursor: pointer; }
 .conv-side .rt-ed { flex: 1 0 220px !important; }
 .att-img { width: auto; height: auto; max-width: 220px; max-height: 180px; object-fit: contain; background: var(--mist); }
+.conv-side .composer-foot .tz-bar:not(:has(.input)) { flex: none; }
+.conv-side .composer-foot > .btn-primary { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
