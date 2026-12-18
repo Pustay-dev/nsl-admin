@@ -93,7 +93,7 @@ export const mgeAction = action => wait(action === 'check' ? { ok: true, result:
 
 // Zeď zpětné vazby (ukázka jen na localhostu; videa v _test/, která se necommitují).
 const FBW = {
-  media: [1, 2, 3, 4].map(i => ({ ref: 'up:m' + i, kind: 'video', url: `_test/v${i}.mp4`, source: i === 3 ? 'mail' : 'upload', name: i === 3 ? 'Monika K.' : null, filename: `video-${i}.mp4`, at: new Date(Date.now() - i * 36e5).toISOString(), hidden: false, pinned: i === 2 })),
+  media: [1, 2, 3, 4].map(i => ({ ref: 'up:m' + i, kind: 'video', url: `_test/v${i}.mp4`, source: i === 3 ? 'mail' : 'upload', name: i === 3 ? 'Monika K.' : null, filename: `video-${i}.mp4`, at: new Date(Date.now() - i * 36e5).toISOString(), hidden: false, pinned: i === 2 })).concat([{ ref: 'link:1', kind: 'link', url: 'https://drive.google.com/file/d/x/view', source: 'mail', name: 'Katarína Š.', order: '#1165', at: new Date(Date.now() - 2e7).toISOString(), hidden: false, pinned: false }]),
   quotes: [
     { ref: 'quote:a@x', kind: 'quote', name: 'Lenka G.', body: 'Obraz dorazil v pořádku a je naprosto nádherný! Manžel byl dojatý, visí u nás v obýváku nad gaučem. Moc děkujeme.', at: new Date(Date.now() - 2e7).toISOString(), consent: 'true', hidden: false, pinned: false, order: '#1188' },
     { ref: 'quote:b@x', kind: 'quote', name: 'Michal C.', body: 'Vypadá to fakt super 👍 jsem max. spokojený.', at: new Date(Date.now() - 5e7).toISOString(), consent: 'true', hidden: false, pinned: false },

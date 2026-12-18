@@ -81,3 +81,7 @@
   .zv-drop-t { font: 700 16px/1.2 var(--font-text); letter-spacing: 0; }
   .zv-drop-s { display: none; }
 }
+.zv-link-in { display: grid; justify-items: center; gap: 6px; padding: 34px 20px 26px; background: linear-gradient(160deg, #1D1630, #3a2a66); color: #fff; text-align: center; text-decoration: none; }
+.zv-link-in:hover .zv-link-ico { transform: scale(1.08); }
+.zv-link-in .small { color: rgb(255 255 255 / .75); max-width: 260px; }
+.zv-link-ico { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: rgb(255 255 255 / .16); transition: transform var(--t) var(--ease); }

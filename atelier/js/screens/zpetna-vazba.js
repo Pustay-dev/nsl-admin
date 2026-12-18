@@ -75,7 +75,7 @@ function reviews(tabs) {
 // ---------- Zeď ----------
 const read = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* blocked */ } };
-const SHOW = [['all', 'Vše'], ['video', 'Videa'], ['quote', 'Pochvaly']];
+const SHOW = [['all', 'Vše'], ['video', 'Videa a fotky'], ['quote', 'Pochvaly']];
 const W = {
   el: null, grid: null, waitBox: null, bar: null, lb: null, io: null, sig: '', d: null, tiles: new Map(), urls: new Map(),
   auto: read('atelier.zv.auto', '1') === '1', show: read('atelier.zv.show', 'all'), hidden: false,
@@ -125,12 +125,22 @@ function build() {
 
 function paintBar() {
   const d = W.d || { media: [], quotes: [] };
-  const vids = d.media.filter(x => !x.hidden).length, ok = d.quotes.filter(x => x.consent === 'true' && !x.hidden).length;
+  const vids = d.media.filter(x => !x.hidden && x.kind !== 'link').length, ok = d.quotes.filter(x => x.consent === 'true' && !x.hidden).length;
   const hid = d.media.filter(x => x.hidden).length + d.quotes.filter(x => x.hidden).length;
   W.bar.innerHTML = `<div class="seg" role="group" aria-label="Co ukázat">${SHOW.map(([k, l]) => `<button type="button" aria-pressed="${W.show === k}" data-zv="show" data-arg="${k}">${l}${k === 'video' ? ` <span class="muted">${vids}</span>` : k === 'quote' ? ` <span class="muted">${ok}</span>` : ''}</button>`).join('')}</div>
     <span class="grow"></span>
     ${hid ? `<button type="button" class="chip" aria-pressed="${W.hidden}" data-zv="hidden">${icon('eye', 14)}Skryté ${hid}</button>` : ''}
     <button type="button" class="btn ${W.auto ? 'btn-soft' : ''}" data-zv="auto" aria-pressed="${W.auto}">${icon(W.auto ? 'pause' : 'play', 18)}${W.auto ? 'Zastavit videa' : 'Pustit všechna videa'}</button>`;
+}
+
+// Gmail sends attachments over 25 MB as a Google Drive link: a card with the link (downloading is up to the customer's sharing).
+function linkTile(x) {
+  return h(`<figure class="zv-t zv-v zv-link${x.hidden ? ' is-hidden' : ''}" data-ref="${esc(x.ref)}">
+    <a class="zv-link-in" href="${esc(/^https:\/\/drive\.google\.com\//.test(x.url) ? x.url : '#')}" target="_blank" rel="noopener noreferrer">
+      <span class="zv-link-ico">${icon('play', 26)}</span><b>Video na Google Disku</b><span class="small">Přišlo odkazem, protože bylo na mail moc velké. Otevřete, stáhněte a přetáhněte sem.</span></a>
+    <figcaption><b class="trunc">${esc(who(x))}</b><span class="muted small">${esc([SRC[x.source], x.order, ago(Date.parse(x.at))].filter(Boolean).join(' · '))}</span>
+      ${WRITES ? `<span class="zv-acts"><button type="button" class="btn btn-icon btn-sm btn-quiet" data-zv="hide" title="${x.hidden ? 'Vrátit na zeď' : 'Skrýt'}" aria-label="${x.hidden ? 'Vrátit na zeď' : 'Skrýt'}">${icon(x.hidden ? 'undo' : 'x', 16)}</button></span>` : ''}</figcaption>
+  </figure>`);
 }
 
 function videoTile(x) {
@@ -181,7 +191,7 @@ function tileFor(x) {
   const old = W.tiles.get(x.ref);
   if (old && old._key === key) return old;
   if (old) old.querySelectorAll('video').forEach(v => { W.io.unobserve(v); v.pause(); v.removeAttribute('src'); v.load(); });
-  const t = x.kind === 'quote' ? quoteTile(x) : videoTile(x); t._key = key; t._x = x; W.tiles.set(x.ref, t);
+  const t = x.kind === 'quote' ? quoteTile(x) : x.kind === 'link' ? linkTile(x) : videoTile(x); t._key = key; t._x = x; W.tiles.set(x.ref, t);
   return t;
 }
 
@@ -200,7 +210,7 @@ function paint() {
   // replace children only when the order really changed: removing a playing <video> from the page stops it
   const place = (box, list) => { const nodes = list.map(x => { used.add(x.ref); return tileFor(x); }); const cur = [...box.children]; if (cur.length !== nodes.length || cur.some((n, k) => n !== nodes[k])) box.replaceChildren(...nodes); };
   place(W.grid, mixed);
-  W.lbList = mixed.filter(x => x.kind !== 'quote');
+  W.lbList = mixed.filter(x => x.kind === 'video' || x.kind === 'image');
   const waiting = W.hidden || W.show === 'video' ? [] : d.quotes.filter(x => !x.hidden && x.consent === 'waiting');
   W.waitBox.hidden = !waiting.length;
   W.waitBox.querySelector('summary').textContent = `Čekají na svolení: ${waiting.length}`;
@@ -337,9 +347,9 @@ async function shot(x) {
 function wall() {
   const r = data.feedbackWall ? use('fbwall', () => data.feedbackWall()) : null;
   if (r?.data && r.data !== W.d) { W.d = r.data; W.pending = true; }
-  const d = W.d, ok = d ? d.quotes.filter(x => x.consent === 'true' && !x.hidden).length : 0, vids = d ? d.media.filter(x => !x.hidden).length : 0, wait = d ? d.quotes.filter(x => x.consent === 'waiting').length : 0;
+  const d = W.d, ok = d ? d.quotes.filter(x => x.consent === 'true' && !x.hidden).length : 0, vids = d ? d.media.filter(x => !x.hidden && x.kind !== 'link').length : 0, wait = d ? d.quotes.filter(x => x.consent === 'waiting').length : 0;
   const lede = !data.feedbackWall ? 'Zeď ukazuje jen živá data.' : r.status === 'error' && !d ? (/PGRST202|Could not find/.test(String(r.error?.message) + r.error?.code) ? 'Ještě není zapnuté v databázi.' : 'Nepodařilo se načíst: ' + esc(r.error?.message || '')) : d
-    ? `<b>${count(vids, 'video', 'videa', 'videí')}</b> a <b>${count(ok, 'pochvala', 'pochvaly', 'pochval')}</b> se svolením${wait ? ` · ${wait} čeká na svolení` : ''}.` : 'Načítám…';
+    ? `<b>${count(vids, 'video nebo fotka', 'videa a fotky', 'videí a fotek')}</b> a <b>${count(ok, 'pochvala', 'pochvaly', 'pochval')}</b> se svolením${wait ? ` · ${wait} čeká na svolení` : ''}.` : 'Načítám…';
   return `<div class="page zv-page"><header class="page-head"><div class="titles"><h1>Zpětná vazba</h1><p class="lede">${lede}</p></div><div class="actions">${tabsHtml()}</div></header><div class="zv-host"></div></div>`;
 }
 
