@@ -1,7 +1,30 @@
 /* Inbox 2 (Jakub 18. 12.): the conversation gets the whole height, the reply sits bottom right under the customer card,
    one editor that already looks like the mail. Loaded after inbox-hromadne.css and overrides its "one scroll" rules. */
-.inbox .inbox-card { height: calc(100vh - 168px); min-height: 520px; }
-.inbox .inbox-card.has-conv { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); }
+/* full screen (Jakub 18. 12.): only "Inbox" + buttons above, the card takes the whole width and height */
+.page.inbox { max-width: none; gap: var(--s-3); }
+.inbox .in-head { margin-bottom: 0; align-items: center; }
+.inbox .in-head h1 { margin: 0; }
+.inbox .inbox-card { height: calc(100vh - 112px); min-height: 520px; }
+.inbox .inbox-card, .inbox .inbox-card.has-conv { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); }
+/* message list: topic emoji, order numbers under it, full name, status, date + count bottom right */
+.thread.th2 { gap: 10px; padding: 10px; }
+.th2 .th-l { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 52px; }
+.th2 .th-emo { width: 36px; height: 36px; font-size: 19px; display: grid; place-items: center; background: var(--mist); }
+.th2 .th-ords { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 11px; font-weight: 600; color: var(--ink-2); line-height: 1.25; font-variant-numeric: tabular-nums; }
+.th2 .th-main { min-width: 0; gap: 2px; }
+.th2 .th-name { overflow-wrap: anywhere; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.th2 .th-subj { font-size: 13px; min-width: 0; }
+.th2 .th-foot { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 2px; }
+/* topic filter folds away */
+.in-tagbox { display: flex; flex-direction: column; gap: 6px; }
+.in-tagtoggle { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--sheet); color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.in-tagtoggle:hover { background: var(--mist); }
+.in-tagtoggle[aria-expanded="true"] { border-color: var(--lilac-200); background: var(--lilac-50); }
+.in-tagx { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; background: var(--lilac-600); color: #fff; font-size: 14px; line-height: 1; }
+.in-tags { max-height: 160px; overflow-y: auto; }
+/* subject without label: the field takes the whole row */
+.conv-side .subj-row { display: flex; }
+.conv-side .subj-row .input { flex: 1; width: 100%; }
 .inbox .conv-wrap { grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); height: 100%; min-height: 0; }
 /* left: messages only, own scroll, newest at the bottom */
 .inbox .conv { overflow: hidden; }
@@ -48,7 +71,7 @@
 .cust-g .cust-gn { position: absolute; left: 4px; bottom: 4px; padding: 1px 6px; border-radius: 6px; background: rgb(0 0 0 / .55); color: #fff; font-size: 10px; }
 /* laptop: list narrower, side a bit narrower */
 @container page (max-width: 1250px) {
-  .inbox .inbox-card.has-conv { grid-template-columns: minmax(200px, 240px) minmax(0, 1fr); }
+  .inbox .inbox-card, .inbox .inbox-card.has-conv { grid-template-columns: minmax(240px, 290px) minmax(0, 1fr); }
   .inbox .conv-wrap { grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); }
 }
 /* narrower page: the list hides while a conversation is open (back arrow returns), conversation | reply stay side by side */
