@@ -39,7 +39,8 @@ function readyRow(x, f) {
     <td class="gls-cust"><span class="trunc">${esc(x.customer || '')}</span><span class="muted small">${esc([x.city, x.country].filter(Boolean).join(', '))}</span></td>
     <td>${esc(sizes(x))}</td>
     <td>${blocked ? `<span class="badge bad" title="${esc(why)}">${esc(x.unsupported ? '90×135 nemají' : h[0])}</span>${h.length > 1 ? ` <span class="muted small">+${h.length - 1}</span>` : ''}`
-      : (x.soft || []).length ? `<span class="badge warn" title="Odešle se s aktuálním obrazem a adresou">${esc(x.soft[0])}</span>` : '<span class="badge ok">Připraveno</span>'}
+      : (x.soft || []).length ? `<span class="badge warn" title="Odešle se s aktuálním obrazem a adresou">${esc(x.soft[0] === 'zákazník psal mail' ? 'Zákazník čeká na odpověď' : x.soft[0])}</span>` : '<span class="badge ok">Připraveno</span>'}
+      ${x.mail === 'answered' ? '<div class="small muted" title="Zákazník psal, konverzace je vyřízená">Psal, vyřešeno</div>' : ''}
       ${chk ? `<div class="small ${chk.ok ? 'muted' : 'tisk-err'}">${esc(chk.text)}</div>` : ''}</td>
     <td class="muted small">${esc(dateShort(Date.parse(x.paid_at)))}</td>
     <td><button type="button" class="btn btn-sm" data-act="tisk-check" data-arg="${esc(x.id)}" ${blocked || f.busy ? 'disabled' : ''} title="Zkontroluje u tiskárny nanečisto, nic se nevytiskne">Nanečisto</button></td>
