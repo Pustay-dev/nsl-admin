@@ -77,15 +77,16 @@ const normName = s => { const t = String(s || '').replace(/\s+/g, ''); return /^
 
 // Fulfilment 2.0 (18. 12.): urgentní objednávku jde rovnou poslat nové tiskárně přes API, s aktuálním obrazem a adresou.
 const MGE_LABEL = { queued: 'Čeká na odeslání', sending: 'Odesílá se', validated: 'Zkontrolováno nanečisto', submitted: 'U nové tiskárny', needs_review: 'Tisk: ke kontrole' };
-function printCell(u, ready, mge) {
+function printCell(u, ready, mge, on) {
   const key = normName(u.order_name).toLowerCase(), m = mge?.get(key), r = ready?.get(key);
   if (m) return `<span class="badge ${m.status === 'needs_review' ? 'bad' : 'info'}" title="${esc(m.error || '')}">${esc(m.shipped_at ? 'Předáno GLS' : MGE_LABEL[m.status] || m.status)}</span>`;
   if (!r || u.done) return '';
   const hardR = (r.reasons || []).filter(x => !(r.soft || []).includes(x)), blocked = r.unsupported || hardR.length;
+  if (!on) return `<button type="button" class="btn btn-sm urg-send" disabled title="Zapne se po ranním testu s tiskárnou">${icon('printer', 16)}Odeslat do tisku</button>`;
   return `<button type="button" class="btn btn-sm urg-send" data-act="urg-print" data-arg="${esc(r.id)}" data-name="${esc(r.name)}" ${blocked ? `disabled title="${esc(r.unsupported ? 'Rozměr 90×135 nová tiskárna nemá' : hardR.join(', '))}"` : 'title="Pošle objednávku nové tiskárně s aktuálním obrazem a adresou"'}>${icon('printer', 16)}Odeslat do tisku</button>`;
 }
 
-function urgentRow(u, byName, ready, mge) {
+function urgentRow(u, byName, ready, mge, on) {
   const o = byName.get(normName(u.order_name).toLowerCase()), b = o && bucket(o);
   const meta = [`přidal ${who(u.created_by)} ${dateShort(Date.parse(u.created_at))}`]
     .concat(u.done && u.done_by ? [`hotovo ${who(u.done_by)} ${dateShort(Date.parse(u.done_at))}`] : [])
@@ -96,7 +97,7 @@ function urgentRow(u, byName, ready, mge) {
       ${o ? `<span class="urg-st">${statusCell(o, b)}</span>` : ''}${o?.customer ? `<span class="muted small trunc">${esc(o.customer)}</span>` : ''}</span>
     <span class="urg-note"><textarea class="input" rows="1" data-change="urg-note" data-arg="${u.id}" data-k="urg-note-${u.id}" maxlength="2000" placeholder="Poznámka…" aria-label="Poznámka k ${esc(u.order_name)}">${esc(u.note)}</textarea>
       <span class="muted tiny">${meta.join(' · ')}</span></span>
-    <span class="urg-print">${printCell(u, ready, mge)}</span>
+    <span class="urg-print">${printCell(u, ready, mge, on)}</span>
     <button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="urg-del" data-arg="${u.id}" data-name="${esc(u.order_name)}" aria-label="Smazat ${esc(u.order_name)}" title="Smazat">${icon('trash', 16)}</button>
   </li>`;
 }
@@ -107,6 +108,7 @@ function urgentPage(head) {
   const byName = new Map((board?.rows || []).map(x => [String(x.name || '').toLowerCase(), x]));
   const rd = data.mgeReady ? use('mge-ready', () => data.mgeReady()).data : null, ov = data.mgeOverview ? use('mge-overview', () => data.mgeOverview(21)).data : null;
   const ready = rd ? new Map(rd.map(x => [String(x.name || '').toLowerCase(), x])) : null;
+  const on = !!ov?.config?.enabled;
   const mge = ov ? new Map((ov.orders || []).filter(x => x.status !== 'cancelled').map(x => [String(x.name || '').toLowerCase(), x])) : null;
   if (!r.data) {
     const off = /PGRST202|Could not find/.test(String(r.error?.message) + r.error?.code);
@@ -121,8 +123,8 @@ function urgentPage(head) {
         <input class="input grow" name="note" data-k="urg-new-note" value="${esc(f.un || '')}" placeholder="Poznámka (co je potřeba, komu volat…)" aria-label="Poznámka" autocomplete="off" maxlength="2000" ${f.busy ? 'disabled' : ''}>
         <button class="btn btn-primary" ${f.busy ? 'disabled' : ''}>${icon('plus', 18)}Přidat</button>
       </form>
-      ${open.length ? `<ul class="urg-list">${open.map(u => urgentRow(u, byName, ready, mge)).join('')}</ul>` : `<p class="muted gls-none">Nic urgentního. Přidejte číslo objednávky nahoře.</p>`}
-      ${done.length ? `<details class="done-list"${f.uOpen ? ' open' : ''}><summary data-act="urg-done-toggle">${icon('chevR', 16)}Hotové (${done.length})</summary><ul class="urg-list">${done.map(u => urgentRow(u, byName, ready, mge)).join('')}</ul></details>` : ''}
+      ${open.length ? `<ul class="urg-list">${open.map(u => urgentRow(u, byName, ready, mge, on)).join('')}</ul>` : `<p class="muted gls-none">Nic urgentního. Přidejte číslo objednávky nahoře.</p>`}
+      ${done.length ? `<details class="done-list"${f.uOpen ? ' open' : ''}><summary data-act="urg-done-toggle">${icon('chevR', 16)}Hotové (${done.length})</summary><ul class="urg-list">${done.map(u => urgentRow(u, byName, ready, mge, on)).join('')}</ul></details>` : ''}
       <p class="muted small gls-foot">Poznámka se uloží, když kliknete mimo pole. Stav u GLS se doplní sám, pokud objednávka už byla předaná do tisku.</p>
     </section></div>`;
 }

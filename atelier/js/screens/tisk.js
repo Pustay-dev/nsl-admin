@@ -62,6 +62,11 @@ function queueRow(x) {
   </tr>`;
 }
 
+// Odesílání je zamčené, dokud tiskárna není v databázi zapnutá (klíč + ranní test).
+export const mgeOn = () => !!peek('mge-overview')?.config?.enabled;
+const OFF_TIP = 'Zapne se po ranním testu s tiskárnou';
+const offGuard = () => { if (mgeOn()) return false; toast('Odesílání se zapne po ranním testu s tiskárnou.', { tone: 'warn', ico: 'alert' }); return true; };
+
 const matches = (x, q) => !q || `${x.name} ${x.customer} ${x.city}`.toLowerCase().includes(q);
 
 function render() {
@@ -99,7 +104,7 @@ function render() {
     <div class="gls-tools">
       <button type="button" class="btn" data-act="tisk-all" ${okAll.length ? '' : 'disabled'}>${okAll.every(x => f.sel[x.id]) && okAll.length ? 'Odznačit vše' : `Vybrat vše připravené (${okAll.length})`}</button>
       <label class="search"><span class="sr">Hledat</span>${icon('search', 18)}<input class="input" data-input="tisk-q" data-k="tisk-q" value="${esc(f.q)}" placeholder="Objednávka, jméno, město…" autocomplete="off"></label>
-      <button type="button" class="btn btn-primary" data-act="tisk-send" ${selected.length && !f.busy ? '' : 'disabled'} data-el="tisk-odeslat">${icon('send', 18)}Odeslat do tisku${selected.length ? ` (${selected.length})` : ''}</button>
+      <button type="button" class="btn btn-primary" data-act="tisk-send" ${selected.length && !f.busy && cfg?.enabled ? '' : 'disabled'} ${cfg?.enabled ? '' : `title="${OFF_TIP}"`} data-el="tisk-odeslat">${icon('send', 18)}Odeslat do tisku${selected.length ? ` (${selected.length})` : ''}</button>
     </div>
     ${shown.length ? `<div class="table-wrap"><table class="table gls-table"><thead><tr><th></th><th>Objednávka</th><th>Zákazník</th><th>Plátna</th><th>Stav</th><th>Zaplaceno</th><th></th></tr></thead>
       <tbody>${shown.map(x => readyRow(x, f)).join('')}</tbody></table></div>` : `<p class="muted gls-none">${ready.length ? 'Nic neodpovídá hledání.' : 'Všechno je odeslané.'}</p>`}
@@ -138,7 +143,7 @@ async function send(orders, label) {
   f.busy = false; reload('mge-'); reload('gls');
 }
 
-export const sendUrgent = (id, name) => send([String(id)], 'Urgentní ' + name);
+export const sendUrgent = (id, name) => offGuard() ? null : send([String(id)], 'Urgentní ' + name);
 
 export default {
   title: () => 'Fulfilment 2.0',
@@ -158,6 +163,7 @@ export default {
       set({});
     },
     'tisk-send': async () => {
+      if (offGuard()) return;
       const f = st(), sel = (peek('mge-ready') || []).filter(x => f.sel[x.id]);
       if (!sel.length) return;
       const soft = sel.filter(x => (x.soft || []).length);
@@ -172,18 +178,21 @@ export default {
       f.busy = false; reload('mge-');
     },
     'tisk-requeue': async el => {
+      if (offGuard()) return;
       if (!await confirm({ title: `Zkusit ${el.dataset.name} znovu?`, body: 'Pošle se úplně stejná objednávka se stejným klíčem. Pokud ji tiskárna už má, nevytvoří druhou.', ok: 'Zkusit znovu' })) return;
       try { await data.mgeResolve(el.dataset.arg, 'requeue'); await data.mgeAction('run').catch(() => null); toast('Odesláno znovu'); }
       catch (err) { toast(err?.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
       reload('mge-');
     },
     'tisk-drop': async el => {
+      if (offGuard()) return;
       if (!await confirm({ title: `Vrátit ${el.dataset.name} mezi připravené?`, body: 'Jen když u tiskárny opravdu není. Objednávka se pak dá opravit a odeslat znovu.', ok: 'Vrátit', tone: 'danger' })) return;
       try { await data.mgeResolve(el.dataset.arg, 'drop'); toast('Vráceno mezi připravené'); }
       catch (err) { toast(err?.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
       reload('mge-');
     },
     'tisk-cancel': async el => {
+      if (offGuard()) return;
       if (!await confirm({ title: `Zrušit ${el.dataset.name} u tiskárny?`, body: 'Tiskárna objednávku zruší, pokud ji ještě nezačala tisknout. Pak ji můžete opravit a poslat znovu. Zákazníkovi se nic neposílá a v Shopify se nic nemění.', ok: 'Zrušit u tiskárny', tone: 'danger' })) return;
       try { await data.mgeAction('cancel', { id: el.dataset.arg }); toast('Zrušeno u tiskárny'); }
       catch (err) { toast(err?.message || 'Zrušení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 9000 }); }
