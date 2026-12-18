@@ -71,3 +71,21 @@
   .conv-side .cust-card { max-height: none; }
 }
 .cust-acts a.cust-act { width: auto; display: inline-grid; flex-direction: initial; border: 1px solid var(--line); background: var(--sheet); }
+/* Přiřadit k portrétu (priradit.js) */
+.att-link { align-self: flex-start; }
+.pr-dialog { width: min(720px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; }
+.pr-dialog > .body { overflow: auto; min-height: 0; flex: 1; gap: var(--s-3); }
+.pr-top { display: flex; gap: var(--s-4); align-items: flex-start; }
+.pr-shot { margin: 0; width: 170px; flex: none; display: flex; flex-direction: column; gap: 4px; }
+.pr-shot img { width: 100%; max-height: 260px; object-fit: contain; border-radius: 12px; background: var(--mist); box-shadow: 0 6px 18px rgb(0 0 0 / .12); }
+.pr-chosen { display: flex; gap: var(--s-3); align-items: center; padding: var(--s-3); border-radius: 14px; background: var(--lilac-50); animation: pop 200ms var(--ease); }
+.pr-chosen img { width: 72px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; }
+.pr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; max-height: 320px; overflow: auto; padding: 2px; }
+.pr-g { display: flex; flex-direction: column; gap: 3px; padding: 4px; border-radius: 10px; border: 2px solid var(--line); background: var(--sheet); color: inherit; cursor: pointer; text-align: left; min-width: 0; transition: transform var(--t) var(--ease), border-color var(--t) var(--ease); }
+.pr-g:hover { transform: translateY(-2px); border-color: var(--lilac-100); }
+.pr-g img, .pr-g .pr-ph { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 7px; background: var(--line); display: block; }
+.pr-g.is-on { border-color: var(--lilac-600); box-shadow: 0 0 0 2px var(--lilac-100); }
+.pr-g.is-ordered::after { content: 'objednaný'; font-size: 10px; opacity: .7; }
+.pr-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.pr-sec { display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 560px) { .pr-top { flex-direction: column; } .pr-shot { width: 140px; } }

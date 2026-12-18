@@ -18,6 +18,7 @@ import { editor, rich } from '../richtext.js';
 import O, { detail as orderDetail, lightbox } from './objednavky.js';
 import * as PT from '../priloha-tisk.js';
 import * as PM from '../portret-menu.js';
+import * as PR from '../priradit.js';
 
 const VIEWS = [['open', 'Nevyřízené'], ['answered', 'Odpovězené'], ['all', 'Vše']];
 // Topic filter (Jakub 17. 12.): Tužka's tagger sorts every incoming mail; a conversation matches when any of its mails does.
@@ -126,9 +127,9 @@ const refLine = (all, id) => { const t = (all || []).find(x => x.id === id); if 
 // Thumbnails for images, plain links for other files (signed URLs, 15 min).
 function files(list, draft, conv) {
   if (!(list || []).length) return '';
-  return `<div class="att-list">${list.map((a, i) => `<span class="att${conv && PT.button(a, conv) ? ' att-col' : ''}">${(a.mime || '').startsWith('image/') && a.url
+  return `<div class="att-list">${list.map((a, i) => `<span class="att${conv && (PT.button(a, conv) || PR.button(a, conv)) ? ' att-col' : ''}">${(a.mime || '').startsWith('image/') && a.url
     ? `<a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.filename)}"><img class="att-img" src="${esc(a.url)}" alt="${esc(a.filename)}" loading="lazy"></a>`
-    : `<a class="link att-file" href="${esc(a.url || '#')}" target="_blank" rel="noopener">${esc(a.filename)}</a>`}${draft ? `<button type="button" class="btn btn-icon btn-quiet att-x" data-act="in-file-x" data-draft="${esc(draft)}" data-arg="${i}" aria-label="Odebrat ${esc(a.filename)}">×</button>` : ''}${conv ? PT.button(a, conv) : ''}</span>`).join('')}</div>`;
+    : `<a class="link att-file" href="${esc(a.url || '#')}" target="_blank" rel="noopener">${esc(a.filename)}</a>`}${draft ? `<button type="button" class="btn btn-icon btn-quiet att-x" data-act="in-file-x" data-draft="${esc(draft)}" data-arg="${i}" aria-label="Odebrat ${esc(a.filename)}">×</button>` : ''}${a.portret ? `<span class="badge ok att-link" title="Obrázek ukazuje tento portrét">${icon('link', 12)} č.${NB}${esc(a.portret.cislo || String(a.portret.id || '').slice(0, 8))}</span>` : ''}${conv ? PR.button(a, conv) + PT.button(a, conv) : ''}</span>`).join('')}</div>`;
 }
 
 // New message in the thread: allowed when nothing is pending, being sent or waiting for manual review.
@@ -300,6 +301,7 @@ export default {
     ...IB.act,
     ...PT.act,
     ...PM.act,
+    ...PR.act,
     ...Object.fromEntries(Object.entries(O.act).filter(([k]) => /^(o-print|o-addr|o-cancel|o-inv|sm-|discuss)/.test(k))),
     view: el => { ui.f.inbox = el.dataset.arg; set({}); },
     'in-tag': el => { ui.f.inTag = el.dataset.arg || ''; set({}); },
@@ -390,6 +392,7 @@ export default {
   input: {
     ...PT.input,
     ...PM.input,
+    ...PR.input,
     ...IB.input,
     'o-addr': O.input['o-addr'], 'o-cancel': O.input['o-cancel'], 'o-inv': O.input['o-inv'], sm: O.input.sm,
     q: el => { ui.q.inbox = el.value; set({}); },
