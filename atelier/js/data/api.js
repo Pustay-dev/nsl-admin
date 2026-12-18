@@ -747,3 +747,23 @@ export async function miniCreate(kind, note) {
   if (!r.ok || !d?.ok) throw new Error((MINI_ERR[d?.error] || d?.error || 'Chyba (HTTP ' + r.status + ').') + (d?.detail ? ' ' + d.detail : ''));
   return d;
 }
+
+// Videa ze štítku QR (Jakub 18. 12.): zákazník nahraje video na skryté stránce webu, tady ano/ne.
+// Ano = Edge qr-video (Shopify kód VIDEO-… na Mini, Zeď zpětné vazby, mail jako koncept v Inboxu / rovnou podle nastavení).
+export async function qrVideos(status = null) {
+  const d = await rpc('admin_qr_videos', { p_status: status, p_limit: 60 });
+  const rows = await Promise.all((d?.rows || []).map(async x => ({ ...x, url: await signed(x.path, 'feedback-videos').catch(() => '') })));
+  return { ...d, rows };
+}
+export const qrVideoReject = (id, reason) => rpc('admin_qr_video_reject', { p_id: id, p_reason: reason || null });
+export const qrVideoReopen = id => rpc('admin_qr_video_reopen', { p_id: id });
+export const qrVideoConfig = (auto) => rpc('admin_qr_video_config_set', { p_auto_send_mail: auto, p_enabled: null });
+const QR_ERR = { QR_VIDEO_NOT_PENDING: 'Video už někdo vyřídil. Obnovte seznam.', ADMIN_ROLE_INSUFFICIENT: 'Na schválení je potřeba role editor.', MINI_CODE_RATE_LIMIT: 'Za hodinu vzniklo už 30 kódů. Zkuste to později.', SHOPIFY_FAILED: 'Shopify kód nevytvořil.' };
+export async function qrVideoApprove(id) {
+  const session = (await (await sb()).auth.getSession()).data.session;
+  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  const r = await fetch(SUPABASE_URL + '/functions/v1/qr-video', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ action: 'approve', id }) });
+  const d = await r.json().catch(() => null);
+  if (!r.ok || !d?.ok) throw new Error((QR_ERR[d?.error] || d?.error || 'Chyba (HTTP ' + r.status + ').') + (d?.detail ? ' ' + d.detail : ''));
+  return d;
+}

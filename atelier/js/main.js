@@ -25,6 +25,7 @@ import gls from './screens/gls.js';
 import tisk from './screens/tisk.js';
 import chat from './screens/chat.js';
 import mini from './screens/mini.js';
+import videaQr from './screens/videa-qr.js';
 import { maybeAsk as pushAsk, initPush } from './push.js';
 import { tabbarHtml, moreHtml as moreSheet, menuScreen, act as mobileAct } from './mobile.js';
 import { gateHtml, act as gateAct } from './screens/prihlaseni.js';
@@ -41,7 +42,7 @@ import './tray.js';
 import './pull.js'; // spodní panely na telefonu jako v iOS
 import { load as loadCountries, flags as countryFlags } from './zeme.js';
 
-const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat, mini };
+const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat, mini, videa: videaQr };
 // In live modes the counts come from the live overview; sample counts would lie.
 const liveInbox = () => { const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
 // Fulfilment (Jakub 18. 12.): sekce výroby a odbavení v jedné rozbalovací skupině, nově s Fulfilment 2.0 (tisk přes API).
@@ -63,6 +64,7 @@ const NAV = [
     { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' },
     { id: 'zed', label: 'Zeď', icon: 'grid', key: 'w' },
     { id: 'zpetna-vazba', label: 'Zpětná vazba', icon: 'star', key: 'r', count: () => (LIVE ? peek('feedback')?.counts?.pending || 0 : 0) },
+    { id: 'videa', label: 'Videa ke kontrole', icon: 'play', key: 'q', count: () => (LIVE ? peek('qr-videos')?.counts?.pending || 0 : 0) },
     { id: 'mini', label: 'Mini zdarma', icon: 'heart', key: 'm' },
   ] },
   { group: 'Analytika', fold: true, items: [
