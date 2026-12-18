@@ -772,7 +772,7 @@ td.neg { color: var(--bad); }
 .urg-new .urg-in-order { flex: 0 0 160px; }
 .urg-new .grow { flex: 1 1 260px; }
 .urg-list { list-style: none; margin: 0; padding: 0; }
-.urg { display: grid; grid-template-columns: auto minmax(140px, 220px) 1fr auto; gap: var(--s-3); align-items: start; padding: var(--s-3) 0; border-top: 1px solid var(--line); }
+.urg { display: grid; grid-template-columns: auto minmax(140px, 220px) 1fr auto auto; gap: var(--s-3); align-items: start; padding: var(--s-3) 0; border-top: 1px solid var(--line); }
 .urg:first-child { border-top: 0; }
 .urg .check { padding-top: 8px; }
 .urg-order { display: flex; flex-direction: column; gap: 2px; padding-top: 6px; min-width: 0; }
@@ -780,7 +780,7 @@ td.neg { color: var(--bad); }
 .urg-note { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .urg-note textarea { resize: vertical; min-height: 38px; field-sizing: content; }
 .urg.is-done .urg-order b { text-decoration: line-through; opacity: .6; }
-@media (max-width: 640px) { .urg { grid-template-columns: auto 1fr auto; } .urg-note { grid-column: 2 / 4; } }
+@media (max-width: 640px) { .urg { grid-template-columns: auto 1fr auto; } .urg-note { grid-column: 2 / 4; } .urg-print { grid-column: 2 / 4; } }
 /* Inbox: customer's picture → print (priloha-tisk.js) */
 .att.att-col { flex-direction: column; align-items: stretch; }
 .att-print { justify-content: center; }
@@ -819,6 +819,22 @@ td.neg { color: var(--bad); }
 .zg-x span { position: absolute; top: 8px; transform: translateX(-50%); white-space: nowrap; }
 .zg-x span:first-child { transform: none; } .zg-x span:last-child { transform: translateX(-100%); }
 @container page (max-width: 620px) { .zg { grid-template-rows: 160px auto; grid-template-columns: 44px minmax(0, 1fr); } .a-zisk .zg-seg { margin-left: 0; } .zg-x .odd { display: none; } }
+
+/* Fulfilment (18. 12.): rozbalovací skupina v navigaci + Fulfilment 2.0 */
+.nav-fold-btn { display: flex; align-items: center; gap: var(--s-1); width: 100%; background: none; border: 0; cursor: pointer; text-align: left; font: inherit; font-size: var(--fs-12); font-weight: 500; color: var(--ink-3); padding: 0 var(--s-3) var(--s-1); }
+.nav-fold-btn .i { transition: transform var(--t) var(--ease); }
+.nav-fold.is-open .nav-fold-btn .i { transform: rotate(90deg); }
+.nav-fold-btn:hover { color: var(--ink); }
+.nav-fold-btn[aria-disabled="true"] { cursor: default; }
+.nav-fold-btn .nav-count { margin-left: auto; }
+@media (max-width: 1024px) { .nav-fold-btn { display: none; } }
+@media (min-width: 1025px) { .nav-fold:not(.is-open) .nav-item { display: none; } }
+.tisk-cutoff { display: inline-flex; gap: var(--s-1); flex-wrap: wrap; vertical-align: middle; }
+.tisk .gls-tools .btn-primary { margin-left: auto; }
+.tisk-err { color: var(--bad); }
+.tisk-acts { white-space: nowrap; text-align: right; }
+.urg-send { white-space: nowrap; }
+.urg-print { padding-top: 4px; }
 .tz-step-th { width: 44px; height: 66px; object-fit: cover; border-radius: 6px; margin-left: auto; flex: none; }
 /* Inbox: portrait menu (portret-menu.js) */
 .cust-pv[data-act="pm-open"] { cursor: pointer; }
