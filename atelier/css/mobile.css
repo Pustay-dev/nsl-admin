@@ -170,3 +170,6 @@
   .page.inbox .conv-acts .btn svg { width: 18px; height: 18px; }
 }
 @keyframes conv-in { from { opacity: 0; transform: translateX(24px); } }
+/* přechod kolečko/Menu → editor bez probliknutí */
+body.no-fade #layer .layer-back { animation: none; }
+body.no-fade .wheel-root, body.no-fade .wheel-root * { transition: none !important; }

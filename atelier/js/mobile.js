@@ -101,13 +101,13 @@ function choose(i) {
 let lpT = 0;
 function down(e) {
   const t = e.target;
-  if (t.closest('[data-wedit]')) { setOpen(false); return openEditor(); }
+  if (t.closest('[data-wedit]')) return openEditor(true);
   if (t.closest('[data-wb]')) { e.preventDefault(); D.rot = -D.sel * STEP; return setOpen(false); }
   if (!t.closest('[data-wheel]')) return;
   e.preventDefault();
   D.drag = { x: e.clientX, rot: D.rot, moved: false, item: t.closest('[data-wi]') };
   try { D.el.setPointerCapture(e.pointerId); } catch { /* */ }
-  clearTimeout(lpT); lpT = setTimeout(() => { if (D.drag && !D.drag.moved) { D.drag = null; navigator.vibrate?.(15); setOpen(false); openEditor(); } }, 600);
+  clearTimeout(lpT); lpT = setTimeout(() => { if (D.drag && !D.drag.moved) { D.drag = null; navigator.vibrate?.(15); openEditor(true); } }, 600);
   D.el.addEventListener('pointermove', move); D.el.addEventListener('pointerup', up); D.el.addEventListener('pointercancel', up);
 }
 function move(e) {
@@ -175,7 +175,12 @@ function editorHtml() {
     <div class="zk-foot"><button type="button" class="btn btn-quiet" data-act="zkratky-reset">Výchozí</button><button type="button" class="btn btn-primary" data-act="zkratky-save">Hotovo</button></div>
   </aside>`;
 }
-const openEditor = () => set({ modal: { type: 'zkratky', sel: shortcuts(), html: editorHtml } });
+// Bez probliknutí (Jakub 18. 12.): ztmavení pozadí se nepřehrává znovu a kolečko se zavře až pod hotovým editorem.
+const openEditor = fromWheel => {
+  document.body.classList.add('no-fade'); setTimeout(() => document.body.classList.remove('no-fade'), 450);
+  set({ modal: { type: 'zkratky', sel: shortcuts(), html: editorHtml } });
+  if (fromWheel === true) requestAnimationFrame(() => requestAnimationFrame(() => setOpen(false, true)));
+};
 
 export const act = {
   'zkratky-edit': openEditor,
