@@ -67,7 +67,83 @@ export function apply(ta, kind) {
 }
 const fire = ta => ta.dispatchEvent(new Event('input', { bubbles: true }));
 
-export const act = { rt: el => apply(document.getElementById(el.dataset.target), el.dataset.arg) };
+export const act = { rt: el => { const t = document.getElementById(el.dataset.target); const ed = t && document.querySelector(`[data-rt-ed="${CSS.escape(t.id)}"]`); ed ? edApply(ed, el.dataset.arg) : apply(t, el.dataset.arg); } };
+
+// ── One field that already looks like the mail (Jakub 18. 12.): a contenteditable editor over a hidden textarea.
+// The textarea keeps the plain text with marks (what the RPCs and the mail renderer expect); the editor shows it formatted.
+// editor(id, body, attrs) = toolbar + editor + hidden textarea carrying the same id / data-input / data-arg as before.
+export const editor = (id, body, attrs = '', label = 'Text mailu', ph = 'Dobrý den, …') => `${toolbar(id)}
+  <div class="textarea rt-ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${esc(label)}" data-rt-ed="${esc(id)}" data-k="${esc(id)}-ed" data-ctrl-enter data-ph="${esc(ph)}" spellcheck="true">${rich(body)}</div>
+  <textarea hidden id="${esc(id)}" ${attrs}>${esc(body)}</textarea>`;
+
+// DOM → text with marks. Edge spaces go outside the marks (the renderer ignores "** x**"), marks never span lines.
+const wrapMark = (l, r, s) => s.split('\n').map(line => { const m = line.match(/^(\s*)([\s\S]*?)(\s*)$/); return m[2] ? m[1] + l + m[2] + r + m[3] : line; }).join('\n');
+function marks(node) {
+  let out = '';
+  node.childNodes.forEach((n, i) => {
+    if (n.nodeType === 3) { out += n.nodeValue.replace(/\u00a0/g, ' '); return; }
+    if (n.nodeType !== 1) return;
+    const tag = n.tagName, inner = () => marks(n);
+    if (tag === 'BR') { out += '\n'; return; }
+    if (tag === 'DIV' || tag === 'P') { const t = inner(); out += (i > 0 && !out.endsWith('\n') ? '\n' : '') + (t === '\n' ? '' : t.replace(/\n$/, '')) + (n.nextSibling ? '\n' : ''); return; }
+    if (tag === 'B' || tag === 'STRONG' || /bold|[6-9]00/.test(n.style?.fontWeight || '')) { out += wrapMark('**', '**', inner()); return; }
+    if (tag === 'I' || tag === 'EM') { out += wrapMark('*', '*', inner()); return; }
+    if (tag === 'U') { out += wrapMark('__', '__', inner()); return; }
+    if (n.classList?.contains('rt-hi')) { out += wrapMark('==', '==', inner()); return; }
+    if (tag === 'A') { const h = n.getAttribute('href') || '', t = n.textContent || ''; out += /^https:\/\//.test(h) ? (t === h ? h : `[${t}](${h})`) : t; return; }
+    out += inner();
+  });
+  return out;
+}
+export const edText = ed => marks(ed).replace(/\n$/, '');
+const edSync = ed => { const ta = document.getElementById(ed.dataset.rtEd); if (!ta) return; ta.value = edText(ed); fire(ta); ed.classList.toggle('is-empty', !ta.value.trim()); };
+
+function edApply(ed, kind) {
+  ed.focus();
+  const sel = getSelection(); if (!sel.rangeCount || !ed.contains(sel.anchorNode)) return;
+  if (kind === 'b' || kind === 'i' || kind === 'u') document.execCommand({ b: 'bold', i: 'italic', u: 'underline' }[kind]);
+  else if (kind === 'c') {
+    const r = sel.getRangeAt(0); if (r.collapsed) return;
+    const hi = r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer.closest?.('.rt-hi') : r.commonAncestorContainer.parentElement?.closest('.rt-hi');
+    if (hi && ed.contains(hi)) hi.replaceWith(...hi.childNodes); // toggle off
+    else { const sp = document.createElement('span'); sp.className = 'rt-hi'; sp.appendChild(r.extractContents()); r.insertNode(sp); sel.selectAllChildren(sp); }
+  } else if (kind === 'a') {
+    const t = sel.toString().trim(), url = /^https:\/\/\S+$/.test(t) ? t : (window.prompt('Odkaz (https://…)', 'https://') || '').trim();
+    if (!/^https:\/\/\S{3,}$/.test(url)) return;
+    if (sel.isCollapsed) document.execCommand('insertHTML', false, `<a href="${esc(url)}">${esc(url)}</a>`); else document.execCommand('createLink', false, url);
+  }
+  edSync(ed);
+}
+
+document.addEventListener('input', e => { const ed = e.target.closest?.('[data-rt-ed]'); if (ed) edSync(ed); });
+// Paste and drop as plain text (no foreign fonts, colours or tables in a customer mail).
+document.addEventListener('paste', e => { const ed = e.target.closest?.('[data-rt-ed]'); if (!ed) return; e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); });
+document.addEventListener('drop', e => { if (e.target.closest?.('[data-rt-ed]')) e.preventDefault(); });
+// Enter = new line (<br>), not a new <div>: keeps the text simple and the same as in the mail.
+document.addEventListener('keydown', e => {
+  const ed = e.target.closest?.('[data-rt-ed]'); if (!ed) return;
+  if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); document.execCommand('insertLineBreak'); return; }
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+  const k = KEYS[e.key.toLowerCase()]; if (!k) return;
+  e.preventDefault(); e.stopPropagation(); edApply(ed, k);
+}, true);
+
+// The screen re-renders with innerHTML: keep the caret in the editor (as a text offset) across a render.
+export function caretGet(ed) {
+  const sel = getSelection(); if (!sel.rangeCount || !ed.contains(sel.anchorNode)) return null;
+  const r = sel.getRangeAt(0), pre = r.cloneRange(); pre.selectNodeContents(ed); pre.setEnd(r.endContainer, r.endOffset);
+  return pre.toString().length + (pre.cloneContents().querySelectorAll('br').length);
+}
+export function caretSet(ed, n) {
+  if (n == null) return;
+  const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let node, left = n;
+  const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false);
+  while ((node = w.nextNode())) {
+    if (node.nodeType === 1) { if (node.tagName === 'BR') { if (left === 0) { r.setStartBefore(node); r.collapse(true); break; } left--; } continue; }
+    const L = node.nodeValue.length; if (left <= L) { r.setStart(node, left); r.collapse(true); break; } left -= L;
+  }
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+}
 
 // Keep the preview in step while typing (the screen itself does not re-render on every key).
 document.addEventListener('input', e => {
