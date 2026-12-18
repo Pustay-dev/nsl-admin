@@ -75,7 +75,7 @@ export function conversations(all) {
   convCache = { src: all, list };
   return list;
 }
-const OPENED = new Set();
+const OPENED = new Map(); // conversation → messages shown last time (open at the newest, follow new ones)
 const convOf = (all, id) => conversations(all).find(c => c.ids.includes(id));
 
 // Read / unread per signed-in person: everything since `since` that has not been opened is unread.
@@ -263,7 +263,7 @@ function conversation(id, all) {
         <div class="row conv-acts"><button type="button" class="btn btn-sm btn-quiet btn-icon" data-act="in-unread" data-arg="${esc(last.id)}" title="Označit jako nepřečtené" aria-label="Označit jako nepřečtené">${icon('mail', 16)}</button>
         ${WRITES && complete && data.supportSetStatus && openIds.some(x => ['new', 'awaiting_approval', 'needs_review'].includes(c.msgs.find(m => m.id === x)?.stav)) ? `<button type="button" class="btn btn-sm" data-act="in-answered" data-arg="${esc(openIds.join(','))}" data-el="oznacit-odpovezene">${icon('check', 16)}Vyřízeno bez odpovědi</button>` : ''}</div>
     </header>
-    <ol class="msgs" aria-label="Zprávy">
+    <ol class="msgs" aria-label="Zprávy" data-scroll="msgs-${esc(c.key)}">
       ${timeline}
       ${missing ? `<li class="conv-new" data-el="zprava-chybi"><span class="small">${res.some(r => r.status === 'loading') ? 'Načítám další zprávy konverzace…' : `${count(missing, 'zprávu', 'zprávy', 'zpráv')} se nepodařilo načíst. Odpovědět půjde, až budou načtené všechny.`}</span> <button type="button" class="btn btn-sm" data-act="in-reload">${icon('refresh', 16)}Obnovit</button></li>` : ''}
       ${!allDrafts.length ? `<li class="muted small conv-new">${last.stav === 'ignored' || last.stav === 'spam' ? 'Tužka zprávu vyhodnotila jako nevyžadující odpověď.' : 'Koncept odpovědi zatím není.'}</li>` : ''}
@@ -404,9 +404,16 @@ export default {
   },
   after() {
     document.querySelectorAll('.inbox textarea[data-autosize]').forEach(grow);
-    // First time a conversation opens: scroll so the end of the customer's message and the reply are both in view.
-    const cv = document.querySelector('.inbox .conv[data-scroll]'), cp = cv?.querySelector('.composer');
-    if (cv && cp && !OPENED.has(cv.dataset.scroll)) { OPENED.add(cv.dataset.scroll); if (cv.scrollHeight > cv.clientHeight) cv.scrollTop = Math.max(0, cp.offsetTop - cv.clientHeight * 0.4); }
+    // A conversation opens scrolled to the newest message (Jakub 18. 12.); new messages are followed if you were at the bottom.
+    const ms = document.querySelector('.inbox .conv .msgs[data-scroll]');
+    if (ms) {
+      const k = ms.dataset.scroll, n = ms.children.length, seen = OPENED.get(k), bottom = () => { ms.scrollTop = ms.scrollHeight; };
+      const near = seen && ms.scrollHeight - ms.scrollTop - ms.clientHeight < 160;
+      if (seen == null || (n > seen.n && seen.atEnd)) { bottom(); ms.querySelectorAll('img').forEach(im => { if (!im.complete) im.addEventListener('load', () => { if (OPENED.get(k)?.atEnd) bottom(); }, { once: true }); }); }
+      const st = { n, atEnd: seen == null || near || (n > (seen?.n ?? 0) && seen?.atEnd) };
+      OPENED.set(k, st);
+      if (!ms.dataset.follow) { ms.dataset.follow = '1'; ms.addEventListener('scroll', () => { const v = OPENED.get(k); if (v) v.atEnd = ms.scrollHeight - ms.scrollTop - ms.clientHeight < 160; }, { passive: true }); }
+    }
   },
   keys(e) { IB.keys(e); },
   input: {
