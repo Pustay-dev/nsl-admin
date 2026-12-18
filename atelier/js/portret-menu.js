@@ -51,7 +51,7 @@ function html() {
   <div class="dialog pm-dialog" role="dialog" aria-modal="true" aria-labelledby="pm-t" data-el="menu-portretu" data-layer>
     <div class="row"><h2 id="pm-t" class="grow">Portrét ${esc(i?.kod || '')}</h2><button type="button" class="btn btn-icon btn-quiet" data-act="pm-close" aria-label="Zavřít" data-autofocus>${icon('x')}</button></div>
     <p class="muted small">${esc(s.cislo)} · ${esc(SIZE[i?.rozmer] || i?.rozmer || '')}${i?.styl ? ' · ' + esc(i.styl) : ''}</p>
-    <div class="body"><div class="pm-top">${big ? `<img class="pm-big" src="${esc(big)}" alt="Portrét ${esc(i?.kod || '')}">` : '<span class="pm-big is-empty"></span>'}<div class="grow">${status(i)}</div></div>${gal}</div>
+    <div class="body"><div class="pm-top">${big ? (['awaiting_qc', 'ready_to_print', 'submitted', 'fulfilled'].includes(i?.stav) ? `<button type="button" class="pm-bigbtn" data-act="pm-print" title="Otevřít tiskový soubor" aria-label="Otevřít tiskový soubor"><img class="pm-big" src="${esc(big)}" alt="Portrét ${esc(i?.kod || '')}"><span class="pm-bigtip">${icon('eye', 14)}Tiskový soubor</span></button>` : `<img class="pm-big" src="${esc(big)}" alt="Portrét ${esc(i?.kod || '')}">`) : '<span class="pm-big is-empty"></span>'}<div class="grow">${status(i)}</div></div>${gal}</div>
     ${can ? `<div class="foot"><button type="button" class="btn" data-act="pm-close">Zavřít</button><button type="button" class="btn btn-primary" data-act="pm-go" ${pick || (s.note || '').trim() ? '' : 'disabled'}>${pick ? 'Vyměnit portrét' : 'Upravit podle komentáře'}</button></div>` : s.busy ? '<div class="foot"><button type="button" class="btn btn-primary" disabled aria-busy="true">Měním…</button></div>' : ''}
   </div>`;
 }
