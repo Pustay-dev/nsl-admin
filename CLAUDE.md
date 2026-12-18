@@ -3,10 +3,10 @@
 Produkce = větev **gh-pages** (admin.pustay.cz). Nový admin je ve složce `atelier/` (statický, bez buildu, ES moduly). `main` je zastaralý, nenahrazovat jím gh-pages.
 
 ## Než něco změníš ve vzhledu
-- Telefon je hlavní zařízení (Jakub 18. 12.). Desktop nerozbít.
+- Telefon je hlavní zařízení (Jakub 18. 12.). Desktop smíš vylepšovat taky, jen ho nerozbít.
 - Pravidla: první obrazovka = nadpis, jedno číslo, jedna hlavní akce; vysvětlivky schovat; žádné emoji, ikony z `js/icons.js`; barva značky #EA653F; texty česky, krátce, vykat zákazníkům.
 - Pop-upy zavírá křížek, na mobilu na střed, pole se samo nefokusuje.
-- Skilly v `.claude/skills`: `apple-design` (dotek, pružiny, typografie), `animate` a `review-animations` (pohyb: jen transform/opacity, ease-out, pod 300 ms, `prefers-reduced-motion`), `fix-layout-shift` (blikání).
+- Skilly v `.claude/skills`: `apple-design` (dotek, pružiny, typografie), `animate` a `review-animations` (pohyb: jen transform/opacity, ease-out, pod 300 ms, `prefers-reduced-motion`), `fix-layout-shift` (blikání), `impeccable` (layout, texty, audit), `frontend-design` (Anthropic: výrazný, ne šablonovitý vzhled).
 
 ## Jak vidět výsledek (vždy před nasazením)
 ```sh
