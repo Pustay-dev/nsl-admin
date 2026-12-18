@@ -126,6 +126,7 @@ export async function signOut() { await (await sb()).auth.signOut(); }
 export async function userId() { const { data: { session } } = await (await sb()).auth.getSession(); return session?.user?.id || null; }
 
 export const styles = () => rpc('admin_styles');
+export const countryOrders = () => rpc('admin_country_orders'); // { "#1681": "SK" } objednávky mimo CZ (vlajka u čísla)
 export const styleRecent = days => rpc('admin_style_recent', { p_days: days });
 
 // ---------- production + support, built from the current admin's RPCs ----------
