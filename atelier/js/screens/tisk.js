@@ -2,7 +2,7 @@
 // co je u tiskárny (stav + GLS z jejich API) a co potřebuje člověka. Nic se neodešle bez kliknutí.
 // Zdroje: RPC admin_mge_ready / admin_mge_overview, akce přes Edge mge-handoff (check, run, sync, cancel).
 import { ui, set, empty, toast, confirm } from '../ui.js';
-import { esc, num, dateShort, ago, count } from '../format.js';
+import { esc, num, dateShort, time, ago, count } from '../format.js';
 import { icon } from '../icons.js';
 import { data } from '../data/index.js';
 import { use, reload, peek } from '../remote.js';
@@ -14,7 +14,7 @@ const ST = {
   queued: ['Čeká na odeslání', 'neutral'], sending: ['Odesílá se', 'info'], validated: ['Zkontrolováno nanečisto', 'info'],
   submitted: ['U tiskárny', 'info'], needs_review: ['Ke kontrole', 'bad'], cancelled: ['Zrušeno', 'neutral'],
 };
-const st = () => (ui.f.tisk ||= { v: 'ready', sel: {}, checks: {}, busy: false, q: '', add: '' });
+const st = () => (ui.f.tisk ||= { v: 'ready', sel: {}, checks: {}, busy: false, q: '', add: '', sort: 'added', dir: 1 });
 const glsUrl = (n, country) => (country === 'SK' ? 'https://gls-group.com/SK/sk/sledovanie-zasielok?match=' : 'https://gls-group.com/CZ/cs/sledovani-zasilek?match=') + encodeURIComponent(n);
 const sizes = x => (x.sizes || []).map(s => `${s.qty > 1 ? s.qty + '× ' : ''}${SIZE[s.size] || s.size}`).join(', ');
 const hard = x => (x.reasons || []).filter(r => !(x.soft || []).includes(r));
@@ -53,7 +53,7 @@ function readyRow(x, f) {
       : (x.soft || []).length ? (x.soft || []).map(r => reasonBadge(x, r, 'warn')).join(' ') : '<span class="badge ok">Připraveno</span>'}
       ${x.mail === 'answered' && x.mail_msg ? `<div class="small"><a class="muted tisk-link" href="#/inbox/${esc(x.mail_msg)}" title="Zákazník psal, konverzace je vyřízená. Otevřít v Inboxu">Psal, vyřešeno</a></div>` : ''}
       ${chk ? `<div class="small ${chk.ok ? 'muted' : 'tisk-err'}">${esc(chk.text)}</div>` : ''}</td>
-    <td class="muted small">${esc(dateShort(Date.parse(x.paid_at)))}</td>
+    <td class="muted small" title="${x.picked ? 'Přidáno ručně' : 'Zaplaceno'}">${esc(dateShort(addedTs(x)))} <span class="tnum">${esc(time(addedTs(x)))}</span></td>
     <td class="tisk-acts"><button type="button" class="btn btn-sm" data-act="tisk-check" data-arg="${esc(x.id)}" ${blocked || f.busy ? 'disabled' : ''} title="Zkontroluje u tiskárny nanečisto, nic se nevytiskne">Nanečisto</button>${x.picked ? `<button type="button" class="btn btn-sm btn-quiet" data-act="tisk-unpick" data-arg="${esc(x.id)}" data-name="${esc(x.name)}" title="Odebrat ze seznamu">Odebrat</button>` : ''}</td>
   </tr>`;
 }
@@ -86,6 +86,15 @@ function groups(rows, f) {
     + rest.map(x => readyRow(x, f)).join('');
 }
 
+// Řazení (Jakub 19. 12.): podle čísla objednávky nebo času přidání do várky, šipka v hlavičce mění směr. Urgentní zůstávají nahoře.
+const addedTs = x => Date.parse(x.added_at || x.paid_at) || 0;
+const sortRows = (rows, f) => [...rows].sort((a, b) => f.dir * (f.sort === 'num' ? (a.num || 0) - (b.num || 0) || addedTs(a) - addedTs(b) : addedTs(a) - addedTs(b) || (a.num || 0) - (b.num || 0)));
+const sortBtn = (f, k, label) => {
+  const on = f.sort === k;
+  return `<button type="button" class="th-sort${on ? ' is-on' : ''}" data-act="tisk-sort" data-arg="${k}" title="${on ? `Řazeno ${f.dir > 0 ? 'vzestupně' : 'sestupně'}, kliknutím otočit` : `Seřadit podle: ${label.toLowerCase()}`}">${label}<span class="th-arrow" aria-hidden="true">${on ? (f.dir > 0 ? '↑' : '↓') : '↕'}</span></button>`;
+};
+const sortTh = (f, k, label) => `<th aria-sort="${f.sort === k ? (f.dir > 0 ? 'ascending' : 'descending') : 'none'}">${sortBtn(f, k, label)}</th>`;
+
 const matches = (x, q) => !q || `${x.name} ${x.customer} ${x.city}`.toLowerCase().includes(q);
 
 function render() {
@@ -116,7 +125,7 @@ function render() {
   }
 
   const q = f.q.trim().toLowerCase();
-  const shown = ready.filter(x => matches(x, q));
+  const shown = sortRows(ready.filter(x => matches(x, q)), f);
   const selected = ready.filter(x => f.sel[x.id]);
   const okAll = shown.filter(x => !x.unsupported && !hard(x).length);
   return `<div class="page gls tisk">${head(lede)}<section class="card" data-el="tisk-pripraveno">
@@ -126,10 +135,10 @@ function render() {
       <label class="search"><span class="sr">Hledat</span>${icon('search', 18)}<input class="input" data-input="tisk-q" data-k="tisk-q" value="${esc(f.q)}" placeholder="Hledat nebo číslo" autocomplete="off"></label>
       <button type="button" class="btn btn-primary tisk-send${selected.length ? ' is-on' : ''}" data-act="tisk-send" ${selected.length && !f.busy && cfg?.enabled ? '' : 'disabled'} ${cfg?.enabled ? '' : `title="${OFF_TIP}"`} data-el="tisk-odeslat">${icon('send', 18)}Odeslat várku${selected.length ? ` (${selected.length})` : ''}</button>
     </div>
-    ${shown.length ? `<div class="table-wrap"><table class="table gls-table"><thead><tr><th></th><th>Objednávka</th><th title="Urgentní">Urg.</th><th>Zákazník</th><th>Plátna</th><th>Stav</th><th>Zaplaceno</th><th></th></tr></thead>
+    ${shown.length ? `<div class="tisk-sort-m" role="group" aria-label="Řazení"><span class="muted small">Řadit:</span>${sortBtn(f, 'num', 'Objednávka')}${sortBtn(f, 'added', 'Přidáno')}</div><div class="table-wrap"><table class="table gls-table"><thead><tr><th></th>${sortTh(f, 'num', 'Objednávka')}<th title="Urgentní">Urg.</th><th>Zákazník</th><th>Plátna</th><th>Stav</th>${sortTh(f, 'added', 'Přidáno')}<th></th></tr></thead>
       <tbody>${groups(shown, f)}</tbody></table></div>` : `<p class="muted gls-none">${ready.length ? 'Nic neodpovídá hledání.' : 'Všechno je odeslané.'}</p>`}
     ${/^#?\d{3,6}$/.test(q) && !shown.some(x => x.name.replace(/\D/g, '') === q.replace(/\D/g, '')) ? `<p class="tisk-addq"><button type="button" class="btn" data-act="tisk-add-q" data-arg="${esc(q.replace(/\D/g, ''))}" ${f.busy ? 'disabled' : ''}>${icon('plus', 18)}Přidat objednávku #${esc(q.replace(/\D/g, ''))}</button></p>` : ''}
-    <p class="muted small gls-foot tisk-explain">Urgentní jsou nahoře a jdou v expresní výrobě, zbytek podle čísla objednávky. Odesílá se vždy celá vybraná várka najednou. Štítky jdou rozkliknout: zpráva zákazníka otevře Inbox, úprava Kontrolu várky. Žlutý štítek = zákazník psal nebo se obraz měnil: odešle se aktuální obraz a adresa, tak jak jsou teď v adminu. Červený = nejde odeslat, nejdřív vyřešit. „Nanečisto“ ověří u tiskárny adresu, rozměr a soubor a ukáže cenu, nic se nevytiskne.</p>
+    <p class="muted small gls-foot tisk-explain">Urgentní jsou nahoře a jdou v expresní výrobě. Řazení měníte kliknutím na Objednávka nebo Přidáno, šipka otočí směr. Odesílá se vždy celá vybraná várka najednou. Štítky jdou rozkliknout: zpráva zákazníka otevře Inbox, úprava Kontrolu várky. Žlutý štítek = zákazník psal nebo se obraz měnil: odešle se aktuální obraz a adresa, tak jak jsou teď v adminu. Červený = nejde odeslat, nejdřív vyřešit. „Nanečisto“ ověří u tiskárny adresu, rozměr a soubor a ukáže cenu, nic se nevytiskne.</p>
   </section></div>`;
 }
 
@@ -182,6 +191,7 @@ const mod = {
   render,
   input: { 'tisk-q': el => { st().q = el.value; set({}); }, 'tisk-addq': el => { st().add = el.value; } },
   act: {
+    'tisk-sort': el => { const f = st(), k = el.dataset.arg; if (f.sort === k) f.dir = -f.dir; else { f.sort = k; f.dir = 1; } set({}); },
     'tisk-v': el => { st().v = el.dataset.arg; set({}); },
     'tisk-sel': el => { st().sel[el.dataset.arg] = el.checked; set({}); },
     'tisk-urg': async el => {

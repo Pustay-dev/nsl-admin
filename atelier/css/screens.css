@@ -884,6 +884,14 @@ td.neg { color: var(--bad); }
 a.tisk-link { text-decoration: none; cursor: pointer; }
 a.badge.tisk-link:hover { filter: brightness(.95); text-decoration: underline; }
 .tisk-urg { justify-content: center; }
+/* Řazení v hlavičce (19. 12.): klik na Objednávka / Přidáno, šipka = směr */
+.tisk .th-sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font: inherit; color: inherit; border-radius: 6px; padding: 2px 4px; margin: -2px -4px; white-space: nowrap; }
+.tisk .th-sort:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.tisk .th-sort:focus-visible { outline: 2px solid var(--accent, #EA653F); outline-offset: 1px; }
+.tisk .th-arrow { font-size: .9em; opacity: .35; transition: opacity .15s; }
+.tisk .th-sort.is-on .th-arrow { opacity: 1; color: var(--accent, #EA653F); }
+.tisk-sort-m { display: none; }
+@media (max-width: 720px) { .tisk .tisk-sort-m { display: flex; gap: 14px; align-items: center; margin: 10px 0 2px; font-size: 14px; } .tisk .tisk-sort-m .th-sort { margin: 0; padding: 6px 8px; } .tisk .tisk-sort-m .th-sort.is-on { font-weight: 650; } }
 @media (max-width: 720px) { .tisk-add { width: 100%; } .tisk-add .input { flex: 1; width: auto; } }
 
 /* Mini zdarma (18. 12.) */

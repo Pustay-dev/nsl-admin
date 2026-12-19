@@ -84,7 +84,7 @@ export const mgeResolve = () => wait({ ok: true });
 export const mgePick = (name, urgent = null, reprint = false) => {
   const n = String(name).replace(/\D/g, '');
   if (n === '1500' && !reprint) return wait({ ok: false, needs_confirm: true, order: '7500', name: '#1500', printed: 'už předáno KvikTisku' });
-  if (!MGE_READY.some(x => x.name === '#' + n)) MGE_READY.push({ id: '7' + n, name: '#' + n, num: +n, customer: 'Ručně přidaná', city: 'Praha', country: 'CZ', paid_at: '2026-12-10T10:00:00Z', items: 1, sizes: [{ size: '60x40', qty: 1 }], picked: true, urgent: !!urgent, printed: reprint ? 'už předáno KvikTisku' : null, reprint_ok: !!reprint, reasons: [], soft: reprint ? ['dotisk: už předáno KvikTisku'] : [] });
+  if (!MGE_READY.some(x => x.name === '#' + n)) MGE_READY.push({ id: '7' + n, name: '#' + n, num: +n, customer: 'Ručně přidaná', city: 'Praha', country: 'CZ', paid_at: '2026-12-10T10:00:00Z', added_at: new Date().toISOString(), items: 1, sizes: [{ size: '60x40', qty: 1 }], picked: true, urgent: !!urgent, printed: reprint ? 'už předáno KvikTisku' : null, reprint_ok: !!reprint, reasons: [], soft: reprint ? ['dotisk: už předáno KvikTisku'] : [] });
   return wait({ ok: true, name: '#' + n });
 };
 export const mgeSetUrgent = (order, urgent) => { const x = MGE_READY.find(r => r.id === String(order)); if (x) x.urgent = !!urgent; MGE_READY.sort((a, b) => (b.urgent - a.urgent) || (a.num || 0) - (b.num || 0)); return wait({ ok: true }); };
