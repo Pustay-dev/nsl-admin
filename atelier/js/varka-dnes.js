@@ -175,7 +175,7 @@ function focus(o) {
 function grid(clean, cur) {
   if (!clean.length) return '';
   const on = clean.filter(o => !D.off[o.order]).length;
-  return `<p class="vd-sec">Bez problému · ${on}${on < clean.length ? ` z${NB}${clean.length}` : ''}<span class="vd-hint">klik do objednávky ji zařadí nebo vyřadí, klik na portrét ho otevře</span></p>
+  return `<p class="vd-sec">Bez problému · ${on}${on < clean.length ? ` z${NB}${clean.length}` : ''}<span class="vd-hint vd-hint-wide">klik do objednávky ji zařadí nebo vyřadí, klik na portrét ho otevře</span><span class="vd-hint vd-hint-narrow">klepnutí zařadí nebo vyřadí, podržení portrét zvětší</span></p>
     <div class="vd-grid" data-el="galerie-varky">${clean.map(o => `<div class="vd-o ${D.off[o.order] ? 'is-off' : ''} ${cur?.order === o.order ? 'is-focus' : ''}" role="button" tabindex="0" data-act="vd-off" data-arg="${esc(o.order)}" title="${esc(o.name)}${o.customer ? ' · ' + esc(o.customer) : ''}${autoTxt(o) ? ' · ' + esc(autoTxt(o)) : ''}${o.express ? ' · expres' : ''}" aria-pressed="${!D.off[o.order]}" aria-label="${esc(o.name)}: ${D.off[o.order] ? 'vyřazeno' : 've várce'}">
       <span class="vd-o-head"><span class="vd-n">${esc(String(o.name).replace('#', ''))}</span><span class="vd-tick" aria-hidden="true">${icon(D.off[o.order] ? 'x' : 'check', 12)}</span></span>
       <span class="vd-o-imgs">${(o.items || []).map(i => `<button type="button" class="vd-o-pic" data-act="vd-pick" data-order="${esc(o.order)}" data-arg="${esc(i.id)}" title="Otevřít portrét ${esc(D.codes?.[i.id] || '')}">${img(i.id, 'vd-mini')}</button>`).join('')}</span></div>`).join('')}</div>`;
@@ -217,7 +217,12 @@ export const act = {
   'vd-force': el => { const k = el.dataset.arg, was = !!D.force[k]; D.force[k] = !was; set({});
     if (D.marks) mark(k, was ? null : 'in', () => { D.force[k] = was; }); else saveSel(); },
   'vd-open': el => { D.open = el.dataset.arg; D.pick = null; set({}); reveal(); },
-  'vd-pick': el => { D.open = el.dataset.order; D.pick = el.dataset.arg; set({}); reveal(); },
+  'vd-pick': el => {
+    // Telefon (jeden sloupec): klepnutí na portrét v mřížce = vyřadit/zařadit, stránka zůstane, kde je (Jakub 19. 12.). Podržení = zvětšit.
+    const tile = el.closest('.vd-grid .vd-o');
+    if (tile && narrow()) return act['vd-off'](tile);
+    D.open = el.dataset.order; D.pick = el.dataset.arg; set({}); reveal();
+  },
   'vd-zoom': el => zoom(el.dataset.arg),
   'vd-tz': async el => {
     const o = (D.d?.orders || []).find(x => x.order === el.dataset.arg); if (!o) return;
@@ -258,7 +263,20 @@ export const act = {
   },
 };
 // On a narrow screen the panel is below the list: bring it into view after a pick.
-function reveal() { const s = document.querySelector(".vd-split"); if (!s || getComputedStyle(s).gridTemplateColumns.split(" ").length > 1) return; setTimeout(() => document.getElementById('vd-focus')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); }
+function narrow() { const s = document.querySelector('.vd-split'); return !!s && getComputedStyle(s).gridTemplateColumns.split(' ').length < 2; }
+// Podržení portrétu v mřížce na dotyku = zvětšit (klepnutí ho vyřazuje). Po zvětšení se klik spolkne, ať nezavře náhled.
+const lp = { t: 0, fired: false };
+document.addEventListener('touchstart', e => {
+  lp.fired = false; clearTimeout(lp.t);
+  const p = e.touches.length === 1 && e.target.closest?.('.vd-grid .vd-o-pic'); if (!p || !narrow()) return;
+  const id = p.dataset.arg;
+  lp.t = setTimeout(() => { lp.fired = true; navigator.vibrate?.(8); zoom(id); }, 450);
+}, { passive: true });
+document.addEventListener('touchmove', () => clearTimeout(lp.t), { passive: true });
+document.addEventListener('touchcancel', () => clearTimeout(lp.t), { passive: true });
+document.addEventListener('touchend', e => { clearTimeout(lp.t); if (lp.fired && e.cancelable) e.preventDefault(); }, { passive: false });
+document.addEventListener('click', e => { if (lp.fired && e.target.closest?.('.vd-grid')) { lp.fired = false; e.stopPropagation(); e.preventDefault(); } }, true);
+function reveal() { if (!narrow()) return; setTimeout(() => document.getElementById('vd-focus')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); }
 // The order cards are div[role=button] (they hold portrait buttons): Enter / Space toggles like a click.
 document.addEventListener('keydown', e => { const el = e.target; if ((e.key === 'Enter' || e.key === ' ') && el.matches?.('.vd-o[role="button"]')) { e.preventDefault(); el.click(); } });
 export const input = { 'vd-note': el => { const t = D.tz[el.dataset.arg]; if (t) t.note = el.value; } };

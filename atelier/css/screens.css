@@ -744,11 +744,16 @@ td.neg { color: var(--bad); }
 .vd-o-pic { padding: 0; border: 0; background: none; border-radius: 9px; cursor: zoom-in; transition: transform var(--t) var(--ease); }
 .vd-o-pic:hover { transform: scale(1.06); }
 .vd-o .vd-mini { width: 40px; height: 56px; }
+.vd-hint-narrow { display: none; }
+.vd-grid .vd-o { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 @container page (max-width: 860px) {
   .vd-split { grid-template-columns: minmax(0, 1fr); }
   .vd-f-body { grid-template-columns: minmax(0, 1fr); }
   .vd-f-img { max-height: 62vh; aspect-ratio: auto; height: 62vh; }
   .vd-hint { display: block; margin: 4px 0 0; }
+  .vd-hint-wide { display: none; }
+  .vd-hint-narrow { display: block; }
+  .vd-o-pic { cursor: pointer; }
 }
 .rv-zoom { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .rv-zoom img { display: block; }
