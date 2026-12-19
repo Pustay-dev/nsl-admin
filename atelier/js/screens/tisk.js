@@ -155,33 +155,41 @@ const errText = r => {
   return msgs.slice(0, 3).join(' · ') || 'Tiskárna objednávku nepřijala (HTTP ' + r?.http + ').';
 };
 
+// Odesílání běží na pozadí (Jakub 19. 12.): po kliknutí se objednávky hned přesunou do „U tiskárny“
+// se stavem „Čeká na odeslání / Odesílá se“ a dá se pracovat dál. Server (n8n á 1 min) frontu dokončí,
+// i když se admin zavře. Dvojí odeslání hlídá databáze (jedna živá MGE objednávka na číslo, zápůjčky).
+let pumping = false;
+async function pump() {
+  if (pumping) return;
+  pumping = true;
+  let sent = 0, rev = 0;
+  try {
+    for (let round = 0; round < 40; round++) {
+      const r = await data.mgeAction('run');
+      if (r.enabled === false || !(r.results || []).length) break;
+      sent += r.results.filter(x => x.result === 'submitted').length;
+      rev += r.results.filter(x => x.result === 'needs_review').length;
+      reload('mge-');
+      if (r.dry_run) break;
+    }
+  } catch { /* dokončí server */ }
+  pumping = false;
+  reload('mge-'); reload('gls');
+  if (sent || rev) toast(`U tiskárny: ${sent}${rev ? ` · ke kontrole: ${rev}` : ''}`, { ico: rev ? 'alert' : 'check', tone: rev ? 'warn' : undefined, ms: rev ? 9000 : 5000 });
+}
+
 async function send(orders, label) {
   const f = st(); f.busy = true; set({});
   try {
     const soft = (peek('mge-ready') || []).filter(x => orders.includes(x.id) && (x.soft || []).length).map(x => x.id);
     const e = await data.mgeEnqueue(orders, label, soft);
     const bad = (e.orders || []).filter(o => o.status !== 'queued');
-    let msg = `Zařazeno ${e.queued} z ${orders.length}`;
-    if (e.queued) {
-      try {
-        // Jeden běh pošle jen pár objednávek (soubory se nahrávají přímo), proto opakovat, dokud fronta něco vrací.
-        const all = []; let r = null;
-        for (let round = 0; round < 40; round++) {
-          r = await data.mgeAction('run');
-          if (r.enabled === false || !(r.results || []).length) break;
-          all.push(...r.results);
-          if (r.dry_run) break;
-          const done = all.filter(x => x.result === 'submitted').length;
-          toast(`Odesílám do tisku… ${done} z ${e.queued}`, { ico: 'send', ms: 4000 });
-        }
-        const sent = all.filter(x => x.result === 'submitted').length, rev = all.filter(x => x.result === 'needs_review').length;
-        msg = r?.enabled === false ? `Zařazeno ${e.queued}. Odesílání je zatím vypnuté.` : r?.dry_run ? `Zkontrolováno nanečisto: ${all.filter(x => x.result === 'validated').length}` : `Odesláno do tisku: ${sent}${rev ? ` · ke kontrole: ${rev}` : ''}`;
-      } catch (err) { msg += ' · přerušeno, zkontrolujte frontu: ' + (err?.message || ''); }
-    }
-    toast(msg + (bad.length ? ` · nešlo: ${bad.map(b => b.name + (b.error ? ' (' + b.error + ')' : b.reasons ? ' (' + b.reasons.join(', ') + ')' : '')).join(', ')}` : ''), { ico: bad.length ? 'alert' : 'check', tone: bad.length ? 'warn' : undefined, ms: bad.length ? 12000 : 6000 });
     for (const id of orders) delete f.sel[id];
+    if (e.queued) f.v = 'tisk';
+    toast(`Odesílá se ${e.queued} z ${orders.length}` + (bad.length ? ` · nešlo: ${bad.map(b => b.name + (b.error ? ' (' + b.error + ')' : b.reasons ? ' (' + b.reasons.join(', ') + ')' : '')).join(', ')}` : ''), { ico: bad.length ? 'alert' : 'send', tone: bad.length ? 'warn' : undefined, ms: bad.length ? 12000 : 5000 });
+    if (e.queued) pump();
   } catch (err) { toast(err?.message || 'Odeslání se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 9000 }); }
-  f.busy = false; reload('mge-'); reload('gls');
+  f.busy = false; reload('mge-'); set({});
 }
 
 export const sendUrgent = (id, name) => offGuard() ? null : send([String(id)], 'Urgentní ' + name);
@@ -248,7 +256,7 @@ const mod = {
     'tisk-requeue': async el => {
       if (offGuard()) return;
       if (!await confirm({ title: `Zkusit ${el.dataset.name} znovu?`, body: 'Pošle se úplně stejná objednávka se stejným klíčem. Pokud ji tiskárna už má, nevytvoří druhou.', ok: 'Zkusit znovu' })) return;
-      try { await data.mgeResolve(el.dataset.arg, 'requeue'); await data.mgeAction('run').catch(() => null); toast('Odesláno znovu'); }
+      try { await data.mgeResolve(el.dataset.arg, 'requeue'); toast('Odesílá se znovu', { ico: 'send' }); pump(); }
       catch (err) { toast(err?.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
       reload('mge-');
     },
