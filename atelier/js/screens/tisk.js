@@ -154,9 +154,20 @@ async function send(orders, label) {
     const bad = (e.orders || []).filter(o => o.status !== 'queued');
     let msg = `Zařazeno ${e.queued} z ${orders.length}`;
     if (e.queued) {
-      try { const r = await data.mgeAction('run'); const sent = (r.results || []).filter(x => x.result === 'submitted').length, rev = (r.results || []).filter(x => x.result === 'needs_review').length;
-        msg = r.enabled === false ? `Zařazeno ${e.queued}. Odesílání je zatím vypnuté.` : r.dry_run ? `Zkontrolováno nanečisto: ${(r.results || []).filter(x => x.result === 'validated').length}` : `Odesláno do tisku: ${sent}${rev ? ` · ke kontrole: ${rev}` : ''}`;
-      } catch (err) { msg += ' · odeslání doběhne samo: ' + (err?.message || ''); }
+      try {
+        // Jeden běh pošle jen pár objednávek (soubory se nahrávají přímo), proto opakovat, dokud fronta něco vrací.
+        const all = []; let r = null;
+        for (let round = 0; round < 40; round++) {
+          r = await data.mgeAction('run');
+          if (r.enabled === false || !(r.results || []).length) break;
+          all.push(...r.results);
+          if (r.dry_run) break;
+          const done = all.filter(x => x.result === 'submitted').length;
+          toast(`Odesílám do tisku… ${done} z ${e.queued}`, { ico: 'send', ms: 4000 });
+        }
+        const sent = all.filter(x => x.result === 'submitted').length, rev = all.filter(x => x.result === 'needs_review').length;
+        msg = r?.enabled === false ? `Zařazeno ${e.queued}. Odesílání je zatím vypnuté.` : r?.dry_run ? `Zkontrolováno nanečisto: ${all.filter(x => x.result === 'validated').length}` : `Odesláno do tisku: ${sent}${rev ? ` · ke kontrole: ${rev}` : ''}`;
+      } catch (err) { msg += ' · přerušeno, zkontrolujte frontu: ' + (err?.message || ''); }
     }
     toast(msg + (bad.length ? ` · nešlo: ${bad.map(b => b.name + (b.error ? ' (' + b.error + ')' : b.reasons ? ' (' + b.reasons.join(', ') + ')' : '')).join(', ')}` : ''), { ico: bad.length ? 'alert' : 'check', tone: bad.length ? 'warn' : undefined, ms: bad.length ? 12000 : 6000 });
     for (const id of orders) delete f.sel[id];
