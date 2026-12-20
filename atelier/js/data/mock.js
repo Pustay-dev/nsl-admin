@@ -24,7 +24,7 @@ export const items = async () => wait(ORDERS.flatMap(o => Array.from({ length: o
   customer_name: 'Ukázkový zákazník', at: o.vytvoreno, production: o.stavy[k] || o.stavy[0], qc: 'pending', payment: 'paid', test: false, hold: o.hold ? o.duvod : null, has_file: true, revision: 1,
   code: 10000 + (Number(o.id.slice(-3)) % 900) * 3 + k, material: MAT[k % 3], size: SIZE[(Number(o.id.slice(-2)) + k) % 3], qty: 1, style: 'royal-portrait', thumb: null, tracking: null, edit_note: o.uprava && !k ? 'Změnit barvu očí na modrou.' : null }))));
 export const printUrl = async () => null;
-export const signed = async (path, bucket) => (bucket === 'feedback-videos' ? `_test/${path}` : null); // ukázková videa Zdi
+export const signed = async (path, bucket) => (bucket === 'feedback-videos' || bucket === 'support-attachments' ? `_test/${path}` : null); // ukázková videa Zdi
 // No Claude outside the artifact: the conversation screen explains where it works.
 export const ask = null;
 
@@ -93,7 +93,7 @@ export const mgeAction = action => wait(action === 'check' ? { ok: true, result:
 
 // Zeď zpětné vazby (ukázka jen na localhostu; videa v _test/, která se necommitují).
 const FBW = {
-  media: [1, 2, 3, 4].map(i => ({ ref: 'up:m' + i, kind: 'video', bucket: 'feedback-videos', path: i === 2 ? 'v2.mov' : `v${i}.mp4`, ...(i === 3 ? { play: 'v2web.mp4', poster: 'v2.jpg' } : {}), source: i === 3 ? 'mail' : 'upload', name: i === 3 ? 'Monika K.' : null, order: i === 3 ? '#1071' : null, filename: i === 2 ? 'IMG_6738.mov' : `video-${i}.mp4`, at: new Date(Date.now() - i * 36e5).toISOString(), hidden: false, pinned: i === 2 })).concat([{ ref: 'link:1', kind: 'link', url: 'https://drive.google.com/file/d/x/view', source: 'mail', name: 'Katarína Š.', order: '#1165', at: new Date(Date.now() - 2e7).toISOString(), hidden: false, pinned: false }]),
+  media: [1, 2, 3, 4].map(i => ({ ref: 'up:m' + i, kind: 'video', bucket: 'feedback-videos', path: i === 2 ? 'v2.mov' : `v${i}.mp4`, ...(i === 3 ? { play: 'v2web.mp4', poster: 'v2.jpg' } : {}), source: i === 3 ? 'mail' : 'upload', name: i === 3 ? 'Monika K.' : null, order: i === 3 ? '#1071' : null, filename: i === 2 ? 'IMG_6738.mov' : `video-${i}.mp4`, at: new Date(Date.now() - i * 36e5).toISOString(), hidden: false, pinned: i === 2 })).concat([['#1071', 'f1.jpg'], ['#1158', 'f2.jpg'], ['#1158', 'f3.jpg'], ['#1422', 'f4.jpg']].map(([o, f], i) => ({ ref: 'att:f' + i, kind: 'image', bucket: 'support-attachments', path: f, source: 'mail', name: o === '#1071' ? 'Monika K.' : o === '#1158' ? 'Hella K.' : 'Irena P.', order: o, at: new Date(Date.now() - (i + 2) * 5e6).toISOString(), hidden: false, pinned: false }))).concat([{ ref: 'link:1', kind: 'link', url: 'https://drive.google.com/file/d/x/view', source: 'mail', name: 'Katarína Š.', order: '#1165', at: new Date(Date.now() - 2e7).toISOString(), hidden: false, pinned: false }]),
   quotes: [
     { ref: 'quote:a@x', kind: 'quote', name: 'Lenka G.', body: 'Obraz dorazil v pořádku a je naprosto nádherný! Manžel byl dojatý, visí u nás v obýváku nad gaučem. Moc děkujeme.', at: new Date(Date.now() - 2e7).toISOString(), consent: 'true', hidden: false, pinned: false, order: '#1188' },
     { ref: 'quote:b@x', kind: 'quote', name: 'Michal C.', body: 'Vypadá to fakt super 👍 jsem max. spokojený.', at: new Date(Date.now() - 5e7).toISOString(), consent: 'true', hidden: false, pinned: false },

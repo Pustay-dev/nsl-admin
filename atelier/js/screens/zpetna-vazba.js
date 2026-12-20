@@ -75,7 +75,7 @@ function reviews(tabs) {
 // ---------- Zeď ----------
 const read = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* blocked */ } };
-const SHOW = [['all', 'Vše'], ['video', 'Videa a fotky'], ['quote', 'Pochvaly']];
+const SHOW = [['all', 'Vše'], ['video', 'Videa'], ['photo', 'Fotky'], ['quote', 'Pochvaly']];
 const W = {
   el: null, grid: null, waitBox: null, bar: null, lb: null, io: null, sig: '', d: null, tiles: new Map(), urls: new Map(),
   auto: read('atelier.zv.auto', '1') === '1', show: read('atelier.zv.show', 'all'), hidden: false,
@@ -148,9 +148,10 @@ function build() {
 
 function paintBar() {
   const d = W.d || { media: [], quotes: [] };
-  const vids = d.media.filter(x => !x.hidden && x.kind !== 'link').length, ok = d.quotes.filter(x => x.consent === 'true' && !x.hidden).length;
+  const vids = d.media.filter(x => !x.hidden && x.kind === 'video').length, pics = d.media.filter(x => !x.hidden && x.kind === 'image').length;
+  const ok = d.quotes.filter(x => x.consent === 'true' && !x.hidden).length;
   const hid = d.media.filter(x => x.hidden).length + d.quotes.filter(x => x.hidden).length;
-  W.bar.innerHTML = `<div class="seg" role="group" aria-label="Co ukázat">${SHOW.map(([k, l]) => `<button type="button" aria-pressed="${W.show === k}" data-zv="show" data-arg="${k}">${l}${k === 'video' ? ` <span class="muted">${vids}</span>` : k === 'quote' ? ` <span class="muted">${ok}</span>` : ''}</button>`).join('')}</div>
+  W.bar.innerHTML = `<div class="seg" role="group" aria-label="Co ukázat">${SHOW.map(([k, l]) => `<button type="button" aria-pressed="${W.show === k}" data-zv="show" data-arg="${k}">${l}${k === 'video' ? ` <span class="muted">${vids}</span>` : k === 'photo' ? ` <span class="muted">${pics}</span>` : k === 'quote' ? ` <span class="muted">${ok}</span>` : ''}</button>`).join('')}</div>
     <span class="grow"></span>
     ${hid ? `<button type="button" class="chip" aria-pressed="${W.hidden}" data-zv="hidden">${icon('eye', 14)}Skryté ${hid}</button>` : ''}
     <button type="button" class="btn ${W.auto ? 'btn-soft' : ''}" data-zv="auto" aria-pressed="${W.auto}">${icon(W.auto ? 'pause' : 'play', 18)}${W.auto ? 'Zastavit videa' : 'Pustit všechna videa'}</button>`;
@@ -166,12 +167,19 @@ function linkTile(x) {
   </figure>`);
 }
 
+// Víc souborů z jedné objednávky = jedna dlaždice (Jakub 20. 12.): ukáže první video (jinak fotku) a kolik toho je.
+const groupLabel = items => { const v = items.filter(isVid).length, p = items.length - v;
+  return [v && count(v, 'video', 'videa', 'videí'), p && count(p, 'fotka', 'fotky', 'fotek')].filter(Boolean).join(' · '); };
 function videoTile(x) {
-  const f = h(`<figure class="zv-t zv-v${x.hidden ? ' is-hidden' : ''}" data-ref="${esc(x.ref)}">
-    <div class="zv-media">${isVid(x) ? '<video muted loop playsinline preload="metadata"></video>' : '<img alt="" loading="lazy">'}
-      <button type="button" class="zv-play" data-zv="open" aria-label="Přehrát celé se zvukem">${icon('play', 26)}</button>
+  const items = x.items || [x], more = items.length - 1;
+  const f = h(`<figure class="zv-t zv-v${x.hidden ? ' is-hidden' : ''}${isVid(x) ? '' : ' is-photo'}" data-ref="${esc(x.ref)}">
+    <div class="zv-media">${isVid(x) ? '<video muted loop playsinline preload="metadata"></video>' : '<img alt="" decoding="async">'}
+      ${isVid(x) ? `<button type="button" class="zv-play" data-zv="open" aria-label="Přehrát celé se zvukem">${icon('play', 26)}</button>`
+        : '<button type="button" class="zv-play" data-zv="open" aria-label="Zobrazit fotku"></button>'}
+      <span class="zv-kind">${isVid(x) ? icon('play', 12) + 'Video' : 'Fotka'}</span>
+      ${more ? `<span class="zv-more">+${more}</span>` : ''}
       ${x.pinned ? `<span class="zv-pin" title="Připnuto nahoře">${icon('pin', 14)}</span>` : ''}</div>
-    <figcaption><b class="trunc">${esc(who(x))}</b><span class="muted small">${esc([SRC[x.source], x.order, ago(Date.parse(x.at))].filter(Boolean).join(' · '))}</span>
+    <figcaption><b class="trunc">${esc(who(x))}</b><span class="muted small">${esc([more ? groupLabel(items) : SRC[x.source], x.order, ago(Date.parse(x.at))].filter(Boolean).join(' · '))}</span>
       <span class="zv-acts">${dlBtn(x)}${WRITES ? `<button type="button" class="btn btn-icon btn-sm btn-quiet" data-zv="pin" title="${x.pinned ? 'Odepnout' : 'Připnout nahoru'}" aria-label="${x.pinned ? 'Odepnout' : 'Připnout nahoru'}">${icon('pin', 16)}</button>
         <button type="button" class="btn btn-icon btn-sm btn-quiet" data-zv="hide" title="${x.hidden ? 'Vrátit na zeď' : 'Skrýt'}" aria-label="${x.hidden ? 'Vrátit na zeď' : 'Skrýt'}">${icon(x.hidden ? 'undo' : 'x', 16)}</button>` : ''}</span></figcaption>
   </figure>`);
@@ -230,13 +238,31 @@ function tileFor(x) {
   return t;
 }
 
+// Videa a fotky jedné objednávky do jedné dlaždice; první je video (to se hýbe), jinak nejnovější fotka.
+function group(list) {
+  const out = [], by = new Map();
+  for (const x of list) {
+    if (x.kind === 'link' || !x.order) { out.push(x); continue; }
+    let g = by.get(x.order);
+    if (!g) { g = { items: [] }; by.set(x.order, g); out.push(g); }
+    g.items.push(x);
+  }
+  return out.map(g => {
+    if (!g.items) return g;
+    if (g.items.length === 1) return g.items[0];
+    const items = [...g.items].sort((a, b) => isVid(b) - isVid(a)), head = items[0];
+    return { ...head, ref: 'g:' + head.order + ':' + items.map(y => y.ref).join(','), items, pinned: items.some(y => y.pinned) };
+  });
+}
+
 function paint() {
   if (!W.el) return;
   paintBar();
   const d = W.d || { media: [], quotes: [] };
   const vis = x => W.hidden ? x.hidden : !x.hidden;
-  const media = W.show === 'quote' ? [] : d.media.filter(vis);
-  const ok = W.show === 'video' ? [] : d.quotes.filter(x => vis(x) && (W.hidden || x.consent === 'true'));
+  const want = { all: () => true, video: x => x.kind === 'video' || x.kind === 'link', photo: x => x.kind === 'image', quote: () => false }[W.show] || (() => true);
+  const media = group(d.media.filter(x => vis(x) && want(x)));
+  const ok = W.show === 'video' || W.show === 'photo' ? [] : d.quotes.filter(x => vis(x) && (W.hidden || x.consent === 'true'));
   // mix: pinned first, then newest; quotes spread between videos so the wall reads like a wall, not two lists
   const pinned = [...media, ...ok].filter(x => x.pinned), rest = [media.filter(x => !x.pinned), ok.filter(x => !x.pinned)];
   const mixed = [...pinned]; let i = 0, j = 0;
@@ -245,8 +271,8 @@ function paint() {
   // replace children only when the order really changed: removing a playing <video> from the page stops it
   const place = (box, list) => { const nodes = list.map(x => { used.add(x.ref); return tileFor(x); }); const cur = [...box.children]; if (cur.length !== nodes.length || cur.some((n, k) => n !== nodes[k])) box.replaceChildren(...nodes); };
   place(W.grid, mixed);
-  W.lbList = mixed.filter(x => x.kind === 'video' || x.kind === 'image');
-  const waiting = W.hidden || W.show === 'video' ? [] : d.quotes.filter(x => !x.hidden && x.consent === 'waiting');
+  W.lbList = mixed.flatMap(x => x.items || [x]).filter(x => x.kind === 'video' || x.kind === 'image');
+  const waiting = W.hidden || W.show === 'video' || W.show === 'photo' ? [] : d.quotes.filter(x => !x.hidden && x.consent === 'waiting');
   W.waitBox.hidden = !waiting.length;
   W.waitBox.querySelector('summary').textContent = `Čekají na svolení: ${waiting.length}`;
   place(W.waitBox.querySelector('.zv-grid-wait'), waiting);
@@ -290,6 +316,13 @@ async function setItem(ref, patch, msg) {
   refreshWall();
 }
 
+async function setItems(x, patch, msg) {
+  if (!x.items) return setItem(x.ref, patch, msg);
+  try { for (const y of x.items) await data.feedbackWallSet(y.ref, patch); toast(msg, { ico: 'check', ms: 2500 }); }
+  catch (e) { toast(e.message || 'Nepovedlo se uložit.', { tone: 'warn', ico: 'alert' }); }
+  refreshWall();
+}
+
 function onClick(e) {
   if (e.target.closest('a[href^="#/zpetna-vazba/z/"]')) { closeLb(); return; }
   const b = e.target.closest('[data-zv]'); if (!b) { if (e.target === W.lb || e.target.classList.contains('zv-lb-back')) closeLb(); return; }
@@ -298,9 +331,9 @@ function onClick(e) {
   if (a === 'show') { W.show = b.dataset.arg; keep('atelier.zv.show', W.show); paint(); }
   else if (a === 'hidden') { W.hidden = !W.hidden; paint(); }
   else if (a === 'auto') { W.auto = !W.auto; keep('atelier.zv.auto', W.auto ? 1 : 0); W.el.querySelectorAll('.zv-grid video').forEach(v => (W.auto && v._vis ? v.play().catch(() => {}) : v.pause())); paintBar(); }
-  else if (a === 'open') openLb(W.lbList.findIndex(y => y.ref === x.ref));
-  else if (a === 'pin') setItem(x.ref, { pinned: !x.pinned }, x.pinned ? 'Odepnuto' : 'Připnuto nahoru');
-  else if (a === 'hide') setItem(x.ref, { hidden: !x.hidden }, x.hidden ? 'Vráceno na zeď' : 'Skryto (najdete pod Skryté)');
+  else if (a === 'open') openLb(W.lbList.findIndex(y => y.ref === (x.items ? x.items[0].ref : x.ref)));
+  else if (a === 'pin') setItems(x, { pinned: !x.pinned }, x.pinned ? 'Odepnuto' : 'Připnuto nahoru');
+  else if (a === 'hide') setItems(x, { hidden: !x.hidden }, x.hidden ? 'Vráceno na zeď' : x.items ? `Skryto ${x.items.length}× (najdete pod Skryté)` : 'Skryto (najdete pod Skryté)');
   else if (a === 'consent') setItem(x.ref, { consent: true }, 'Svolení zapsáno, karta je na zdi');
   else if (a === 'edit') { W.editing = x.ref; paint(); W.el.querySelector(`[data-zv-form] textarea`)?.focus(); }
   else if (a === 'edit-cancel') { W.editing = null; paint(); }
@@ -387,9 +420,9 @@ async function shot(x) {
 function wall() {
   const r = data.feedbackWall ? use('fbwall', () => data.feedbackWall()) : null;
   if (r?.data && r.data !== W.d) { W.d = r.data; W.pending = true; }
-  const d = W.d, ok = d ? d.quotes.filter(x => x.consent === 'true' && !x.hidden).length : 0, vids = d ? d.media.filter(x => !x.hidden && x.kind !== 'link').length : 0, wait = d ? d.quotes.filter(x => x.consent === 'waiting').length : 0;
+  const d = W.d, ok = d ? d.quotes.filter(x => x.consent === 'true' && !x.hidden).length : 0, vids = d ? d.media.filter(x => !x.hidden && x.kind === 'video').length : 0, pics = d ? d.media.filter(x => !x.hidden && x.kind === 'image').length : 0, wait = d ? d.quotes.filter(x => x.consent === 'waiting').length : 0;
   const lede = !data.feedbackWall ? 'Zeď ukazuje jen živá data.' : r.status === 'error' && !d ? (/PGRST202|Could not find/.test(String(r.error?.message) + r.error?.code) ? 'Ještě není zapnuté v databázi.' : 'Nepodařilo se načíst: ' + esc(r.error?.message || '')) : d
-    ? `<b>${count(vids, 'video nebo fotka', 'videa a fotky', 'videí a fotek')}</b> a <b>${count(ok, 'pochvala', 'pochvaly', 'pochval')}</b> se svolením${wait ? ` · ${wait} čeká na svolení` : ''}.` : 'Načítám…';
+    ? `<b>${count(vids, 'video', 'videa', 'videí')}</b>, <b>${count(pics, 'fotka', 'fotky', 'fotek')}</b> a <b>${count(ok, 'pochvala', 'pochvaly', 'pochval')}</b> se svolením${wait ? ` · ${wait} čeká na svolení` : ''}.` : 'Načítám…';
   return `<div class="page zv-page"><header class="page-head"><div class="titles"><h1>Zpětná vazba</h1><p class="lede">${lede}</p></div><div class="actions">${tabsHtml()}</div></header><div class="zv-host"></div></div>`;
 }
 

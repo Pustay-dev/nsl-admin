@@ -33,6 +33,10 @@
 .zv-play { position: absolute; inset: 0; display: grid; place-items: center; border: 0; background: transparent; color: #fff; cursor: pointer; }
 .zv-play svg { width: 64px; height: 64px; padding: 18px; border-radius: 50%; background: rgb(0 0 0 / .45); backdrop-filter: blur(6px); opacity: .85; transition: transform var(--t) var(--ease), opacity var(--t) var(--ease); }
 .zv-play:hover svg, .zv-play:focus-visible svg { transform: scale(1.08); opacity: 1; }
+.zv-kind { position: absolute; top: 10px; right: 10px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: rgb(0 0 0 / .55); color: #fff; font-size: 12px; font-weight: 600; pointer-events: none; }
+.zv-t.is-photo .zv-kind { background: rgb(255 255 255 / .9); color: var(--ink); }
+.zv-more { position: absolute; right: 10px; bottom: 10px; padding: 3px 9px; border-radius: 999px; background: #EA653F; color: #fff; font-size: 13px; font-weight: 700; pointer-events: none; }
+.zv-t.is-photo .zv-media img { min-height: 120px; }
 .zv-pin { position: absolute; top: 10px; left: 10px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--sheet); color: var(--ink); }
 
 /* pochvala = "screenshot" */
