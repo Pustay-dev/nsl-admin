@@ -30,13 +30,20 @@
 .zv-v figcaption > span.muted { flex: 1; }
 .zv-media { position: relative; background: #0d0a14; }
 .zv-media video, .zv-media img { display: block; width: 100%; height: auto; max-height: 620px; object-fit: cover; }
+.zv-strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.zv-strip::-webkit-scrollbar { display: none; }
+.zv-slide { position: relative; flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
+.is-group .zv-slide video, .is-group .zv-slide img { aspect-ratio: 3 / 4; height: auto; }
+.zv-arr { position: absolute; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgb(0 0 0 / .5); color: #fff; cursor: pointer; opacity: 0; transition: opacity var(--t) var(--ease); }
+.zv-arr-l { left: 8px; } .zv-arr-r { right: 8px; }
+.zv-t:hover .zv-arr, .zv-arr:focus-visible { opacity: 1; }
+@media (hover: none) { .zv-arr { display: none; } }
 .zv-play { position: absolute; inset: 0; display: grid; place-items: center; border: 0; background: transparent; color: #fff; cursor: pointer; }
 .zv-play svg { width: 64px; height: 64px; padding: 18px; border-radius: 50%; background: rgb(0 0 0 / .45); backdrop-filter: blur(6px); opacity: .85; transition: transform var(--t) var(--ease), opacity var(--t) var(--ease); }
 .zv-play:hover svg, .zv-play:focus-visible svg { transform: scale(1.08); opacity: 1; }
 .zv-kind { position: absolute; top: 10px; right: 10px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: rgb(0 0 0 / .55); color: #fff; font-size: 12px; font-weight: 600; pointer-events: none; }
-.zv-t.is-photo .zv-kind { background: rgb(255 255 255 / .9); color: var(--ink); }
-.zv-more { position: absolute; right: 10px; bottom: 10px; padding: 3px 9px; border-radius: 999px; background: #EA653F; color: #fff; font-size: 13px; font-weight: 700; pointer-events: none; }
-.zv-t.is-photo .zv-media img { min-height: 120px; }
+.zv-more { position: absolute; right: 10px; bottom: 10px; z-index: 1; padding: 3px 9px; border-radius: 999px; background: #EA653F; color: #fff; font-size: 13px; font-weight: 700; pointer-events: none; }
+.zv-slide img { min-height: 120px; }
 .zv-pin { position: absolute; top: 10px; left: 10px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--sheet); color: var(--ink); }
 
 /* pochvala = "screenshot" */
@@ -93,5 +100,5 @@
 /* Video, které prohlížeč neumí (iPhone .mov na Windows), než se převede: text přes náhled + Stáhnout v liště */
 .zv-noplay { position: absolute; inset: auto 0 0 0; margin: 0; padding: 10px 12px; font-size: 13px; line-height: 1.35;
   color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, .72)); }
-.zv-t.is-noplay .zv-play { opacity: .5; }
-.zv-t.is-noplay video { aspect-ratio: 9 / 16; }
+.is-noplay .zv-play { opacity: .5; }
+.is-noplay video { aspect-ratio: 9 / 16; }

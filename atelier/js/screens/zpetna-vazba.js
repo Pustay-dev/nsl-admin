@@ -170,37 +170,53 @@ function linkTile(x) {
 // Víc souborů z jedné objednávky = jedna dlaždice (Jakub 20. 12.): ukáže první video (jinak fotku) a kolik toho je.
 const groupLabel = items => { const v = items.filter(isVid).length, p = items.length - v;
   return [v && count(v, 'video', 'videa', 'videí'), p && count(p, 'fotka', 'fotky', 'fotek')].filter(Boolean).join(' · '); };
-function videoTile(x) {
-  const items = x.items || [x], more = items.length - 1;
-  const f = h(`<figure class="zv-t zv-v${x.hidden ? ' is-hidden' : ''}${isVid(x) ? '' : ' is-photo'}" data-ref="${esc(x.ref)}">
-    <div class="zv-media">${isVid(x) ? '<video muted loop playsinline preload="metadata"></video>' : '<img alt="" decoding="async">'}
-      ${isVid(x) ? `<button type="button" class="zv-play" data-zv="open" aria-label="Přehrát celé se zvukem">${icon('play', 26)}</button>`
-        : '<button type="button" class="zv-play" data-zv="open" aria-label="Zobrazit fotku"></button>'}
-      <span class="zv-kind">${isVid(x) ? icon('play', 12) + 'Video' : 'Fotka'}</span>
-      ${more ? `<span class="zv-more">+${more}</span>` : ''}
-      ${x.pinned ? `<span class="zv-pin" title="Připnuto nahoře">${icon('pin', 14)}</span>` : ''}</div>
-    <figcaption><b class="trunc">${esc(who(x))}</b><span class="muted small">${esc([more ? groupLabel(items) : SRC[x.source], x.order, ago(Date.parse(x.at))].filter(Boolean).join(' · '))}</span>
-      <span class="zv-acts">${dlBtn(x)}${WRITES ? `<button type="button" class="btn btn-icon btn-sm btn-quiet" data-zv="pin" title="${x.pinned ? 'Odepnout' : 'Připnout nahoru'}" aria-label="${x.pinned ? 'Odepnout' : 'Připnout nahoru'}">${icon('pin', 16)}</button>
-        <button type="button" class="btn btn-icon btn-sm btn-quiet" data-zv="hide" title="${x.hidden ? 'Vrátit na zeď' : 'Skrýt'}" aria-label="${x.hidden ? 'Vrátit na zeď' : 'Skrýt'}">${icon(x.hidden ? 'undo' : 'x', 16)}</button>` : ''}</span></figcaption>
-  </figure>`);
-  const m = f.querySelector('video,img');
+// Jedna dlaždice = jedna objednávka. Víc souborů = pás, který se přejíždí prstem (na počítači šipky), počítadlo 1/3.
+const kindBadge = y => `<span class="zv-kind">${isVid(y) ? icon('play', 12) + 'Video' : icon('camera', 12) + 'Fotka'}</span>`;
+function slideHtml(y, k) {
+  return `<div class="zv-slide" data-i="${k}">${isVid(y) ? '<video muted loop playsinline preload="metadata"></video>' : '<img alt="" decoding="async">'}
+    <button type="button" class="zv-play" data-zv="open" data-idx="${k}" aria-label="${isVid(y) ? 'Přehrát celé se zvukem' : 'Zobrazit fotku'}">${icon(isVid(y) ? 'play' : 'camera', 26)}</button>${kindBadge(y)}</div>`;
+}
+function loadSlide(y, slide) {
+  const m = slide.querySelector('video,img');
   let retried = false;
   // Prohlížeč, který formát neumí (iPhone .mov v Chrome na Windows), dá chybu nebo video bez obrazu → text + Stáhnout.
-  const noPlay = () => { if (!isVid(x) || f.classList.contains('is-noplay')) return; f.classList.add('is-noplay');
-    f.querySelector('.zv-media').append(h(`<p class="zv-noplay">${x.conv === 'failed' ? 'Tohle video prohlížeč neumí přehrát.' : 'Video se připravuje pro přehrání v prohlížeči (do hodiny).'} Stáhnout jde hned.</p>`)); };
-  const load = () => url(x).then(u => { if (!u) return; m.src = isVid(x) && !x.url ? u + '#t=0.1' : u; });
+  const noPlay = () => { if (!isVid(y) || slide.classList.contains('is-noplay')) return; slide.classList.add('is-noplay');
+    slide.append(h(`<p class="zv-noplay">${y.conv === 'failed' ? 'Tohle video prohlížeč neumí přehrát.' : 'Video se připravuje pro přehrání v prohlížeči (do hodiny).'} Stáhnout jde hned.</p>`)); };
+  const load = () => url(y).then(u => { if (!u) return; m.src = isVid(y) && !y.url ? u + '#t=0.1' : u; });
   m.addEventListener('error', () => {
-    if (x.url) return;
+    if (y.url) return;
     if (retried) { noPlay(); return; }
-    retried = true; forgetUrl(x.play || x.path, x.play ? 'feedback-videos' : x.bucket); load();
+    retried = true; forgetUrl(y.play || y.path, y.play ? 'feedback-videos' : y.bucket); load();
   });
-  if (isVid(x)) {
-    if (x.w && x.h) m.style.aspectRatio = `${x.w} / ${x.h}`; // místo hned, i než se video načte
+  if (isVid(y)) {
+    if (y.w && y.h) m.style.aspectRatio = `${y.w} / ${y.h}`; // místo hned, i než se video načte
     m.addEventListener('loadedmetadata', () => { if (!m.videoWidth) noPlay(); });
-    posterUrl(x).then(p => { if (p) m.poster = p; });
+    posterUrl(y).then(p => { if (p) m.poster = p; });
   }
   load();
-  if (isVid(x)) W.io.observe(m);
+  if (isVid(y)) W.io.observe(m);
+}
+function videoTile(x) {
+  const items = x.items || [x], n = items.length, many = n > 1;
+  const f = h(`<figure class="zv-t zv-v${x.hidden ? ' is-hidden' : ''}${many ? ' is-group' : ''}" data-ref="${esc(x.ref)}">
+    <div class="zv-media"><div class="zv-strip">${items.map(slideHtml).join('')}</div>
+      ${many ? `<span class="zv-more tnum">1/${n}</span>
+        <button type="button" class="zv-arr zv-arr-l" data-zv="slide" data-arg="-1" aria-label="Předchozí">${icon('arrowL', 18)}</button>
+        <button type="button" class="zv-arr zv-arr-r" data-zv="slide" data-arg="1" aria-label="Další">${icon('arrowR', 18)}</button>` : ''}
+      ${x.pinned ? `<span class="zv-pin" title="Připnuto nahoře">${icon('pin', 14)}</span>` : ''}</div>
+    <figcaption><b class="trunc">${esc(who(x))}</b><span class="muted small">${esc([many ? groupLabel(items) : SRC[x.source], x.order, ago(Date.parse(x.at))].filter(Boolean).join(' · '))}</span>
+      <span class="zv-acts">${items.some(y => isVid(y) && !y.url) ? `<button type="button" class="btn btn-icon btn-sm btn-quiet" data-zv="dl" title="Stáhnout" aria-label="Stáhnout">${icon('download', 16)}</button>` : ''}${WRITES ? `<button type="button" class="btn btn-icon btn-sm btn-quiet" data-zv="pin" title="${x.pinned ? 'Odepnout' : 'Připnout nahoru'}" aria-label="${x.pinned ? 'Odepnout' : 'Připnout nahoru'}">${icon('pin', 16)}</button>
+        <button type="button" class="btn btn-icon btn-sm btn-quiet" data-zv="hide" title="${x.hidden ? 'Vrátit na zeď' : many ? 'Odstranit tento soubor ze zdi' : 'Odstranit ze zdi'}" aria-label="${x.hidden ? 'Vrátit na zeď' : 'Odstranit ze zdi'}">${icon(x.hidden ? 'undo' : 'trash', 16)}</button>` : ''}</span></figcaption>
+  </figure>`);
+  f._cur = 0;
+  f.querySelectorAll('.zv-slide').forEach((sl, k) => loadSlide(items[k], sl));
+  if (many) {
+    const strip = f.querySelector('.zv-strip'), cnt = f.querySelector('.zv-more');
+    strip.addEventListener('scroll', () => {
+      const k = Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth));
+      if (k !== f._cur) { f._cur = k; cnt.textContent = `${k + 1}/${n}`; }
+    }, { passive: true });
+  }
   return f;
 }
 
@@ -331,15 +347,18 @@ function onClick(e) {
   if (a === 'show') { W.show = b.dataset.arg; keep('atelier.zv.show', W.show); paint(); }
   else if (a === 'hidden') { W.hidden = !W.hidden; paint(); }
   else if (a === 'auto') { W.auto = !W.auto; keep('atelier.zv.auto', W.auto ? 1 : 0); W.el.querySelectorAll('.zv-grid video').forEach(v => (W.auto && v._vis ? v.play().catch(() => {}) : v.pause())); paintBar(); }
-  else if (a === 'open') openLb(W.lbList.findIndex(y => y.ref === (x.items ? x.items[0].ref : x.ref)));
+  else if (a === 'open') { const y = x.items ? x.items[+b.dataset.idx || 0] : x; openLb(W.lbList.findIndex(z => z.ref === y.ref)); }
+  else if (a === 'slide') { const strip = t.querySelector('.zv-strip'); strip.scrollBy({ left: +b.dataset.arg * strip.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
   else if (a === 'pin') setItems(x, { pinned: !x.pinned }, x.pinned ? 'Odepnuto' : 'Připnuto nahoru');
-  else if (a === 'hide') setItems(x, { hidden: !x.hidden }, x.hidden ? 'Vráceno na zeď' : x.items ? `Skryto ${x.items.length}× (najdete pod Skryté)` : 'Skryto (najdete pod Skryté)');
+  else if (a === 'hide' && x.items && !x.hidden) { const y = x.items[t._cur || 0]; setItem(y.ref, { hidden: true }, isVid(y) ? 'Video odstraněno ze zdi. Vrátit jde pod Skryté.' : 'Fotka odstraněna ze zdi. Vrátit jde pod Skryté.'); }
+  else if (a === 'hide') setItems(x, { hidden: !x.hidden }, x.hidden ? 'Vráceno na zeď' : x.items ? `Odstraněno ze zdi (${x.items.length}×). Vrátit jde pod Skryté.` : x.kind === 'quote' ? 'Skryto (najdete pod Skryté)' : 'Odstraněno ze zdi. Vrátit jde pod Skryté.');
   else if (a === 'consent') setItem(x.ref, { consent: true }, 'Svolení zapsáno, karta je na zdi');
   else if (a === 'edit') { W.editing = x.ref; paint(); W.el.querySelector(`[data-zv-form] textarea`)?.focus(); }
   else if (a === 'edit-cancel') { W.editing = null; paint(); }
-  else if (a === 'dl') download(x || W.lbList[W.lbAt]);
+  else if (a === 'dl') { const y = x?.items ? x.items[t._cur || 0] : x || W.lbList[W.lbAt]; download(y); }
   else if (a === 'dl-orig') download(x || W.lbList[W.lbAt], true);
   else if (a === 'png') shot(x).catch(err => toast(err.message || 'Obrázek se nepovedl.', { tone: 'warn', ico: 'alert' }));
+  else if (a === 'lb-del') { const y = W.lbList[W.lbAt]; if (!y) return; const n = W.lbList.length; if (n > 1) openLb(W.lbAt + 1); else closeLb(); setItem(y.ref, { hidden: true }, isVid(y) ? 'Video odstraněno ze zdi. Vrátit jde pod Skryté.' : 'Fotka odstraněna ze zdi. Vrátit jde pod Skryté.'); }
   else if (a === 'lb-x') closeLb();
   else if (a === 'lb-prev') openLb(W.lbAt - 1);
   else if (a === 'lb-next') openLb(W.lbAt + 1);
@@ -365,6 +384,7 @@ async function openLb(i) {
       <button type="button" class="btn btn-sm" data-zv="lb-fs">${icon('grid', 14)}Celá obrazovka</button>
       ${isVid(x) ? `<button type="button" class="btn btn-sm" data-zv="dl">${icon('download', 14)}Stáhnout</button>` : ''}
       ${isVid(x) && x.play ? `<button type="button" class="btn btn-sm" data-zv="dl-orig" title="Původní soubor, jak ho zákazník poslal">Originál</button>` : ''}
+      ${WRITES && !x.hidden ? `<button type="button" class="btn btn-sm" data-zv="lb-del">${icon('trash', 14)}Odstranit</button>` : ''}
       ${x.session ? `<a class="btn btn-sm" href="#/zpetna-vazba/z/${esc(x.session)}">${icon('people', 14)}Zákazník</a>` : ''}</div></div>
     ${n > 1 ? `<button type="button" class="btn btn-icon zv-lb-prev" data-zv="lb-prev" aria-label="Předchozí">${icon('arrowL')}</button><button type="button" class="btn btn-icon zv-lb-next" data-zv="lb-next" aria-label="Další">${icon('arrowR')}</button>` : ''}
     <button type="button" class="btn btn-icon lb-x" data-zv="lb-x" aria-label="Zavřít">${icon('x')}</button>`;
