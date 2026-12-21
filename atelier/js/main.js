@@ -140,7 +140,7 @@ function commands() {
     { g: 'Akce', label: 'Obnovit ukázková data', ico: 'refresh', run: () => { store.resetDemo(); toast('Ukázková data obnovena', { ico: 'refresh' }); go('dnes'); } },
   );
   if (LIVE) {
-    (peek('orders') || []).forEach(o => cmd.push({ g: 'Objednávky', label: o.cislo || '#' + o.id, ico: 'box', hint: '', run: () => openOrder(o.id) }));
+    (peek('orders') || []).forEach(o => cmd.push({ g: 'Objednávky', label: (o.cislo || '#' + o.id) + (o.jmeno ? ' · ' + o.jmeno : ''), sub: [o.emaily, o.telefon].filter(Boolean).join(' '), ico: 'box', hint: '', run: () => openOrder(o.id) }));
     (peek('inbox') || []).forEach(m => cmd.push({ g: 'Zprávy', label: (m.predmet || '(bez předmětu)') + ' · ' + (m.od || ''), ico: 'chat', hint: '', run: () => go('inbox/' + m.id) }));
     return cmd;
   }

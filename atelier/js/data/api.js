@@ -170,10 +170,10 @@ export async function orders() {
   for (const [id, its] of group(await items())) {
     const stavy = [...new Set(its.map(i => i.production))], open = stavy.some(s => s !== 'fulfilled' && s !== 'cancelled');
     const at = Math.min(...its.map(i => ms(i.at)));
-    if (!open && now() - Math.max(...its.map(i => ms(i.dispatched_at) || ms(i.at))) > 4 * DAY) continue;
-    out.push({ id, cislo: nameOf(its[0]), vytvoreno: new Date(at).toISOString(), polozek: its.length, stavy, platby: [...new Set(its.map(i => i.payment))],
+    const stary = !open && now() - Math.max(...its.map(i => ms(i.dispatched_at) || ms(i.at))) > 4 * DAY; // shown only when searching
+    out.push({ id, stary, cislo: nameOf(its[0]), vytvoreno: new Date(at).toISOString(), polozek: its.length, stavy, platby: [...new Set(its.map(i => i.payment))],
       hold: its.some(i => i.hold), duvod: its.find(i => i.hold)?.hold || its.find(i => i.qc_notes)?.qc_notes || null, s_gls: its.filter(i => i.tracking).length,
-      predano: null, zmeneno: null, uprava: its.some(i => (i.edit_note || '').trim()), zeme: null, jmeno: its[0].customer_name || null, email: its.find(i => i.email)?.email || null,
+      predano: null, zmeneno: null, uprava: its.some(i => (i.edit_note || '').trim()), zeme: null, jmeno: its[0].customer_name || null, email: its[0].buyer_email || its.find(i => i.email)?.email || null, emaily: [...new Set(its.flatMap(i => [i.buyer_email, i.email]).filter(Boolean))].join(' '), telefon: its[0].phone || null,
       nahledy: its.map(i => ({ item: i.id, thumb: i.thumb || null, file: !!i.has_file, styl: i.style || '' })) });
   }
   return out;
@@ -190,7 +190,7 @@ export async function order(id) {
   const side = early && sid === key ? early : [rpc('admin_shopify_sync_problems').catch(() => []), rpc('admin_order_recipient', { p_order: sid }).catch(() => null)];
   const [sync, sup, adr] = await Promise.all([side[0], rpc('admin_support_list', { p_filter: 'all', p_q: name }).catch(() => ({ rows: [] })), side[1]]);
   return {
-    objednavka: { cislo: name, shopify_id: sid, jmeno: adr?.name || its[0].customer_name, mesto: adr?.city || null, zeme: adr?.country_code || null, doprava: adr?.shipping_method || null, poznamka_zakaznika: adr?.customer_note || null, vytvoreno: its[0].at, email: adr?.email || its[0].email || null, email_galerie: its[0].email || null, relace: [...new Set(its.map(i => i.session).filter(Boolean))], adresa: adr },
+    objednavka: { cislo: name, shopify_id: sid, jmeno: adr?.name || its[0].customer_name, mesto: adr?.city || null, zeme: adr?.country_code || null, doprava: adr?.shipping_method || null, poznamka_zakaznika: adr?.customer_note || null, vytvoreno: its[0].at, email: adr?.email || its[0].buyer_email || its[0].email || null, email_galerie: its[0].email || null, relace: [...new Set(its.map(i => i.session).filter(Boolean))], adresa: adr },
     polozky: its.map(i => ({ item: i.id, stav: i.production, qc: i.qc, platba: i.payment, hold: !!i.hold, duvod: i.hold || i.qc_notes || null, pozadavek_na_upravu: i.edit_note || null,
       kod: i.code || null, material: i.material, rozmer_cm: i.size, original_px: null, revize: i.revision, tiskovy_soubor: !!i.has_file, predano_tiskarne: i.dispatched_at || null, gls: i.tracking || null, vytvoreno: i.at, styl: i.style, thumb: i.thumb })),
     historie: [],

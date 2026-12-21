@@ -184,11 +184,14 @@ export default {
       <div class="actions">${extra}<button type="button" class="btn" data-act="o-reload" ${res.busy ? 'disabled' : ''}>${icon('refresh', 18)}Obnovit</button></div></header>`;
     if (!all) return `<div class="page orders">${head(res.status === 'error' ? 'Objednávky se nepodařilo načíst.' : 'Načítám objednávky…')}
       <section class="card">${res.status === 'error' ? empty({ art: artSearch(), title: 'Data nejsou k dispozici', text: res.error?.message || '', action: '<button type="button" class="btn" data-act="o-reload">Zkusit znovu</button>' }) : '<div class="skeleton sk-block"></div>'}</section></div>`;
+    const fresh = all.filter(o => !o.stary);
     let os = stav === 'all' ? all : all.filter(o => hasState(o, stav));
-    if (q) os = os.filter(o => norm([o.cislo, o.id, o.zeme, o.duvod, o.jmeno, o.email].join(' ')).includes(q));
+    const qd = q.replace(/[^0-9]/g, '');
+    if (q) os = os.filter(o => norm([o.cislo, o.id, o.zeme, o.duvod, o.jmeno, o.emaily].join(' ')).includes(q) || (qd.length >= 6 && String(o.telefon || '').replace(/[^0-9]/g, '').includes(qd)));
+    else os = os.filter(o => !o.stary);
     const oldestFirst = stav !== 'all' && stav !== 'fulfilled';
     os = [...os].sort((a, b) => (oldestFirst ? 1 : -1) * (new Date(a.vytvoreno) - new Date(b.vytvoreno)));
-    const open = all.filter(o => (o.stavy || []).some(s => s !== 'fulfilled' && s !== 'cancelled')).length, qc = all.filter(o => hasState(o, 'awaiting_qc')).length;
+    const open = all.filter(o => !o.stary && (o.stavy || []).some(s => s !== 'fulfilled' && s !== 'cancelled')).length, qc = all.filter(o => hasState(o, 'awaiting_qc')).length;
     const rows = os.slice(0, limit).map(o => { const s = stav !== 'all' ? stav : mainState(o.stavy), more = (o.stavy || []).filter(x => x !== s);
       return `<tr class="click" data-act="nav" data-arg="#/objednavky/${esc(o.id)}" data-el="objednavka-${esc(o.id)}">
         <td><a class="row-link" href="#/objednavky/${esc(o.id)}" data-k="ol-${esc(o.id)}"><b>${esc(label(o))}</b></a><div class="muted tiny nowrap">${tShort(o.vytvoreno)}</div></td>
@@ -197,18 +200,18 @@ export default {
         <td class="hide-md">${printer(o, now)}</td>
         <td class="hide-lg">${flags(o) || '<span class="muted dash">—</span>'}</td></tr>`; }).join('');
     return `<div class="page orders">
-      ${head(`<b>${count(open, 'otevřená objednávka', 'otevřené objednávky', 'otevřených objednávek')}</b>${qc ? `, z${NB}toho ${num(qc)} čeká na kontrolu` : ''}.<span class="m-hide"> Odeslané zůstávají v${NB}seznamu 4${NB}dny.</span>`,
+      ${head(`<b>${count(open, 'otevřená objednávka', 'otevřené objednávky', 'otevřených objednávek')}</b>${qc ? `, z${NB}toho ${num(qc)} čeká na kontrolu` : ''}.<span class="m-hide"> Starší odeslané najdete hledáním (číslo, jméno, e-mail, telefon).</span>`,
         qc ? (WRITES ? `<a class="btn btn-primary" href="#/varka" data-el="akce-kontrola">${icon('stack', 18)}Zkontrolovat várku</a>` : `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/orders" target="_blank" rel="noopener" data-el="akce-kontrola">${icon('stack', 18)}Schvalovat v${NB}současném adminu</a>`) : '')}
       ${res.error ? `<div class="note warn">${icon('alert', 18)}<p><b>Obnovení se nepovedlo:</b> ${esc(res.error.message)}</p></div>` : ''}
       <section class="card" data-el="seznam-objednavek">
         <div class="toolbar">
-          <label class="search"><span class="sr">Hledat objednávky</span>${icon('search', 18)}<input class="input" data-search data-input="q" data-k="orders-q" value="${esc(ui.q.orders || '')}" placeholder="Číslo, jméno nebo e-mail…" autocomplete="off"><kbd>/</kbd></label>
+          <label class="search"><span class="sr">Hledat objednávky</span>${icon('search', 18)}<input class="input" data-search data-input="q" data-k="orders-q" value="${esc(ui.q.orders || '')}" placeholder="Číslo, jméno, e-mail, telefon…" autocomplete="off"><kbd>/</kbd></label>
           <span class="muted small m-hide">${LIVE ? 'Živá data' : 'Ukázková data'}${WRITES ? '' : ' · jen čtení'}</span>
         </div>
-        <div class="chips status-chips" role="group" aria-label="Stav" data-el="filtr-stav">${FILTERS.map(s => `<button type="button" class="chip" aria-pressed="${stav === s}" data-act="o-stav" data-arg="${s}">${s === 'all' ? 'Vše' : esc(STAV[s][0])}<span class="n">${num(s === 'all' ? all.length : all.filter(o => hasState(o, s)).length)}</span></button>`).join('')}</div>
+        <div class="chips status-chips" role="group" aria-label="Stav" data-el="filtr-stav">${FILTERS.map(s => `<button type="button" class="chip" aria-pressed="${stav === s}" data-act="o-stav" data-arg="${s}">${s === 'all' ? 'Vše' : esc(STAV[s][0])}<span class="n">${num(s === 'all' ? fresh.length : fresh.filter(o => hasState(o, s)).length)}</span></button>`).join('')}</div>
         ${os.length ? `<div class="table-wrap"><table class="table orders-table"><thead><tr><th>Objednávka</th><th>Portréty</th><th>Stav výroby</th><th class="hide-md">Tiskárna a GLS</th><th class="hide-lg">Pozor</th></tr></thead><tbody>${rows}</tbody></table></div>
           ${os.length > limit ? `<div class="more-row"><button type="button" class="btn" data-act="more-rows">Zobrazit dalších ${Math.min(40, os.length - limit)} z${NB}${os.length - limit}</button></div>` : ''}`
-          : empty({ art: artSearch(), title: 'Nic tu není', text: ui.q.orders ? `Na „${ui.q.orders}“ nesedí žádná objednávka v tomhle filtru. Starší odeslané najde Tužka podle čísla.` : 'V tomhle stavu teď není žádná objednávka.', action: '<button type="button" class="btn" data-act="reset-filters">Zrušit filtry</button>' })}
+          : empty({ art: artSearch(), title: 'Nic tu není', text: ui.q.orders ? `Na „${ui.q.orders}“ nesedí žádná objednávka v tomhle filtru.` : 'V tomhle stavu teď není žádná objednávka.', action: '<button type="button" class="btn" data-act="reset-filters">Zrušit filtry</button>' })}
       </section>
     </div>`;
   },
