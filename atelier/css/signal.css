@@ -1,0 +1,44 @@
+/* Shrnutí ze Signalu (screens/signal.js) */
+.sig-setup { margin-bottom: 14px; border: 1px solid var(--brand, #EA653F); }
+.sig-setup h2 { margin: 0 0 8px; }
+.sig-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.sig-step { display: grid; gap: 4px; }
+.sig-step.is-bad b { color: var(--bad); }
+.sig-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.sig-qr { display: block; width: min(240px, 70vw); height: auto; aspect-ratio: 1; margin: 8px 0 0; border-radius: 12px; background: #fff; padding: 8px; box-sizing: border-box; image-rendering: pixelated; }
+.sig-tabs { margin: 0 0 14px; }
+.sig-day { display: grid; gap: 10px; margin-bottom: 22px; }
+.sig-day > h2 { margin: 0; }
+.sig-day > .btn { justify-self: start; }
+.sig-sum { display: grid; gap: 6px; }
+.sig-sum-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+.sig-head { margin: 0; color: var(--ink-2); }
+.sig-h { margin: 8px 0 2px; font-size: var(--fs-13, 13px); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3, #888); }
+.sig-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sig-todo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 44px; }
+.sig-todo label { display: flex; gap: 10px; align-items: flex-start; flex: 1 1 240px; min-width: 0; cursor: pointer; padding: 6px 0; }
+.sig-todo input { width: 20px; height: 20px; flex: none; margin: 1px 0 0; accent-color: var(--brand, #EA653F); }
+.sig-todo.is-done label > span { text-decoration: line-through; color: var(--ink-3, #888); }
+.sig-todo .btn { min-height: 36px; }
+.sig-res { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; color: var(--ink-2); }
+.sig-res > svg { flex: none; margin-top: 3px; color: var(--ok); }
+.sig-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 4px; }
+.sig-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 32px; box-sizing: border-box; padding: 4px 10px; border-radius: 999px; background: var(--mist, #f2f0f5); color: var(--ink-2); font-size: var(--fs-13, 13px); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sig-msgs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sig-chat { margin-top: 8px; font-weight: 600; }
+.sig-msg { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; align-items: baseline; }
+.sig-time { grid-row: span 2; color: var(--ink-3, #888); font-size: var(--fs-13, 13px); font-variant-numeric: tabular-nums; }
+.sig-body { white-space: pre-wrap; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.sig-tr { color: var(--ink-2); font-style: italic; }
+.sig-files { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.sig-file { margin: 0; padding: 0; overflow: hidden; display: grid; grid-template-rows: auto 1fr; }
+.sig-file.is-kept { box-shadow: 0 0 0 2px var(--brand, #EA653F); }
+.sig-file img, .sig-file video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--mist, #f2f0f5); }
+.sig-ph { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 96px; padding: 12px; background: var(--mist, #f2f0f5); color: var(--ink-2); text-decoration: none; box-sizing: border-box; min-width: 0; }
+.sig-ph audio { width: 100%; }
+.sig-file figcaption { display: grid; gap: 4px; padding: 10px 12px 12px; align-content: start; }
+.sig-file figcaption .btn { justify-self: start; min-height: 36px; }
+.sig-cap { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.sig-cap-form { display: flex; gap: 6px; flex-wrap: wrap; }
+.sig-cap-form input { flex: 1 1 140px; min-width: 0; min-height: 40px; font-size: 16px; }
+.sig-file p { margin: 0; }

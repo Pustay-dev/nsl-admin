@@ -181,3 +181,38 @@ const ZAL = { at: zm(0), last_run_at: zm(3), enabled: true, stored_bytes: 187_00
   ] };
 export const themeBackups = () => wait(ZAL);
 export const themeRestore = async id => ({ ok: true, id: 2, name: 'Obnoveno: ukázka' });
+
+// Shrnutí ze Signalu (ukázka): propojeno, dva dny shrnutí, pár souborů.
+const SIG_NOW = Date.now(), sm = m => new Date(SIG_NOW - m * 60000).toISOString();
+const sday = m => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague' }).format(SIG_NOW - m * 60000);
+const SIG = {
+  role: 'owner', enabled: true, last_summary_at: sm(30), last_result: { errors: [] },
+  bridges: [{ id: 'b1', status: 'approved', hostname: 'tuzka-signal', ip: '1.2.3.4', last_seen_at: sm(1), created_at: sm(3000), link_state: 'linked', account: '+420700000000', groups: [{ id: 'G1', name: 'Avengers', members: 4 }] }],
+  stats: { today: 37, total: 412, last_message_at: sm(6), files: 3 },
+  summaries: [
+    { id: 2, day: sday(0), chat_key: 'G1', chat_name: 'Avengers', message_count: 37, headline: 'Řešila se uzávěrka MGE a reklamy na leden.', items: [
+      { kind: 'todo', text: 'Poslat MGE kontrolní zprávu ke 49 objednávkám', who: 'Jakub', file_ids: [11] },
+      { kind: 'todo', text: 'Připravit 3 lednové kreativy s párem', who: 'Tonda', file_ids: [], task_id: 'k1' },
+      { kind: 'todo', text: 'Zavolat zákaznici #1705 kvůli zrušení', who: 'Vojta', file_ids: [], done: true },
+      { kind: 'resolved', text: 'Expres se do Vánoc už nenabízí', who: null, file_ids: [] },
+      { kind: 'resolved', text: 'Banner „Pod stromeček už to nestihneme“ zůstává do 27. 12.', file_ids: [12] }] },
+    { id: 1, day: sday(1440), chat_key: 'G1', chat_name: 'Avengers', message_count: 52, headline: 'Nová tiskárna přes API, test proběhl.', items: [
+      { kind: 'todo', text: 'Vložit klíč MGE_API_KEY do Supabase', who: 'Jakub', file_ids: [] },
+      { kind: 'resolved', text: 'Test objednávky #1717 přes API prošel', file_ids: [] }] },
+  ],
+  files: [
+    { id: 11, path: 'x', name: 'mge-prehled.pdf', type: 'application/pdf', status: 'stored', caption: 'Přehled 49 objednávek pro MGE', kept: false, sent_at: sm(50), who: 'Jakub', chat_name: 'Avengers', url: '#' },
+    { id: 12, path: 'y', name: null, type: 'image/jpeg', status: 'stored', caption: 'Screenshot banneru na mobilu', kept: true, sent_at: sm(120), who: 'Tonda', chat_name: 'Avengers', url: 'img/app-512.png' },
+    { id: 13, path: 'z', name: null, type: 'audio/aac', status: 'stored', caption: 'Hlasovka: plán reklam na leden', transcript: 'Tak já bych v lednu jel hlavně páry a valentýn, ať to máme připravené dopředu.', kept: false, sent_at: sm(200), who: 'Tonda', chat_name: 'Avengers', url: '' },
+  ],
+};
+export const signalOverview = () => wait(SIG);
+export const signalDay = () => wait([
+  { id: 1, sent_at: sm(300), who: 'Jakub', chat_key: 'G1', chat_name: 'Avengers', body: 'MGE uzávěrka proběhla v 1:00, 20 kusů čeká.', edited: false, files: [] },
+  { id: 2, sent_at: sm(200), who: 'Tonda', chat_key: 'G1', chat_name: 'Avengers', body: '', edited: false, files: [SIG.files[2]] },
+]);
+export const signalBridgeSet = async () => ({ ok: true });
+export const signalFileSet = async () => ({ ok: true });
+export const signalItemSet = async () => ({ ok: true });
+export const signalPause = async () => ({ ok: true });
+export const signalSummarize = async () => ({ chats: [{}] });
