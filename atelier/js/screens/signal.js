@@ -130,6 +130,7 @@ function render() {
     <p class="small muted zal-foot">Tužka v Signalu nic nepíše. Zprávy se po 90 dnech mažou, shrnutí a ponechané soubory zůstávají.${d.role === 'owner' && WRITES ? ` <button type="button" class="btn-link" data-act="sig-pause">${d.enabled ? 'Pozastavit čtení' : 'Znovu zapnout čtení'}</button>` : ''}</p></div>`;
 }
 
+const focusing = new Set(); // položky, které se právě propojují s Focusem
 const findItem = arg => { const [sid, i] = arg.split(':').map(Number); const s = (use('signal', () => data.signalOverview()).data?.summaries || []).find(x => x.id === sid); return { sid, i, s, it: s?.items?.[i] }; };
 
 export default {
@@ -153,11 +154,12 @@ export default {
       try { await data.signalItemSet(sid, i, el.checked, null); reload('signal'); } catch (e) { el.checked = !el.checked; toast(errMsg(e), { tone: 'warn', ico: 'alert' }); }
     },
     'sig-focus': async el => {
-      const { sid, i, it } = findItem(el.dataset.arg); if (!it) return;
+      const { sid, i, it } = findItem(el.dataset.arg); if (!it || it.task_id || focusing.has(el.dataset.arg)) return;
+      focusing.add(el.dataset.arg); el.disabled = true; // propojený stav po reloadu tlačítko skryje
       const title = it.text + (it.who ? ' (' + it.who + ')' : '');
       store.actions.addTask(title);
       const t = [...store.get().tasks].reverse().find(x => x.title === title);
-      try { await data.signalItemSet(sid, i, null, t?.id || 'focus'); toast('Přidáno do Focusu na stránce Dnes'); reload('signal'); } catch (e) { if (t) store.actions.removeTask(t.id); toast(errMsg(e), { tone: 'warn', ico: 'alert' }); }
+      try { await data.signalItemSet(sid, i, null, t?.id || 'focus'); toast('Přidáno do Focusu na stránce Dnes'); reload('signal'); } catch (e) { if (t) store.actions.removeTask(t.id); focusing.delete(el.dataset.arg); el.disabled = false; toast(errMsg(e), { tone: 'warn', ico: 'alert' }); }
     },
     'sig-bridge': async el => {
       const [id, status] = el.dataset.arg.split(':');
