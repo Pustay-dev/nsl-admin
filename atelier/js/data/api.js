@@ -771,3 +771,26 @@ export async function qrVideoApprove(id) {
 // Zálohy Shopify témat (Jakub 18. 12.): Edge theme-backup á 5 min, obnova = nové nezveřejněné téma (jen vlastník).
 export const themeBackups = () => rpc('admin_theme_backups');
 export const themeRestore = (snapshotId, name) => rpc('admin_theme_restore', { p_snapshot_id: snapshotId, p_name: name || null });
+
+// Tužka čte Signal (Jakub 18. 12.): server se signal-cli čte týmovou skupinu → shrnutí 21:00 (Edge signal-summary) → tady.
+export async function signalOverview() {
+  const d = await rpc('admin_signal_overview');
+  const files = await Promise.all((d?.files || []).map(async f => ({ ...f, url: f.status === 'stored' ? await signed(f.path, 'signal-files').catch(() => '') : '' })));
+  return { ...d, files };
+}
+export async function signalDay(day) {
+  const rows = await rpc('admin_signal_day', { p_day: day });
+  return Promise.all((rows || []).map(async m => ({ ...m, files: await Promise.all((m.files || []).map(async f => ({ ...f, url: f.status === 'stored' ? await signed(f.path, 'signal-files').catch(() => '') : '' }))) })));
+}
+export const signalBridgeSet = (id, status) => rpc('admin_signal_bridge_set', { p_id: id, p_status: status });
+export const signalFileSet = (id, caption, kept) => rpc('admin_signal_file_set', { p_id: id, p_caption: caption ?? null, p_kept: kept ?? null });
+export const signalItemSet = (summaryId, index, done, taskId) => rpc('admin_signal_item_set', { p_summary_id: summaryId, p_index: index, p_done: done ?? null, p_task_id: taskId ?? null });
+export const signalPause = enabled => rpc('admin_signal_pause', { p_enabled: enabled });
+export async function signalSummarize(day) {
+  const session = (await (await sb()).auth.getSession()).data.session;
+  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  const r = await fetch(SUPABASE_URL + '/functions/v1/signal-summary', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ day }) });
+  const d = await r.json().catch(() => null);
+  if (!r.ok) throw new Error({ TUZKA_CREDITS_EMPTY: 'Tužce došel kredit u Claude.', TUZKA_KEY_MISSING: 'Chybí klíč ke Claude.', ADMIN_ROLE_INSUFFICIENT: 'Na shrnutí je potřeba role editor.' }[d?.error] || d?.errors?.[0] || d?.error || 'Chyba (HTTP ' + r.status + ').');
+  return d;
+}

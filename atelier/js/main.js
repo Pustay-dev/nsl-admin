@@ -27,6 +27,7 @@ import chat from './screens/chat.js';
 import mini from './screens/mini.js';
 import videaQr from './screens/videa-qr.js';
 import zalohy from './screens/zalohy.js';
+import signal from './screens/signal.js';
 import { maybeAsk as pushAsk, initPush } from './push.js';
 import { tabbarHtml, moreHtml as moreSheet, menuScreen, act as mobileAct } from './mobile.js';
 import { gateHtml, act as gateAct } from './screens/prihlaseni.js';
@@ -43,7 +44,7 @@ import './tray.js';
 import './pull.js'; // spodní panely na telefonu jako v iOS
 import { load as loadCountries, flags as countryFlags } from './zeme.js';
 
-const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat, mini, videa: videaQr, zalohy };
+const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat, mini, videa: videaQr, zalohy, signal };
 // In live modes the counts come from the live overview; sample counts would lie.
 const liveInbox = () => { const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
 // Fulfilment (Jakub 18. 12.): sekce výroby a odbavení v jedné rozbalovací skupině, nově s Fulfilment 2.0 (tisk přes API).
@@ -53,6 +54,7 @@ const NAV = [
   { group: 'Tužka', bare: true, items: [
     { id: 'chat', label: 'Chat', icon: 'chat', key: 'c' },
     { id: 'tuzka', label: 'Tužka', icon: 'spark', key: 't' },
+    { id: 'signal', label: 'Shrnutí ze Signalu', icon: 'pin', key: 'n', count: () => (LIVE ? (peek('signal')?.summaries || []).reduce((n, s) => n + s.items.filter(i => i.kind === 'todo' && !i.done).length, 0) : 0) },
   ] },
   { group: 'Fulfilment', fold: true, items: [
     { id: 'inbox', label: 'Inbox', icon: 'mail', key: 'i', count: () => (LIVE ? liveInbox() : store.unreadCount()) },
