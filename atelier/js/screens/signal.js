@@ -116,7 +116,10 @@ function render() {
   const res = d.last_result?.errors?.length ? `<p class="small zal-warn">${icon('alert', 14)}Poslední shrnutí: ${esc(d.last_result.errors[0])}</p>` : '';
   const body = s.tab === 'soubory'
     ? (d.files?.length ? `<div class="sig-files">${d.files.map(fileCard).join('')}</div>` : `<section class="card"><p class="muted">Zatím žádné soubory.</p></section>`)
-    : days.length ? days.map(day => `<section class="sig-day"><h2 class="h3">${esc(dayLabel(day))}</h2>
+    : days.length ? (st_.total && !days.includes(pragueDay()) ? `<section class="sig-day"><h2 class="h3">${esc(dayLabel(pragueDay()))}</h2>
+        <p class="small muted">Shrnutí vznikne ve 21:00.</p>
+        <button type="button" class="btn btn-sm btn-quiet" data-act="sig-day" data-arg="${esc(pragueDay())}" aria-expanded="${s.day === pragueDay()}">${icon(s.day === pragueDay() ? 'chevD' : 'chevR', 15)}Zprávy dne</button>
+        ${s.day === pragueDay() ? dayMessages(pragueDay()) : ''}</section>` : '') + days.map(day => `<section class="sig-day"><h2 class="h3">${esc(dayLabel(day))}</h2>
         ${(d.summaries || []).filter(x => x.day === day).map(x => summaryCard(x, files)).join('')}
         <button type="button" class="btn btn-sm btn-quiet" data-act="sig-day" data-arg="${esc(day)}" aria-expanded="${s.day === day}">${icon(s.day === day ? 'chevD' : 'chevR', 15)}Zprávy dne</button>
         ${s.day === day ? dayMessages(day) : ''}</section>`).join('')
@@ -154,7 +157,7 @@ export default {
       const title = it.text + (it.who ? ' (' + it.who + ')' : '');
       store.actions.addTask(title);
       const t = [...store.get().tasks].reverse().find(x => x.title === title);
-      try { await data.signalItemSet(sid, i, null, t?.id || 'focus'); toast('Přidáno do Focusu na stránce Dnes'); reload('signal'); } catch (e) { toast(errMsg(e), { tone: 'warn', ico: 'alert' }); }
+      try { await data.signalItemSet(sid, i, null, t?.id || 'focus'); toast('Přidáno do Focusu na stránce Dnes'); reload('signal'); } catch (e) { if (t) store.actions.removeTask(t.id); toast(errMsg(e), { tone: 'warn', ico: 'alert' }); }
     },
     'sig-bridge': async el => {
       const [id, status] = el.dataset.arg.split(':');
