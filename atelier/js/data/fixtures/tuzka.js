@@ -52,7 +52,7 @@ export function orderDetail(key) {
   const o = ORDERS.find(x => x.id === String(key) || x.cislo === '#' + key); if (!o) return { objednavka: null, polozky: null, historie: null, hold_shopify: null, shopify_sync: null, zpravy: null };
   const t = Date.parse(o.vytvoreno), n = Number(o.cislo.slice(1)), main = o.stavy[0];
   return {
-    objednavka: { cislo: o.cislo, shopify_id: o.id, jmeno: 'Ukázkový zákazník', mesto: ['Praha', 'Brno', 'Olomouc', 'Plzeň'][n % 4], zeme: o.zeme, doprava: 'GLS na adresu', poznamka_zakaznika: o.uprava ? 'Prosím o světlejší pozadí.' : null, vytvoreno: o.vytvoreno },
+    objednavka: { cislo: o.cislo, shopify_id: o.id, jmeno: 'Ukázkový zákazník', mesto: ['Praha', 'Brno', 'Olomouc', 'Plzeň'][n % 4], zeme: o.zeme, doprava: 'GLS na adresu', poznamka_zakaznika: o.uprava ? 'Prosím o světlejší pozadí.' : null, vytvoreno: o.vytvoreno, email: 'zakaznik@example.com', relace: ['11111111-1111-4111-8111-111111111111'] },
     polozky: Array.from({ length: o.polozek }, (_, k) => { const [material, rozmer_cm] = SPEC[(n + k) % SPEC.length], stav = o.stavy[k] || main;
       return { item: `00000000-0000-4000-9000-${String(n * 10 + k).padStart(12, '0')}`, stav, qc: stav === 'awaiting_qc' || stav === 'blocked' ? 'pending' : 'approved', platba: 'paid', hold: o.hold, duvod: o.duvod, pozadavek_na_upravu: o.uprava && !k ? 'Změnit barvu očí na modrou.' : null, material, rozmer_cm, original_px: '1024x1536', revize: 1, tiskovy_soubor: stav !== 'blocked', predano_tiskarne: o.predano, gls: stav === 'fulfilled' ? '9005' + n + k : null, vytvoreno: o.vytvoreno }; }),
     historie: (ACT[main] || []).map((co, i) => ({ kdy: new Date(t + (i * 6 + 0.1) * H).toISOString(), co, kdo: WHO[co] })),

@@ -914,3 +914,4 @@ a.badge.tisk-link:hover { filter: brightness(.95); text-decoration: underline; }
 .mk .mini-row-code { display: flex; flex-direction: column; min-width: 0; }
 .mk .mini-row-code .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 480px) { .mk .mini-row { grid-template-columns: 1fr auto 36px; } .mk .mini-row > .muted.small:nth-child(3) { display: none; } .mk .mini-form .btn-primary { flex: 1 1 100%; } }
+[data-el="o-email"] { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
