@@ -181,3 +181,12 @@ const ZAL = { at: zm(0), last_run_at: zm(3), enabled: true, stored_bytes: 187_00
   ] };
 export const themeBackups = () => wait(ZAL);
 export const themeRestore = async id => ({ ok: true, id: 2, name: 'Obnoveno: ukázka' });
+
+// Návrhy webu: ukázka pro audit vzhledu.
+const NAVRHY = [{ id: 'n1', title: 'Okno „Který portrét chcete na Mini?“', summary: 'Před pokladnou si zákazník sám klepne na portrét, který chce na Mini zdarma. Dnes ho web vybírá za něj.',
+  reason: 'Ukázkové zdůvodnění návrhu.', warning: 'Sleva na Mini v Shopify končí 31. 12., web ji slibuje do 31. 1.', due_on: '2026-12-31',
+  images: [{ url: '_test/telefon.webp', label: 'Telefon', w: 762, h: 1300 }, { url: '_test/pocitac.webp', label: 'Počítač', w: 1849, h: 1300 }, { url: '_test/maly-telefon.webp', label: 'Malý telefon', w: 732, h: 1300 }],
+  options: [{ id: 'a', label: 'Nasadit a prodloužit Mini', text: 'Okno půjde na web a sleva poběží do 31. 1.', recommended: true }, { id: 'b', label: 'Nasadit jen okno', text: 'Sleva skončí 31. 12.' }],
+  thread_url: 'https://claude.ai/code', status: 'new', created_at: new Date(Date.now() - 7200000).toISOString() }];
+export const webProposals = () => wait(structuredClone({ rows: NAVRHY, pending: NAVRHY.filter(p => p.status === 'new').length }));
+export const webProposalDecide = async (id, status, choice) => { Object.assign(NAVRHY.find(p => p.id === id), { status, choice }); return { ok: true }; };

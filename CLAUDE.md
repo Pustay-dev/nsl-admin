@@ -23,3 +23,10 @@ Lokálně běží ukázková data (`?data=mock`), živá data jen na admin.pusta
 - Aplikace na plochu: `atelier/manifest.webmanifest`, ikony `img/app-*.png`, `apple-touch-icon.png`.
 - Data se ukládají v telefonu (IndexedDB `atelier-cache`, `js/remote.js`), při odhlášení se smažou.
 - Na gh-pages zapisuje víc vláken: před pushem `git fetch` a rebase, jeden zapisovatel na soubor.
+
+## Návrhy webu (`#/navrhy`)
+Každý návrh změny tématu, který čeká na Jakuba, patří sem s fotkami (telefon + počítač), ne jen do chatu.
+1. Klíč na nahrání (30 min): SQL `insert into private.web_proposal_tokens (uses_left) values (5) returning token`.
+2. Každá fotka: `curl -X POST https://nfurbsycuufhfgfnaiej.supabase.co/functions/v1/web-proposal-upload -H "x-upload-token: KLÍČ" --data-binary @foto.webp` → `{path}`. Jeden snímek = jedno zařízení, žádné koláže ani fotky zákazníků.
+3. SQL `insert into private.web_proposals (title, summary, reason, warning, due_on, images, options, preview_url, thread_url)`; `images` = `[{path,label,w,h}]`, `options` = `[{id,label,text,recommended}]`.
+4. Výběr v adminu (`status='approved'`, `choice`) NENÍ pokyn k nasazení, ten píše Jakub ve vlákně. Po nasazení: `status='live', live_at=now()`.

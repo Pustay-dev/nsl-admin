@@ -33,6 +33,8 @@ async function sb() {
 }
 
 const MESSAGES = {
+  WEB_PROPOSAL_NOT_FOUND: 'Návrh už neexistuje. Obnovte seznam.',
+  WEB_PROPOSAL_ALREADY_LIVE: 'Tenhle návrh už je na webu.',
   TRANSCRIBE_UNAVAILABLE: 'Přepis hlasovek na serveru zatím není zapnutý.',
   TRANSCRIBE_FAILED: 'Přepis se nepovedl, zkuste to znovu.',
   CHAT_EMPTY: 'Zpráva je prázdná.',
@@ -771,3 +773,11 @@ export async function qrVideoApprove(id) {
 // Zálohy Shopify témat (Jakub 18. 12.): Edge theme-backup á 5 min, obnova = nové nezveřejněné téma (jen vlastník).
 export const themeBackups = () => rpc('admin_theme_backups');
 export const themeRestore = (snapshotId, name) => rpc('admin_theme_restore', { p_snapshot_id: snapshotId, p_name: name || null });
+
+// Návrhy webu (Jakub 22. 12.): změny tématu s fotkami, výběr varianty jen zapíše rozhodnutí (vlastník), nic nenasazuje.
+export async function webProposals() {
+  const d = await rpc('admin_web_proposals');
+  const rows = await Promise.all((d?.rows || []).map(async p => ({ ...p, images: await Promise.all((p.images || []).map(async x => ({ ...x, url: await signed(x.path, 'web-proposals').catch(() => null) }))) })));
+  return { ...d, rows };
+}
+export const webProposalDecide = (id, status, choice) => rpc('admin_web_proposal_decide', { p_id: id, p_status: status, p_choice: choice });
