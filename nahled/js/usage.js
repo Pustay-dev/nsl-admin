@@ -28,7 +28,7 @@ const html = () => `<div class="layer-back" data-act="modal-cancel"></div>
     <div class="foot"><button type="button" class="btn btn-primary" data-act="napad-send" ${m.busy ? 'aria-busy="true" disabled' : ''}>${icon('send', 16)}Odeslat</button></div>
   </div>`;
 
-export const button = () => `<button type="button" class="nav-item nav-napad" data-act="napad" data-el="pripominka-tlacitko">${icon('chat')}<span>Něco tu vadí?</span></button>`;
+export const button = () => `<button type="button" class="nav-item nav-napad" data-act="napad" data-el="pripominka-tlacitko">${icon('question')}<span>Něco tu vadí?</span></button>`;
 
 export const act = {
   napad: (el, ctx) => { m.text = ''; m.busy = false; m.screen = ctx?.screen || ''; set({ modal: { type: 'napad', html } }); },

@@ -67,7 +67,7 @@ function stuckBox(list) {
 
 function render() {
   const f = st();
-  const head = lede => `<header class="page-head"><div class="titles"><h1>Videa ke kontrole</h1><p class="lede">${lede}</p></div>
+  const head = lede => `<header class="page-head"><div class="titles"><h1>Videa</h1><p class="lede">${lede}</p></div>
     <div class="actions"><div class="seg" role="tablist" aria-label="Stav">${TABS.map(([k, l]) => `<button type="button" role="tab" aria-pressed="${f.tab === k}" data-act="qrv-tab" data-arg="${k}">${l}</button>`).join('')}</div>
     <button type="button" class="btn btn-icon" data-act="qrv-reload" aria-label="Obnovit" title="Obnovit">${icon('refresh', 18)}</button></div></header>`;
   if (!data.qrVideos) return `<div class="page">${head('Jen v živém adminu.')}</div>`;
@@ -96,7 +96,7 @@ async function run(id, kind, fn) {
 }
 
 export default {
-  title: () => 'Videa ke kontrole',
+  title: () => 'Videa',
   render,
   act: {
     'qrv-tab': el => { st().tab = el.dataset.arg; set({}); },

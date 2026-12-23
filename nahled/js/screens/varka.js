@@ -81,7 +81,7 @@ function successView() {
 }
 
 export default {
-  title: () => 'Kontrola várky',
+  title: () => 'Kontrola portrétů',
   render() {
     const s = store.get(), r = s.review, q = store.batchQueue();
     let body;
@@ -90,7 +90,7 @@ export default {
     else body = successView();
     const done = r ? r.ids.filter(id => r.decisions[id]).length : 0;
     return `<div class="page varka">
-      <header class="page-head"><div class="titles"><a class="eyebrow back" href="#/dnes">${icon('arrowL', 16)}Dnes</a><h1>Kontrola várky</h1>
+      <header class="page-head"><div class="titles"><a class="eyebrow back" href="#/dnes">${icon('arrowL', 16)}Dnes</a><h1>Kontrola portrétů</h1>
         <p class="lede">${r && r.ids.length ? `${done} z${NB}${r.ids.length} rozhodnuto.<span class="keys-hint"> Schvalujte klávesou <kbd>A</kbd>, vracejte klávesou <kbd>R</kbd>.</span>` : q.length ? '' : 'Tady procházíte portréty před tiskem.'}</p></div></header>
       ${body}
     </div>`;

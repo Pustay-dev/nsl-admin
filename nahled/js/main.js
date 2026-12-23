@@ -54,31 +54,34 @@ const liveInbox = () => { const n = waitingCount(); if (n != null) return n; con
 const HOME = { id: 'dnes', label: 'Dnes', icon: 'sun', key: 'd' };
 // Menu podle skutečného používání (23. 12., měřeno z volání serveru za 2 dny): nahoře jen stránky, které tým otevírá denně.
 // Zbytek je pod „Další“ (sbalené). Pořadí hlídá denní úloha z tabulky private.admin_usage.
+// Menu 24. 12. (Jakub): krátké české názvy, pořadí podle práce (zpráva → kontrola → tisk → zásilka), skupiny vždy otevřené, jen málo používané pod „Další“.
 const NAV = [
-  { group: 'Hlavní', bare: true, items: [
-    { id: 'inbox', label: 'Inbox', icon: 'mail', key: 'i', count: () => (LIVE ? liveInbox() : store.unreadCount()) },
-    { id: 'tisk', label: 'Fulfilment 2.0', icon: 'printer', key: 'u', count: () => (LIVE ? (peek('mge-overview')?.counts?.needs_review || 0) : 0) },
-    { id: 'varka', label: 'Kontrola várky', icon: 'stack', key: 'v', count: () => (LIVE ? (peek('overview')?.vyroba?.awaiting_qc || 0) : data.items ? 0 : store.batchQueue().length) },
+  { group: 'Denně', items: [
+    { id: 'inbox', label: 'Zprávy', icon: 'mail', key: 'i', count: () => (LIVE ? liveInbox() : store.unreadCount()) },
+    { id: 'varka', label: 'Kontrola', icon: 'check', key: 'v', count: () => (LIVE ? (peek('overview')?.vyroba?.awaiting_qc || 0) : data.items ? 0 : store.batchQueue().length) },
+    { id: 'tisk', label: 'Tisk', icon: 'printer', key: 'u', count: () => (LIVE ? (peek('mge-overview')?.counts?.needs_review || 0) : 0) },
+    { id: 'gls', label: 'Zásilky', icon: 'truck', key: 'l' },
     { id: 'objednavky', label: 'Objednávky', icon: 'box', key: 'o' },
-    { id: 'gls', label: 'GLS', icon: 'truck', key: 'l' },
-    { id: 'finance', label: 'Finance', icon: 'coins', key: 'f' },
   ] },
-  { group: 'Tým', bare: true, items: [
+  { group: 'Tým', items: [
     { id: 'chat', label: 'Chat', icon: 'chat', key: 'c' },
-    { id: 'tuzka', label: 'Tužka', icon: 'spark', key: 't' },
+    { id: 'tuzka', label: 'Tužka', icon: 'pencil', key: 't' },
     { id: 'navrhy', label: 'Návrhy webu', icon: 'image', key: 'n', count: () => (LIVE && data.webProposals ? use('web-proposals', () => data.webProposals()).data?.pending || 0 : 0) },
   ] },
+  { group: 'Firma', items: [
+    { id: 'finance', label: 'Peníze', icon: 'coins', key: 'f' },
+    { id: 'kalendar', label: 'Kalendář', icon: 'calendar', key: 'j' },
+  ] },
   { group: 'Další', fold: true, closed: true, cls: 'nav-more', items: [
-    { id: 'kalendar', label: 'Kalendář provozu', icon: 'calendar', key: 'j' },
     { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' },
+    { id: 'zpetna-vazba', label: 'Ohlasy', icon: 'star', key: 'r', count: () => (LIVE ? peek('feedback')?.counts?.pending || 0 : 0) },
+    { id: 'videa', label: 'Videa', icon: 'play', key: 'q', count: () => (LIVE ? peek('qr-videos')?.counts?.pending || 0 : 0) },
     { id: 'zed', label: 'Zeď', icon: 'grid', key: 'w' },
-    { id: 'zpetna-vazba', label: 'Zpětná vazba', icon: 'star', key: 'r', count: () => (LIVE ? peek('feedback')?.counts?.pending || 0 : 0) },
-    { id: 'videa', label: 'Videa ke kontrole', icon: 'play', key: 'q', count: () => (LIVE ? peek('qr-videos')?.counts?.pending || 0 : 0) },
     { id: 'mini', label: 'Mini zdarma', icon: 'heart', key: 'm' },
     { id: 'provoz', label: 'Provoz', icon: 'pulse', key: 'p', dot: () => (data.health ? healthBad() : !LIVE && store.get().services.some(s => s.status !== 'ok')) },
     { id: 'styly', label: 'Styly', icon: 'palette', key: 's' },
-    { id: 'kukatko', label: 'Kukátko', icon: 'eye', key: 'k' },
-    { id: 'zalohy', label: 'Zálohy témat', icon: 'undo', key: 'b' },
+    { id: 'kukatko', label: 'Kukátko', icon: 'search', key: 'k' },
+    { id: 'zalohy', label: 'Zálohy webu', icon: 'undo', key: 'b' },
   ] },
 ];
 const foldKey = g => 'atelier.nav.' + g.group;

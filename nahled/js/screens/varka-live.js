@@ -195,12 +195,12 @@ async function decide(action, note, i) {
 }
 
 export default {
-  title: () => 'Kontrola várky',
+  title: () => 'Kontrola portrétů',
   render() {
     if (S.status === 'idle' || stale()) queueMicrotask(() => load(false));
     const top = dnes.render(), keysOn = !top || S.manual;
     const done = S.done.length, okN = S.done.filter(d => d.action === 'approve').length;
-    const head = `<header class="page-head"><div class="titles"><a class="eyebrow back" href="#/dnes">${icon('arrowL', 16)}Dnes</a><h1>Kontrola várky</h1>
+    const head = `<header class="page-head"><div class="titles"><a class="eyebrow back" href="#/dnes">${icon('arrowL', 16)}Dnes</a><h1>Kontrola portrétů</h1>
         <p class="lede">${S.list ? (S.list.length ? `<b>${count(S.list.length, 'portrét čeká', 'portréty čekají', 'portrétů čeká')}</b>, nejstarší nahoře. ${WRITES && keysOn ? '<span class="keys-hint">Schvalujte klávesou <kbd>A</kbd>, vracejte <kbd>R</kbd>. </span>Rozhodnutí se ukládá hned a nejde vrátit.' : ''}` : 'Fronta je prázdná.') : 'Načítám frontu…'}
         ${done ? `<span class="muted"> Tahle relace: ${okN} schváleno, ${done - okN} vráceno.</span>` : ''}</p></div>
       <div class="actions"><button type="button" class="btn" data-act="vl-reload" ${S.status === 'loading' || S.status === 'refresh' ? 'disabled' : ''}>${icon('refresh', 18)}Obnovit</button></div></header>`;
