@@ -220,6 +220,10 @@ function render() {
   beginRender(); // what this render uses = what background refresh keeps fresh
   // Same markup as last time (e.g. only a dialog or the fullscreen picture closed): keep the DOM, no image reloads, no lag.
   const appHtml = shell(r, scr.render(ctx)) + profitPill(), appSame = app._html === appHtml;
+  // iPhone (Jakub 23. 12.): po ťuknutí stránka skákala nahoru. Během výměny obsahu drží výška a pozice se vrátí;
+  // při přechodu na jinou obrazovku se dál začíná nahoře.
+  const keepY = !appSame && r.id === lastRoute ? window.scrollY : 0;
+  if (keepY) app.style.minHeight = app.offsetHeight + 'px';
   if (!appSame) { app.innerHTML = appHtml; app._html = appHtml; }
   const m = ui.modal;
   const base = !m || m.over ? (r.o && r.id !== 'objednavky' ? orderDetail(r.o, '#/' + r.path) : scr.layer?.(ctx) || '') : '';
@@ -233,6 +237,10 @@ function render() {
   document.body.style.overflow = layerHtml ? 'hidden' : '';
   for (const el of document.querySelectorAll('[data-css]')) for (const decl of el.dataset.css.split(';')) { const i = decl.indexOf(':'); if (i > 0) el.style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim()); } // CSP-safe inline styles
   if (!appSame) czTypo(app); czTypo(layer);
+  if (keepY) {
+    if (window.scrollY !== keepY) window.scrollTo(0, keepY);
+    clearTimeout(app._hold); app._hold = setTimeout(() => { app.style.minHeight = ''; }, 600); // než se vrátí obrázky
+  }
   countryFlags(app); countryFlags(layer); loadCountries(schedule); // 🇸🇰 před číslem objednávky
   document.title = (scr.title?.(ctx) || 'Studio') + ' · nechsenakreslit.cz admin';
 
@@ -252,7 +260,7 @@ function render() {
   if (!layerKey && lastLayerKey && returnFocus) { document.querySelector(`[data-k="${CSS.escape(returnFocus)}"]`)?.focus({ preventScroll: true }); returnFocus = null; }
   lastLayerKey = layerKey;
   const rk = r.id;
-  if (rk !== lastRoute) { if (lastRoute) window.scrollTo(0, 0); lastRoute = rk; }
+  if (rk !== lastRoute) { if (lastRoute) { app.style.minHeight = ''; window.scrollTo(0, 0); } lastRoute = rk; }
   scr.after?.(ctx);
 }
 
