@@ -59,7 +59,7 @@ export const styleImageUpload = async () => 'https://nfurbsycuufhfgfnaiej.supaba
 let URG = [{ id: 1, order_name: '#1201', note: 'Zákaznice volala, potřebuje do pátku. Ověřit u tiskárny.', done: false, created_by: 'jakub@ukazka', created_at: new Date(Date.now() - 864e5).toISOString(), updated_by: 'vojta@ukazka', updated_at: new Date().toISOString(), done_by: null, done_at: null },
   { id: 2, order_name: '#1188', note: 'Nová adresa poslána tiskárně.', done: true, created_by: 'vojta@ukazka', created_at: new Date(Date.now() - 2 * 864e5).toISOString(), updated_by: 'vojta@ukazka', updated_at: new Date().toISOString(), done_by: 'vojta@ukazka', done_at: new Date().toISOString() }];
 export const urgentList = () => wait(URG.map(u => ({ ...u })));
-const HORI = { 'm:m2': { who: ['pustay.claude@gmail.com'], reply: 'Ukázka: správný obrázek je v galerii objednávky. Doporučuji dotisk zdarma a tuto odpověď zákazníkovi.', replied_at: new Date().toISOString() } };
+const HORI = { 'm:m2': { who: ['pustay.claude@gmail.com'], reply: 'Poslat správný portrét zdarma\nSprávný obrázek je v galerii objednávky. Dotisk musí potvrdit člověk.\nODPOVĚĎ:\nDobrý den, omlouváme se, správný portrét vám připravíme zdarma.', replied_at: new Date().toISOString() } };
 const HORI_DONE = new Set();
 export const horiDone = (key, done = true) => { done ? HORI_DONE.add(key) : HORI_DONE.delete(key); return wait({ key, done }); };
 export const horiTags = () => wait(structuredClone(HORI));

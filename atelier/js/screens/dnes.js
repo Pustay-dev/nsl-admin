@@ -19,15 +19,32 @@ import { profitChart, profitAct } from './zisk-graf.js';
 
 // Hoří (Jakub 23. 12.): urgentní maily od Tužky a ručně zapsané urgentní objednávky, hned nahoře na Dnes.
 const CLAUDE = 'pustay.claude@gmail.com';
-function tagger(key, tags, team) {
-  const t = tags[key] || {}, who = t.who || [], open = ui.f.horiTag === key;
-  const picked = team.filter(m => who.includes(m.email));
-  const chip = m => `<button type="button" class="hori-chip ${m.email === CLAUDE ? 'is-claude' : ''}" data-act="hori-who" data-arg="${esc(key)}" data-who="${esc(m.email)}" aria-pressed="${who.includes(m.email)}">${m.email === CLAUDE ? icon('spark', 14) : ''}${esc(m.name)}</button>`;
-  return `<div class="hori-tag">
-    ${(open ? team : picked).map(chip).join('')}
-    ${WRITES && data.horiTag ? `<button type="button" class="hori-chip is-add" data-act="hori-open" data-arg="${esc(key)}" aria-expanded="${open}">${open ? 'Hotovo' : icon('plus', 14) + (picked.length ? '' : 'Označit')}</button>` : ''}
-    ${t.reply ? `<p class="hori-reply">${icon('spark', 14)}<span><b>Claude: zkontrolovat</b>\n${esc(t.reply)}</span></p>` : who.includes(CLAUDE) ? '<p class="hori-wait muted small">Pro Clauda. Automatické zpracování ještě není zapnuté.</p>' : ''}
-  </div>`;
+// Claudova odpověď: 1. řádek = co udělat, pak proč, za „ODPOVĚĎ:“ text pro zákazníka.
+function claudeParts(text) {
+  const [head, reply] = String(text || '').split(/\n\s*ODPOVĚĎ:\s*/);
+  const [todo, ...why] = head.trim().split('\n');
+  return { todo: todo || '', why: why.join('\n').trim(), reply: (reply || '').trim() };
+}
+function tagger(key, t, team) {
+  const who = t.who || [], open = ui.f.horiTag === key;
+  const chip = m => `<button type="button" class="hori-chip" data-act="hori-who" data-arg="${esc(key)}" data-who="${esc(m.email)}" aria-pressed="${who.includes(m.email)}">${m.email === CLAUDE ? icon('spark', 14) : ''}${esc(m.name)}</button>`;
+  return `<div class="hori-tag">${(open ? team : team.filter(m => who.includes(m.email))).map(chip).join('')}
+    ${WRITES && data.horiTag ? `<button type="button" class="hori-chip is-add" data-act="hori-open" data-arg="${esc(key)}" aria-expanded="${open}">${open ? 'Zavřít' : icon('plus', 14) + 'Označit'}</button>` : ''}</div>`;
+}
+// Jedna položka = jeden řádek; po ťuknutí se rozbalí.
+function horiRow({ key, check, title, meta, summary, link, mailId }, tags, team) {
+  const t = tags[key] || {}, open = ui.f.horiRow === key, c = t.reply ? claudeParts(t.reply) : null, forClaude = (t.who || []).includes(CLAUDE);
+  const state = c ? '<span class="hori-state is-ready">Návrh</span>' : forClaude ? '<span class="hori-state">Čeká</span>' : '';
+  return `<li>${check}<button type="button" class="hori-main" data-act="hori-row" data-arg="${esc(key)}" aria-expanded="${open}">
+      <span class="hori-text"><b>${esc(title)}</b><span class="muted small">${meta.filter(Boolean).map(esc).join(' · ')}</span></span>${state}<span class="hori-chev">${icon('chevR', 16)}</span></button>
+    ${open ? `<div class="hori-body">
+      ${c ? `<div class="hori-claude"><b>${esc(c.todo)}</b>${c.why ? `<p>${esc(c.why)}</p>` : ''}${c.reply ? `<p class="hori-quote">${esc(c.reply)}</p>` : ''}
+          ${c.reply && mailId && WRITES ? `<button type="button" class="btn btn-primary" data-act="hori-use" data-arg="${esc(mailId)}" data-key="${esc(key)}">Použít odpověď${icon('arrowR', 16)}</button>` : ''}</div>`
+        : summary ? `<p class="hori-sum">${esc(summary)}</p>` : ''}
+      ${!c && forClaude ? '<p class="muted small hori-wait">Claude to zpracuje při nejbližším běhu, každé 2 hodiny od 8 do 21.</p>' : ''}
+      ${tagger(key, t, team)}
+      ${link ? `<a class="btn btn-sm btn-quiet hori-link" href="${link.href}">${esc(link.label)}${icon('arrowR', 16)}</a>` : ''}
+    </div>` : ''}</li>`;
 }
 function urgentCard() {
   const tags = (data.horiTags ? use('hori-tags', () => data.horiTags()).data : null) || {};
@@ -36,11 +53,9 @@ function urgentCard() {
   const list = ((data.urgentList ? use('gls-urgent', () => data.urgentList()).data : null) || []).filter(u => !u.done);
   if (!data.urgentList && !mails.length) return '';
   const n = mails.length + list.length;
-  const mail = m => `<li><label class="check" title="Vyřešeno"><input type="checkbox" data-change="hori-mail-done" data-arg="${esc(m.id)}" data-k="horim-${esc(m.id)}"><span class="box">${icon('check', 14)}</span><span class="sr">Vyřešeno</span></label>
-      <a class="hori-main" href="#/inbox/${esc(m.id)}" data-el="hori-mail-${esc(m.id)}"><b>${esc(m.todo)}</b>${m.summary ? `<span class="hori-sum">${esc(m.summary)}</span>` : ''}
-      <span class="muted small">${[m.order_name, m.name || m.email, ago(Date.parse(m.at))].filter(Boolean).map(esc).join(' · ')}</span></a>${tagger('m:' + m.id, tags, team)}</li>`;
-  const item = u => `<li><label class="check"><input type="checkbox" data-change="hori-done" data-arg="${u.id}" data-k="hori-${u.id}"><span class="box">${icon('check', 14)}</span><span class="sr">Hotovo</span></label>
-      <span class="hori-main"><b>${esc(u.note || 'Urgentní objednávka')}</b><span class="muted small">${esc(u.order_name)}</span></span>${tagger('u:' + u.id, tags, team)}</li>`;
+  const box = (change, arg, k) => `<label class="check" title="Vyřešeno"><input type="checkbox" data-change="${change}" data-arg="${esc(arg)}" data-k="${k}-${esc(arg)}"><span class="box">${icon('check', 14)}</span><span class="sr">Vyřešeno</span></label>`;
+  const mail = m => horiRow({ key: 'm:' + m.id, check: box('hori-mail-done', m.id, 'horim'), title: m.todo, meta: [m.order_name, m.name || m.email, ago(Date.parse(m.at))], summary: m.summary, mailId: m.id, link: { href: '#/inbox/' + esc(m.id), label: 'Otevřít mail' } }, tags, team);
+  const item = u => horiRow({ key: 'u:' + u.id, check: box('hori-done', u.id, 'hori'), title: u.note || 'Urgentní objednávka', meta: [u.order_name], summary: u.note }, tags, team);
   return `<section class="card a-hori ${n ? 'is-hot' : ''}" data-el="hori" aria-labelledby="h-hori">
     <div class="card-head"><h2 id="h-hori">Hoří</h2><span class="meta">${n ? count(n, 'věc', 'věci', 'věcí') : 'nic nehoří'}</span></div>
     ${n ? `<ul class="hori">${mails.map(mail).join('')}${list.map(item).join('')}</ul>` : ''}
@@ -202,6 +217,16 @@ export default {
   },
   act: {
     'dnes-reload': () => { reload('overview'); reload('gls-mails'); reload('gls-urgent'); reload('hori-tags'); },
+    'hori-row': el => { ui.f.horiRow = ui.f.horiRow === el.dataset.arg ? null : el.dataset.arg; ui.f.horiTag = null; set({}); },
+    'hori-use': async el => {
+      // Text od Claude se jen předvyplní do odpovědi v Inboxu; odešle ho až člověk tlačítkem „Schválit a odeslat“.
+      const id = el.dataset.arg, reply = claudeParts((await data.horiTags())[el.dataset.key]?.reply).reply;
+      const msg = await data.message(id), draft = (msg?.koncepty || []).find(k => k.stav === 'pending' && k.id);
+      if (!draft) return toast('K mailu není koncept k odeslání. Otevřete mail a napište odpověď.', { tone: 'warn', ico: 'alert', ms: 7000 });
+      try { localStorage.setItem('atelier.inbox.edit:' + draft.id, JSON.stringify({ body: reply, at: Date.now() })); } catch { return toast('Text se nepodařilo předvyplnit.', { tone: 'warn', ico: 'alert' }); }
+      delete ui.f.inEdit?.[draft.id];
+      location.hash = '#/inbox/' + id;
+    },
     'hori-open': el => { ui.f.horiTag = ui.f.horiTag === el.dataset.arg ? null : el.dataset.arg; set({}); },
     'hori-who': async el => {
       if (!WRITES || !data.horiTag) return;
