@@ -1,0 +1,43 @@
+// Měření používání a schránka připomínek (23. 12.). Admin se má zlepšovat podle toho, co lidé opravdu otevírají:
+// každé otevření stránky se zapíše (private.admin_usage), připomínka z okna „Něco tu vadí?“ jde do private.admin_feedback.
+// Obojí čte denní úloha, která z toho skládá návrh změn na zkušební adrese.
+import { data } from './data/index.js';
+import { WRITES } from './config.js';
+import { set, toast } from './ui.js';
+import { esc } from './format.js';
+import { icon } from './icons.js';
+
+export const PREVIEW = location.pathname.includes('/nahled/');
+const device = () => (matchMedia('(max-width: 640px)').matches ? 'telefon' : matchMedia('(max-width: 1024px)').matches ? 'tablet' : 'pc');
+let last = '', lastAt = 0;
+
+export function track(screen) {
+  if (!WRITES || !data.usageLog || !screen) return;
+  const now = Date.now();
+  if (screen === last && now - lastAt < 10 * 60e3) return; // stejná stránka se počítá jednou za 10 minut
+  last = screen; lastAt = now;
+  data.usageLog(screen, device(), PREVIEW).catch(() => { /* měření nesmí nikdy rozbít práci v adminu */ });
+}
+
+const m = { text: '', busy: false, screen: '' };
+const html = () => `<div class="layer-back" data-act="modal-cancel"></div>
+  <div class="dialog napad" role="dialog" aria-modal="true" aria-labelledby="napad-t" data-el="pripominka" data-layer>
+    <h2 id="napad-t">Něco tu vadí?</h2>
+    <div class="body"><p class="muted small">Napište, co vás tu zdržuje nebo co chybí. Stačí jedna věta. Přečteme to každý den.</p>
+      <textarea class="input napad-text" rows="4" data-k="napad" placeholder="Třeba: v Inboxu nevidím číslo objednávky" aria-label="Připomínka">${esc(m.text)}</textarea></div>
+    <div class="foot"><button type="button" class="btn btn-primary" data-act="napad-send" ${m.busy ? 'aria-busy="true" disabled' : ''}>${icon('send', 16)}Odeslat</button></div>
+  </div>`;
+
+export const button = () => `<button type="button" class="nav-item nav-napad" data-act="napad" data-el="pripominka-tlacitko">${icon('chat')}<span>Něco tu vadí?</span></button>`;
+
+export const act = {
+  napad: (el, ctx) => { m.text = ''; m.busy = false; m.screen = ctx?.screen || ''; set({ modal: { type: 'napad', html } }); },
+  'napad-send': async () => {
+    const t = (document.querySelector('.napad-text')?.value || '').trim(); m.text = t;
+    if (t.length < 3) return toast('Napište aspoň pár slov.', { ms: 2500 });
+    if (!WRITES || !data.feedbackAdd) { set({ modal: null }); return toast('V ukázce se připomínky neukládají.', { ms: 3000 }); }
+    m.busy = true; set({});
+    try { await data.feedbackAdd(t, m.screen, device()); m.text = ''; set({ modal: null }); toast('Díky, máme to.', { ico: 'check', ms: 2500 }); }
+    catch (e) { m.busy = false; set({}); toast('Připomínku se nepodařilo uložit: ' + (e?.message || e), { ms: 5000 }); }
+  },
+};

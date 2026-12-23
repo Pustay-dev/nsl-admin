@@ -506,6 +506,9 @@ export async function gallery(sessionIds) {
 // Read/unread in Inbox, per signed-in person (admin_user_prefs, max 20 kB): { since, ids: [8-char id prefixes] }.
 export const prefGet = key => rpc('admin_pref_get', { p_key: key });
 export const prefSet = (key, value) => rpc('admin_pref_set', { p_key: key, p_value: value });
+// Měření používání stránek a připomínky týmu (čte je denní úloha, která admin zlepšuje).
+export const usageLog = (screen, device, preview) => rpc('admin_usage_log', { p_screen: screen, p_device: device, p_preview: !!preview });
+export const feedbackAdd = (body, screen, device) => rpc('admin_feedback_add', { p_body: body, p_screen: screen || null, p_device: device || null });
 
 // Inbox: Tužka writes the reply for a whole conversation and proposes the changes the reply promises.
 // Nothing runs here: the steps run in Inbox right before the mail is sent, after the person clicks Odeslat.

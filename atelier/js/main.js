@@ -44,6 +44,7 @@ import { startTasksSync } from './tasks-sync.js';
 import './tray.js';
 import './pull.js'; // spodní panely na telefonu jako v iOS
 import { load as loadCountries, flags as countryFlags } from './zeme.js';
+import { track as trackUse } from './usage.js';
 
 const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat, mini, videa: videaQr, zalohy, navrhy, kalendar };
 // In live modes the counts come from the live overview; sample counts would lie.
@@ -212,6 +213,7 @@ function render() {
     return;
   }
   const r = route(), scr = SCREENS[r.id];
+  trackUse(r.id);
   const ctx = { s: store.get(), r, ui, go };
   // remember focus + inner scroll
   const a = document.activeElement, fk = a?.dataset?.k, sel = a && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
