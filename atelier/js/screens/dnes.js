@@ -25,6 +25,41 @@ function claudeParts(text) {
   const [todo, ...why] = head.trim().split('\n');
   return { todo: todo || '', why: why.join('\n').trim(), reply: (reply || '').trim() };
 }
+// Claude na jedno ťuknutí: označí, spustí a ukazuje průběh, dokud se návrh nevrátí.
+// Skutečný postup běhu neznáme, proužek je odhad podle času a do 100 % nedojede sám.
+const busy = () => (ui.f.horiBusy ||= {});
+const progress = at => (0.04 + 0.88 * (1 - Math.exp(-(Date.now() - at) / 15000))).toFixed(3);
+let ticker = null;
+// Šířka se nastavuje přes JS: CSP stránky zakazuje atribut style.
+const paint = () => { for (const el of document.querySelectorAll('[data-busy]')) { const at = busy()[el.dataset.busy]; if (at) el.style.transform = `scaleX(${progress(at)})`; } };
+function watch() {
+  requestAnimationFrame(paint);
+  if (ticker) return;
+  let i = 0;
+  ticker = setInterval(async () => {
+    paint();
+    if (++i % 3 === 0) {
+      const tags = await data.horiTags().catch(() => null);
+      for (const [key, at] of Object.entries(busy())) {
+        if (tags?.[key]?.reply) { delete busy()[key]; toast('Návrh je hotový', { ico: 'check' }); reload('hori-tags'); }
+        else if (Date.now() - at > 180000) { delete busy()[key]; toast('Claude zatím neodpověděl. Zkuste to za chvíli znovu.', { tone: 'warn', ico: 'alert', ms: 7000 }); set({}); }
+      }
+    }
+    if (!Object.keys(busy()).length) { clearInterval(ticker); ticker = null; }
+  }, 1000);
+}
+async function askClaude(key) {
+  if (busy()[key]) return;
+  busy()[key] = Date.now(); set({}); watch();
+  const fail = why => { delete busy()[key]; toast('Claude se nespustil (' + why + ')', { tone: 'warn', ico: 'alert', ms: 7000 }); set({}); };
+  try {
+    const cur = (await data.horiTags())[key]?.who || [];
+    if (!cur.includes(CLAUDE)) { await data.horiTag(key, [...cur, CLAUDE]); reload('hori-tags'); }
+    const r = await data.horiRun(key);
+    // NOTHING_TO_DO = už běží z dřívějška, jen počkáme na výsledek.
+    if (!r?.started && r?.reason !== 'NOTHING_TO_DO') return fail(r?.reason || 'chyba');
+  } catch (e) { fail(e?.message || 'chyba'); }
+}
 function tagger(key, t, team) {
   const who = t.who || [], open = ui.f.horiTag === key;
   const chip = m => `<button type="button" class="hori-chip" data-act="hori-who" data-arg="${esc(key)}" data-who="${esc(m.email)}" aria-pressed="${who.includes(m.email)}">${m.email === CLAUDE ? icon('spark', 14) : ''}${esc(m.name)}</button>`;
@@ -34,14 +69,16 @@ function tagger(key, t, team) {
 // Jedna položka = jeden řádek; po ťuknutí se rozbalí.
 function horiRow({ key, check, title, meta, summary, link, mailId }, tags, team) {
   const t = tags[key] || {}, open = ui.f.horiRow === key, c = t.reply ? claudeParts(t.reply) : null, forClaude = (t.who || []).includes(CLAUDE);
-  const state = c ? '<span class="hori-state is-ready">Návrh</span>' : forClaude ? '<span class="hori-state">Čeká</span>' : '';
+  const at = !c && busy()[key], canAsk = !c && !at && WRITES && !!data.horiRun;
+  const state = c ? '<span class="hori-state is-ready">Návrh</span>' : forClaude && !canAsk && !at ? '<span class="hori-state">Čeká</span>' : '';
   return `<li>${check}<button type="button" class="hori-main" data-act="hori-row" data-arg="${esc(key)}" aria-expanded="${open}">
       <span class="hori-text"><b>${esc(title)}</b><span class="muted small">${meta.filter(Boolean).map(esc).join(' · ')}</span></span>${state}<span class="hori-chev">${icon('chevR', 16)}</span></button>
+    ${canAsk ? `<button type="button" class="hori-ask" data-act="hori-ask" data-arg="${esc(key)}" aria-label="Zadat Claudovi: ${esc(title)}">${icon('spark', 14)}Claude</button>` : ''}
+    ${at ? `<div class="hori-run" role="status"><span class="small muted">Claude píše návrh…</span><span class="hori-bar"><i data-busy="${esc(key)}"></i></span></div>` : ''}
     ${open ? `<div class="hori-body">
       ${c ? `<div class="hori-claude"><b>${esc(c.todo)}</b>${c.why ? `<p>${esc(c.why)}</p>` : ''}${c.reply ? `<p class="hori-quote">${esc(c.reply)}</p>` : ''}
           ${c.reply && mailId && WRITES ? `<button type="button" class="btn btn-primary" data-act="hori-use" data-arg="${esc(mailId)}" data-key="${esc(key)}">Použít odpověď${icon('arrowR', 16)}</button>` : ''}</div>`
         : summary ? `<p class="hori-sum">${esc(summary)}</p>` : ''}
-      ${!c && forClaude ? '<p class="muted small hori-wait">Claude to zpracuje, návrh se objeví tady.</p>' : ''}
       ${tagger(key, t, team)}
       ${link ? `<a class="btn btn-sm btn-quiet hori-link" href="${link.href}">${esc(link.label)}${icon('arrowR', 16)}</a>` : ''}
     </div>` : ''}</li>`;
@@ -228,18 +265,13 @@ export default {
       location.hash = '#/inbox/' + id;
     },
     'hori-open': el => { ui.f.horiTag = ui.f.horiTag === el.dataset.arg ? null : el.dataset.arg; set({}); },
+    'hori-ask': el => askClaude(el.dataset.arg),
     'hori-who': async el => {
       if (!WRITES || !data.horiTag) return;
       const key = el.dataset.arg, id = el.dataset.who;
       const cur = (await data.horiTags())[key]?.who || [];
-      try {
-        await data.horiTag(key, cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]);
-        // Označený Claude začne hned; když se spuštění nepovede, vezme si položku pravidelný běh.
-        if (id === CLAUDE && !cur.includes(id) && data.horiRun) data.horiRun(key).then(r => {
-          if (r?.started) toast('Claude na tom pracuje', { ico: 'check' });
-          else if (r?.reason !== 'NOTHING_TO_DO') toast('Claude se nespustil (' + (r?.reason || 'chyba') + ')', { tone: 'warn', ico: 'alert', ms: 7000 });
-        }, e => toast('Claude se nespustil: ' + (e?.message || 'chyba'), { tone: 'warn', ico: 'alert', ms: 7000 }));
-      }
+      if (id === CLAUDE && !cur.includes(id) && data.horiRun) return askClaude(key);
+      try { await data.horiTag(key, cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]); }
       catch (e) { toast(e?.message || 'Uložení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
       reload('hori-tags');
     },

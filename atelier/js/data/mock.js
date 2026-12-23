@@ -62,7 +62,7 @@ export const urgentList = () => wait(URG.map(u => ({ ...u })));
 const HORI = { 'm:m2': { who: ['pustay.claude@gmail.com'], reply: 'Poslat správný portrét zdarma\nSprávný obrázek je v galerii objednávky. Dotisk musí potvrdit člověk.\nODPOVĚĎ:\nDobrý den, omlouváme se, správný portrét vám připravíme zdarma.', replied_at: new Date().toISOString() } };
 const HORI_DONE = new Set();
 export const horiDone = (key, done = true) => { done ? HORI_DONE.add(key) : HORI_DONE.delete(key); return wait({ key, done }); };
-export const horiRun = () => wait({ started: true });
+export const horiRun = key => { setTimeout(() => { HORI[key] = { ...HORI[key], reply: 'Zkontrolovat zásilku v GLS\nUkázkový návrh.' }; }, 7000); return wait({ started: true }); };
 export const horiTags = () => wait(structuredClone(HORI));
 export const horiTag = (key, who) => { HORI[key] = { ...HORI[key], who }; return wait({ key, who }); };
 export const urgentMails = () => wait([
