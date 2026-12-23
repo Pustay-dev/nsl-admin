@@ -1,0 +1,23 @@
+/* Videa ke kontrole (videa ze štítku QR): telefon první, video nahoře, Ano/Ne velká tlačítka pod ním. */
+.qrv-mode { margin: 18px 0 0; line-height: 1.5; }
+.qrv-mode svg { display: inline-block; vertical-align: -2px; margin-right: 6px; }
+.qrv-mode .btn { display: inline-flex; margin-left: 4px; min-height: 32px; vertical-align: middle; }
+.qrv-list { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; }
+.qrv-card { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.qrv-player { background: #111; display: flex; justify-content: center; }
+.qrv-player video { width: 100%; max-height: 42vh; aspect-ratio: 9 / 16; object-fit: contain; background: #111; display: block; }
+.qrv-novideo { padding: 40px 16px; color: #bbb; }
+.qrv-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+.qrv-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.qrv-meta .qrv-consent { align-self: flex-start; margin-top: 4px; }
+.qrv-warn { display: flex; gap: 6px; align-items: center; color: var(--bad-700, #b42318); font-weight: 600; font-size: 14px; margin: 0; }
+.qrv-note { margin: 0; }
+.qrv-dl { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-600, inherit); align-self: flex-start; }
+.qrv-btns { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-top: 4px; }
+.qrv-btns .btn { min-height: 52px; font-size: 17px; justify-content: center; }
+.qrv-done { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.qrv-done .grow { flex: 1; }
+@media (max-width: 640px) {
+  .qrv-list { grid-template-columns: 1fr; }
+  .qrv .page-head .actions { width: 100%; }
+}

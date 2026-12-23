@@ -1,0 +1,148 @@
+/* Značka nechsenakreslit.cz admin (18. 12.): logo, oranžové akcenty natvrdo dané ve starších stylech, menu a účet.
+   Načítá se před dark.css, tmavé varianty jsou dole. */
+
+/* ---------- logo ---------- */
+.brand { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: var(--r-ctl); text-decoration: none; position: relative; }
+.brand:focus-visible { box-shadow: var(--ring); outline: 0; }
+.logo-img { display: block; width: 100%; max-width: 188px; height: auto; }
+.logo-d, .logo-fav { display: none; }
+[data-theme="dark"] .logo-l { display: none; }
+[data-theme="dark"] .logo-d { display: block; }
+.brand-rail { flex-direction: column; align-items: flex-start; gap: 2px; padding: 0 var(--s-2); }
+.brand-rail .brand-tag { margin: 0 0 0 4px; font: 600 11px/1 var(--font-text); letter-spacing: .14em; text-transform: uppercase; color: var(--brand-dark, #B84328); }
+.brand-top { flex: 1 1 auto; min-width: 0; padding: 0; }
+.brand-top .logo-img { max-width: 150px; }
+.brand-gate { justify-content: center; }
+.brand-gate .logo-img { max-width: 260px; }
+.gate-brand { display: flex; justify-content: center; }
+@media (max-width: 1024px) {
+  .brand-rail .logo-img, .brand-rail .brand-tag { display: none !important; }
+  .brand-rail .logo-fav { display: block; width: 36px; height: 36px; }
+}
+
+/* ---------- menu ---------- */
+.nav-bare { padding-bottom: var(--s-1); }
+.rail .nav-fold-btn { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.nav-item[aria-current="page"] { background: var(--lilac-100); }
+.nav-item[aria-current="page"]::before { content: ""; position: absolute; left: -10px; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--brand, #EA653F); }
+@media (max-width: 1024px) { .nav-item[aria-current="page"]::before { display: none; } }
+
+/* ---------- akcenty natvrdo ---------- */
+.btn-primary { box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--lilac-600) 50%, transparent); }
+.hero { background: radial-gradient(120% 140% at 100% 0%, var(--lilac-200) 0%, var(--lilac-100) 38%, var(--lilac-50) 100%); box-shadow: var(--s1), inset 0 0 0 1px color-mix(in srgb, var(--lilac-600) 7%, transparent); }
+.vd-send:hover { box-shadow: 0 14px 26px -10px color-mix(in srgb, var(--lilac-600) 70%, transparent); }
+.profit-pill:focus-visible { outline-color: var(--brand, #EA653F); }
+
+/* ---------- účet a hledání nahoře pod logem ---------- */
+.rail-top { display: flex; flex-direction: column; gap: var(--s-2); }
+.rail-top .me-btn { padding: var(--s-2); }
+@media (max-width: 1024px) { .rail-top { align-items: center; width: 100%; } }
+
+/* ---------- účet ---------- */
+.me-btn { width: 100%; border: 1px solid transparent; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit; transition: background var(--t) var(--ease), border-color var(--t) var(--ease); }
+.me-btn:hover { background: var(--mist); border-color: var(--line); }
+.me-btn .me-txt { flex: 1 1 auto; min-width: 0; }
+.me-btn .me-txt b, .me-btn .me-txt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-btn > .i { color: var(--ink-3); flex: none; }
+.av-img { object-fit: cover; padding: 0; }
+.av.av-xl { width: 72px; height: 72px; font-size: 28px; flex: none; }
+@media (max-width: 1024px) { .me-btn { width: auto; padding: 0; } .me-btn > .i, .me-btn .me-txt { display: none; } }
+
+.dialog.ucet { width: min(460px, calc(100vw - 24px)); }
+.ucet .body { display: flex; flex-direction: column; gap: var(--s-5); }
+.ucet form { display: flex; flex-direction: column; gap: var(--s-3); }
+.ucet-foto { display: flex; align-items: center; gap: var(--s-4); }
+.ucet-foto-akce { display: flex; gap: var(--s-2); flex-wrap: wrap; }
+.ucet-foto-akce label { cursor: pointer; }
+.ucet-mail { font-size: var(--fs-14); color: var(--ink-2); padding: 2px 0; word-break: break-all; }
+.ucet-heslo { padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.ucet-heslo h3 { font-size: var(--fs-15); font-weight: 600; }
+.ucet-row { display: flex; justify-content: flex-end; }
+.ucet .foot { display: flex; align-items: center; gap: var(--s-2); }
+@media (max-width: 640px) { .ucet-row .btn { width: 100%; justify-content: center; } }
+
+/* Graf Po dnech: tržby = oranžová značky, reklama modře, ať se ve světlém režimu neslijí. */
+:root:not([data-theme="dark"]) .bar.rev, :root:not([data-theme="dark"]) .sw.rev { background: var(--brand, #EA653F); }
+i.ads, .sw.ads { background: #7FA6F2; }
+i.prod, .sw.prod { background: #D9CFC6; }
+
+/* ---------- vzhled z účtu ---------- */
+.dialog.ucet { max-height: calc(100dvh - 24px); overflow-y: auto; }
+.ucet-vzhled { display: flex; flex-direction: column; gap: var(--s-3); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.ucet-vzhled h3 { font-size: var(--fs-15); font-weight: 600; }
+.ucet-vzhled .seg { align-self: flex-start; flex-wrap: wrap; }
+.ucet-barvy { display: flex; gap: 10px; flex-wrap: wrap; }
+.ucet-barva { width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--sw); cursor: pointer; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08); transition: transform var(--t) var(--ease); }
+.ucet-barva:hover { transform: scale(1.08); }
+.ucet-barva[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--sw); }
+:root[data-density="compact"] { --gap: 12px; --pad: 16px; }
+:root[data-density="compact"] .nav-item { height: 34px; }
+:root[data-density="compact"] .rail { gap: var(--s-4); }
+:root[data-density="compact"] .main { padding-top: var(--s-5); }
+:root[data-font="s"] body { zoom: .92; }
+:root[data-font="l"] body { zoom: 1.1; }
+
+/* Barva akcentu z Můj účet → Vzhled (výchozí oranžová značky je v tokens.css / dark.css). */
+:root[data-accent="malinova"] { --brand: #D6336C; --lilac-600: #D6336C; --lilac-700: #B62B5C; --lilac-50: #FDF5F8; --lilac-100: #FAE7ED; --lilac-200: #F4C6D6; --lilac-300: #E88FAE; }
+:root[data-theme="dark"][data-accent="malinova"] { --brand: #DF608C; --brand-dark: #E788A9; --lilac-600: #DF608C; --lilac-700: #E788A9; --lilac-50: #291C23; --lilac-100: #381E2A; --lilac-200: #522235; --lilac-300: #6A6A73; }
+:root[data-accent="modra"] { --brand: #2F6FDB; --lilac-600: #2F6FDB; --lilac-700: #285EBA; --lilac-50: #F5F8FD; --lilac-100: #E6EEFB; --lilac-200: #C5D7F5; --lilac-300: #8DB0EB; }
+:root[data-theme="dark"][data-accent="modra"] { --brand: #5287E1; --brand-dark: #7DA5E9; --lilac-600: #5287E1; --lilac-700: #7DA5E9; --lilac-50: #1C212C; --lilac-100: #1D283B; --lilac-200: #203456; --lilac-300: #6A6A73; }
+:root[data-accent="zelena"] { --brand: #1F9D6B; --lilac-600: #198057; --lilac-700: #156D4A; --lilac-50: #F4FAF8; --lilac-100: #E4F3ED; --lilac-200: #C0E4D6; --lilac-300: #84C9AE; }
+:root[data-theme="dark"][data-accent="zelena"] { --brand: #1F9D6B; --brand-dark: #57B690; --lilac-600: #1F9D6B; --lilac-700: #57B690; --lilac-50: #1A2423; --lilac-100: #1B2F2A; --lilac-200: #1C4134; --lilac-300: #6A6A73; }
+:root[data-accent="fialova"] { --brand: #6A4BE0; --lilac-600: #6A4BE0; --lilac-700: #5A40BE; --lilac-50: #F8F6FD; --lilac-100: #EDE9FB; --lilac-200: #D5CDF6; --lilac-300: #AD9CEE; }
+:root[data-theme="dark"][data-accent="fialova"] { --brand: #927BE8; --brand-dark: #AD9CEE; --lilac-600: #927BE8; --lilac-700: #AD9CEE; --lilac-50: #201E2D; --lilac-100: #27223C; --lilac-200: #322958; --lilac-300: #6A6A73; }
+:root[data-accent="grafit"] { --brand: #4E4541; --lilac-600: #4E4541; --lilac-700: #423B37; --lilac-50: #F6F6F5; --lilac-100: #EAE9E8; --lilac-200: #CDCBCA; --lilac-300: #9E9996; }
+:root[data-theme="dark"][data-accent="grafit"] { --brand: #8C8684; --brand-dark: #A9A5A3; --lilac-600: #8C8684; --lilac-700: #A9A5A3; --lilac-50: #1E1D20; --lilac-100: #222123; --lilac-200: #2A2728; --lilac-300: #6A6A73; }
+
+/* Profilovka v horní liště na telefonu (místo přepínače režimu). */
+.top-ucet .av { width: 30px; height: 30px; font-size: 13px; }
+
+/* Ikony místo emoji (Jakub 18. 12.): tónovaný kruh v barvě značky. */
+.ct-emo, .th2 .th-emo { background: #FFE6D9; color: #B84328; font-size: 0; }
+.th2 .th-emo.is-angry { background: #FDE2DF; color: #C2352B; }
+.cd-e { display: grid; place-items: center; color: #B84328; font-size: 0; }
+[data-theme="dark"] .ct-emo, [data-theme="dark"] .th2 .th-emo { background: #3A251C; color: #F7A483; }
+[data-theme="dark"] .th2 .th-emo.is-angry { background: #3D1F1C; color: #F29A90; }
+[data-theme="dark"] .cd-e { color: #F7A483; }
+
+
+
+/* Člen týmu jako profilovka místo jména (Jakub 18. 12.) */
+.osoba { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; overflow: hidden; vertical-align: -5px; background: var(--lilac-100, #FFEDE0); color: var(--lilac-700, #B84328); font: 750 10.5px/1 var(--font-text); box-shadow: 0 0 0 1.5px var(--sheet); }
+.osoba img { width: 100%; height: 100%; object-fit: cover; }
+.osoba-t { font-weight: 600; }
+/* ---------- přihlášení a registrace ---------- */
+.gate-card { gap: var(--s-4); }
+.gate-card h1 { font-size: var(--fs-24); }
+.gate-brand { margin-bottom: var(--s-2); }
+.gate-tabs { display: flex; align-self: stretch; }
+.gate-tabs button { flex: 1; }
+.gate-form .btn-primary { justify-content: center; min-height: 48px; }
+.gate .input { min-height: 48px; font-size: 16px; } /* 16 px: iPhone pak při psaní nezvětšuje stránku */
+.gate-out { align-self: center; }
+/* Kód: jedno pole přes 6 políček (vložení i automatické doplnění kódu fungují). Číslice mají stejnou šířku. */
+.otp { --cell: 46px; --gapc: 8px; position: relative; align-self: center; display: grid; grid-template-columns: repeat(6, calc(var(--cell) - var(--gapc))); gap: var(--gapc); height: 58px; }
+.otp > span { border-radius: 12px; background: var(--mist-2); box-shadow: inset 0 0 0 1px var(--line-2); transition: background var(--t) var(--ease), box-shadow var(--t) var(--ease); }
+.otp:focus-within > span { background: var(--lilac-50); box-shadow: inset 0 0 0 1.5px var(--lilac-300); }
+.otp-in { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); caret-color: var(--lilac-600);
+  padding: 0 0 0 calc((var(--cell) - var(--gapc)) / 2 - .3em); font: 600 26px/58px var(--font-text); font-variant-numeric: tabular-nums; letter-spacing: calc(var(--cell) - .6em); }
+.otp-in:disabled { opacity: .6; }
+.gate-steps { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-14); color: var(--ink-2); }
+.gate-steps b { color: var(--ink); }
+.gate-help { border-top: 1px solid var(--line); padding-top: var(--s-3); }
+.gate-help summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: var(--fs-14); font-weight: 500; color: var(--ink-2); list-style: none; }
+.gate-help summary::-webkit-details-marker { display: none; }
+.gate-help[open] summary { margin-bottom: var(--s-2); }
+.gate-help .gate-steps { margin-bottom: var(--s-2); }
+.gate-qr { align-self: center; width: 200px; height: 200px; padding: 8px; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.gate-qr img { display: block; width: 184px; height: 184px; }
+.gate-qr.is-loading { background: var(--mist); }
+.gate-key { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.gate-key code { font: 600 15px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; word-break: break-all; color: var(--ink); }
+.gate-key-akce { display: flex; gap: var(--s-2); flex-wrap: wrap; justify-content: center; }
+@media (max-width: 640px) { .gate { padding: var(--s-4) var(--s-3); place-items: start center; } .gate-card { padding: var(--s-5); } .otp { --cell: 44px; } }
+.otp-in:focus, .otp-in:focus-visible { outline: 0 !important; box-shadow: none !important; }
+.ucet-pristupy { display: flex; flex-direction: column; gap: var(--s-2); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.ucet-pristupy h3 { font-size: var(--fs-15); font-weight: 600; }
+.ucet-req { display: flex; align-items: center; gap: var(--s-2); }
+.ucet-req b, .ucet-req small { display: block; overflow: hidden; text-overflow: ellipsis; }

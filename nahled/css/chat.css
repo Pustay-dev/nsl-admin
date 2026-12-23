@@ -1,0 +1,188 @@
+/* Týmový chat (Jakub 18. 12.): seznam konverzací + vlákno; na telefonu jedno nebo druhé přes celou obrazovku. */
+.chat { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: var(--gap); height: calc(100dvh - 2 * var(--s-6) - 8px); min-height: 420px; }
+.chat-list, .chat-conv { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--s1); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.chat-list-head { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-4) var(--s-4) var(--s-3); }
+.chat-list-head h1 { font-size: var(--fs-24); }
+.chat-threads { flex: 1; overflow-y: auto; padding: 0 var(--s-2) var(--s-2); }
+.ct { display: flex; align-items: center; gap: var(--s-3); padding: 10px var(--s-3); border-radius: 14px; color: var(--ink); text-decoration: none; }
+.ct:hover { background: var(--mist); }
+.ct.is-on { background: var(--lilac-100); }
+.ct-emo { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; background: var(--mist-2); }
+.ct-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ct-top { display: flex; gap: var(--s-2); align-items: baseline; justify-content: space-between; }
+.ct-last { font-size: var(--fs-13); }
+.ct .nav-count { flex: none; background: var(--lilac-600); color: #fff; }
+.chat-none { padding: var(--s-6); text-align: center; }
+.chat-head { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); }
+.chat-head h2 { font-size: var(--fs-20); }
+.chat-head .ct-emo { width: 34px; height: 34px; font-size: 17px; }
+.chat-back { display: none; }
+.chat-msgs { flex: 1; overflow-y: auto; overflow-x: hidden; padding: var(--s-4); display: flex; flex-direction: column; gap: 2px; overscroll-behavior: contain; touch-action: pan-y; --peek: 0px; --pk: 0; }
+.cm-row { position: relative; display: flex; flex-direction: column; }
+.cm-row .cm { transform: translateX(calc(-1 * var(--peek))); }
+.cm-t { position: absolute; right: 0; bottom: 8px; font-size: 11px; color: var(--ink-3); opacity: var(--pk); transform: translateX(calc(64px - var(--peek))); pointer-events: none; }
+.chat-msgs:not(.peeking) .cm-t { visibility: hidden; }
+.peek-snap .cm-row .cm, .peek-snap .cm-t { transition: transform .24s cubic-bezier(.2, .8, .2, 1), opacity .24s; }
+.cm-day { text-align: center; margin: var(--s-3) 0 var(--s-2); }
+.cm-day span { font-size: var(--fs-12); color: var(--ink-3); background: var(--mist); padding: 3px 10px; border-radius: var(--r-pill); }
+.cm { display: flex; align-items: flex-end; gap: var(--s-2); max-width: min(78%, 620px); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.cm .cm-txt { user-select: text; -webkit-user-select: text; }
+@media (pointer: coarse) { .cm .cm-txt { user-select: none; -webkit-user-select: none; } }
+.cm-row:has(.cm:not(.cont)) { margin-top: 8px; }
+.cm-row:has(.cm.cont) .cm-b { border-top-left-radius: 8px; }
+.cm-row.mine:has(.cm.cont) .cm-b { border-top-left-radius: 20px; border-top-right-radius: 8px; }
+.cm.mine { align-self: flex-end; flex-direction: row-reverse; }
+.cm .av, .av-gap { width: 28px; height: 28px; flex: none; }
+.av-img { object-fit: cover; padding: 0; }
+.cm-col { min-width: 0; display: flex; flex-direction: column; }
+.cm-who { font-size: var(--fs-12); color: var(--ink-3); margin: 0 0 2px 10px; }
+.cm-b { position: relative; background: var(--mist); color: var(--ink); border-radius: 20px; padding: 8px 13px; overflow-wrap: anywhere; animation: cm-in .22s ease-out; }
+@keyframes cm-in { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+.cm.mine .cm-b { background: var(--lilac-600); color: #fff; }
+.cm.mine .cm-b a { color: #fff; }
+.cm.temp { opacity: .65; }
+.cm-txt { white-space: pre-wrap; font-size: var(--fs-15); line-height: 1.4; }
+.cm-del { position: absolute; left: -30px; top: 50%; translate: 0 -50%; border: 0; background: var(--sheet); color: var(--ink-3); width: 26px; height: 26px; border-radius: 50%; opacity: 0; cursor: pointer; display: grid; place-items: center; }
+.cm:hover .cm-del, .cm-del:focus-visible { opacity: 1; }
+@media (hover: none) { .cm-del { display: none; } }
+.cm-imgl { display: block; margin: -4px -8px 4px; }
+.cm-img { display: block; max-width: 100%; width: 280px; max-height: 360px; object-fit: cover; border-radius: 14px; background: var(--mist-2); }
+.cm-img-wait { height: 200px; }
+.cm-voice { display: flex; align-items: center; gap: 10px; width: 210px; max-width: 58vw; padding: 2px 0; }
+.vp-btn { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; background: var(--lilac-600); color: #fff; }
+.cm.mine .vp-btn { background: #fff; color: var(--lilac-600); }
+.vp-btn svg:last-child, .is-play .vp-btn svg:first-child { display: none; }
+.is-play .vp-btn svg:last-child { display: block; }
+.vp-btn:disabled { opacity: .5; }
+.vp-bar { flex: 1; height: 4px; border-radius: 2px; background: rgb(0 0 0 / .12); overflow: hidden; }
+.cm.mine .vp-bar { background: rgb(255 255 255 / .35); }
+.vp-fill { display: block; height: 100%; width: 0; background: currentColor; border-radius: 2px; transition: width .25s linear; }
+.vp-t { font-size: 12px; opacity: .8; min-width: 30px; text-align: right; }
+.cm-voice audio { display: none; }
+.cm.mine .muted { color: rgb(255 255 255 / .8); }
+.chat-comp { display: flex; align-items: flex-end; gap: var(--s-2); padding: var(--s-3); border-top: 1px solid var(--line); background: var(--sheet); }
+.chat-in { position: relative; flex: 1; min-width: 0; }
+.chat-in textarea { width: 100%; min-height: 44px; max-height: 160px; resize: none; padding: 11px 44px 11px 14px; border-radius: 22px; line-height: 1.35; font-size: 16px; display: block; }
+.chat-dict { position: absolute; right: 6px; bottom: 6px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: none; color: var(--ink-3); display: grid; place-items: center; cursor: pointer; }
+.chat-dict.is-on { background: var(--lilac-600); color: #fff; }
+.chat-in.is-listening textarea, .chat-in.is-busy textarea { border-color: var(--lilac-600); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lilac-600) 22%, transparent); transition: box-shadow .2s, border-color .2s; }
+.chat-in.is-busy textarea::placeholder { animation: pulse-rec 1.2s infinite; }
+.dict-wave { display: flex; align-items: center; gap: 2px; height: 16px; }
+.dict-wave i { width: 3px; height: 100%; border-radius: 2px; background: currentColor; animation: dict-w .9s ease-in-out infinite; transform-origin: center; }
+.dict-wave i:nth-child(2) { animation-delay: -.6s; } .dict-wave i:nth-child(3) { animation-delay: -.3s; } .dict-wave i:nth-child(4) { animation-delay: -.75s; }
+.is-busy .dict-wave i { animation-duration: 1.6s; opacity: .7; }
+@keyframes dict-w { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+.chat-dict:not(.is-on) .dict-wave { color: var(--lilac-600); }
+.chat-send { width: 44px; height: 44px; border-radius: 50%; flex: none; }
+.chat-comp:has(textarea:placeholder-shown) .chat-send-txt { display: none; }
+.chat-comp:not(:has(textarea:placeholder-shown)) .chat-send-mic { display: none; }
+.chat-comp.is-rec { align-items: center; }
+.rec-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--bad-dot); animation: pulse-rec 1.2s infinite; }
+.rec-time { font-weight: 600; }
+@keyframes pulse-rec { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .cm-b, .dict-wave i { animation: none; } }
+.chat-dlg .cd-emo { display: flex; flex-wrap: wrap; gap: 6px; }
+.cd-e { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--sheet); font-size: 20px; cursor: pointer; }
+.cd-e.is-on { border-color: var(--lilac-600); background: var(--lilac-100); box-shadow: 0 0 0 1px var(--lilac-600); }
+.cd-arch { margin-right: auto; color: var(--bad); }
+@media (max-width: 1024px) { .chat { grid-template-columns: 260px minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .chat { display: block; height: auto; min-height: 0; }
+  .chat.has-open .chat-list { display: none; }
+  .chat:not(.has-open) .chat-conv { display: none; }
+  .chat-list { border: 0; box-shadow: none; background: none; border-radius: 0; overflow: visible; }
+  .chat-list-head { padding: 0 0 var(--s-3); }
+  .chat-threads { overflow: visible; padding: 0; }
+  .ct { padding: 12px var(--s-2); }
+  .chat-back { display: inline-grid; }
+  /* otevřená konverzace = celá obrazovka jako v aplikaci, bez horní a spodní lišty */
+  .chat.has-open .chat-conv { position: fixed; inset: 0; z-index: 40; border: 0; border-radius: 0; box-shadow: none; height: 100dvh; }
+  .chat-head { padding: calc(var(--s-2) + env(safe-area-inset-top)) var(--s-2) var(--s-2); }
+  .chat-comp { padding: var(--s-2) var(--s-2) calc(var(--s-2) + env(safe-area-inset-bottom)); }
+  .chat-msgs { padding: var(--s-3); }
+  .cm { max-width: 84%; }
+  .chat-head h2 { font-size: var(--fs-18); }
+  body.chat-conv-open .tabbar, body.chat-conv-open .topbar, body.chat-conv-open .profit-pill { display: none; }
+}
+.chat-in textarea { scrollbar-width: none; }
+.chat-in textarea::-webkit-scrollbar { display: none; }
+/* fotka bez rámečku bubliny (jako v aplikacích) */
+.cm-b:is(:has(> .cm-imgl), :has(> .cm-img-wait)):not(:has(> .cm-txt)) { background: none; padding: 0; }
+.cm-b:has(> .cm-imgl):not(:has(> .cm-txt)) .cm-imgl { margin: 0; }
+.cm-b:not(:has(> .cm-txt)) .cm-img { border-radius: 20px; }
+
+/* Hlasovka: živá hladina při nahrávání, poslech před odesláním (Jakub 18. 12.) */
+.rec-lv { display: flex; align-items: center; gap: 3px; height: 28px; min-width: 0; overflow: hidden; }
+.rec-lv i { flex: 1 1 0; max-width: 4px; height: 100%; border-radius: 2px; background: var(--brand, #EA653F); transform: scaleY(.12); transition: transform 90ms linear; }
+.rec-stop { width: 44px; height: 44px; border-radius: 50%; flex: none; color: var(--bad, #C22F3A); background: var(--mist); border-color: transparent; }
+.chat-comp.is-vprev { align-items: center; }
+.vd-voice { flex: 1; width: auto; max-width: none; min-width: 0; padding: 4px 12px 4px 4px; border-radius: 22px; background: var(--lilac-50, #FFF7F1); color: var(--brand, #EA653F); }
+.vd-voice .vp-btn { width: 36px; height: 36px; background: var(--brand, #EA653F); }
+.vd-wave { position: relative; flex: 1; min-width: 0; height: 28px; display: flex; align-items: center; gap: 2px; }
+.vd-wave i { flex: 1 1 0; max-width: 4px; height: calc(var(--h) * 100%); border-radius: 2px; background: color-mix(in srgb, var(--brand, #EA653F) 32%, transparent); }
+.vd-on { position: absolute; inset: 0; display: flex; align-items: center; gap: 2px; clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0); transition: clip-path .25s linear; }
+.vd-on i { background: var(--brand, #EA653F); }
+.vd-voice .vp-t { color: var(--ink-2); }
+.chat-comp.is-vprev .chat-send:disabled { opacity: .5; }
+@media (prefers-reduced-motion: reduce) { .rec-lv i, .vd-on { transition: none; } }
+
+/* Konverzace s fotkou a ikonou, profilovky místo jmen, přečtení (Jakub 18. 12.) */
+.ct-photo { object-fit: cover; padding: 0; }
+.ct-mute { display: inline-flex; color: var(--ink-3); margin-left: 4px; vertical-align: -2px; }
+.ct-last { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ct-last .trunc { min-width: 0; }
+.ct-last .i { vertical-align: -2px; }
+.ct-av { width: 18px !important; height: 18px !important; flex: none; font-size: 10px !important; }
+.ct-me { flex: none; color: var(--ink-3); }
+.chat-who { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; padding: 4px 6px 4px 2px; margin: -4px 0; border: 0; border-radius: 14px; background: none; color: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background 160ms; }
+.chat-who:hover { background: var(--mist); }
+.chat-who h2 { margin: 0; font-size: 17px; }
+.cm-seen { display: flex; justify-content: flex-end; gap: 2px; margin: 2px 6px 6px 0; }
+.cm-seen-av { width: 16px !important; height: 16px !important; font-size: 9px !important; box-shadow: 0 0 0 1.5px var(--sheet); animation: seen-in 260ms cubic-bezier(.2, .8, .2, 1); }
+@keyframes seen-in { from { opacity: 0; transform: translateY(-4px) scale(.8); } }
+.cd-top { display: flex; align-items: flex-end; gap: 14px; }
+.cd-pic { position: relative; flex: none; width: 64px; height: 64px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.cd-pic .cd-big { width: 64px; height: 64px; border-radius: 50%; }
+.cd-cam { position: absolute; right: -2px; bottom: -2px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--brand, #EA653F); color: #fff; box-shadow: 0 0 0 2px var(--sheet); }
+.cd-nopic { align-self: flex-start; margin-top: 6px; }
+.chat-dlg .cd-emo { margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
+.cd-e { border-radius: 50%; }
+.cd-note { margin: 10px 0 0; }
+@media (prefers-reduced-motion: reduce) { .cm-seen-av { animation: none; } }
+
+/* Oddělovač „Nové zprávy“: konverzace se otevře tady, když je nových víc než obrazovka (Jakub 18. 12.) */
+.cm-new { display: flex; align-items: center; gap: 10px; margin: 14px 4px 10px; color: var(--lilac-700, #B84328); font: 650 12px/1 var(--font-text); letter-spacing: .01em; }
+.cm-new::before, .cm-new::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, var(--brand, #EA653F) 45%, transparent); }
+/* fotky ve zprávách mají pevný rámeček, aby po načtení neposouvaly konverzaci */
+.cm-img { width: min(240px, 100%); height: auto; max-height: none; aspect-ratio: 4 / 5; }
+.cm-img-wait { width: min(240px, 100%); height: auto; aspect-ratio: 4 / 5; }
+
+/* ---------- hledání ve zprávách ---------- */
+.chat-search { flex: none; max-width: none; display: block; margin: 0 12px 8px; }
+.chat-search .input { width: 100%; }
+.cs-hit { width: 100%; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.cs-snip { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
+.cs-snip mark, .cs-hit mark { background: color-mix(in srgb, var(--brand, #EA653F) 22%, transparent); color: var(--ink); border-radius: 3px; padding: 0 1px; }
+.cs-n { margin: 4px 16px 6px; }
+.cm-row.cm-flash .cm-b { animation: cm-flash 1.5s ease-out; }
+@keyframes cm-flash { 0%, 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand, #EA653F) 55%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+
+/* ---------- hravá zeď fotek: polaroidy lehce nakřivo, po dotyku se srovnají ---------- */
+.mw-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.mw { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 14px 12px; padding: 4px 2px 12px; }
+.mw-it { position: relative; display: block; padding: 6px 6px 0; border: 0; border-radius: 6px; background: #fff; box-shadow: 0 1px 2px rgb(39 33 30 / .12), 0 8px 18px -10px rgb(39 33 30 / .35);
+  cursor: zoom-in; transform: rotate(var(--rot, 0deg)); transition: transform 220ms cubic-bezier(.2, .8, .2, 1); -webkit-tap-highlight-color: transparent; }
+.mw-it:nth-child(4n+1) { --rot: -2.2deg; } .mw-it:nth-child(4n+2) { --rot: 1.6deg; } .mw-it:nth-child(4n+3) { --rot: -.8deg; } .mw-it:nth-child(4n) { --rot: 2.4deg; }
+.mw-it:nth-child(7n+3)::before { content: ""; position: absolute; top: -7px; left: 50%; width: 38px; height: 14px; margin-left: -19px; background: color-mix(in srgb, var(--brand, #EA653F) 30%, #fff 50%); opacity: .8; transform: rotate(-4deg); border-radius: 2px; }
+@media (hover: hover) { .mw-it:hover { transform: rotate(0deg) scale(1.04); } }
+.mw-it:active { transform: rotate(0deg) scale(.97); }
+.mw-it img, .mw-wait { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 2px; background: var(--mist-2); }
+.mw-cap { display: flex; align-items: center; gap: 5px; height: 28px; font: 500 12px/1 var(--font-text); color: #4a403b; min-width: 0; }
+.mw-av { width: 16px !important; height: 16px !important; font-size: 9px !important; flex: none; }
+:root[data-theme="dark"] .mw-it { background: #f4efe9; }
+.ml { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.ml-it { display: flex; gap: 10px; align-items: flex-start; }
+.ml-it .cm-voice { max-width: 320px; background: var(--mist); border-radius: 18px; padding: 6px 10px 6px 6px; }
+.ml-it p { margin: 4px 0 0; }
+.ml-av { width: 28px !important; height: 28px !important; flex: none; }
+@media (prefers-reduced-motion: reduce) { .mw-it { transition: none; } .cm-row.cm-flash .cm-b { animation: none; } }

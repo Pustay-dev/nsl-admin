@@ -1,0 +1,40 @@
+/* Návrhy webu (screens/navrhy.js): nadpis, fotky do strany, pod nimi velká tlačítka variant. */
+.nav-list { display: grid; gap: var(--gap); }
+.nav-card { display: grid; gap: var(--s-4); min-width: 0; max-width: 980px; }
+.nav-h h2 { font-size: var(--fs-24); line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+.nav-sum { margin-top: 6px; color: var(--ink-2); font-size: var(--fs-15); line-height: 1.5; max-width: 68ch; }
+.nav-shots { display: flex; gap: var(--s-3); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; overscroll-behavior-x: contain; margin-inline: calc(var(--pad) * -1); padding: 2px var(--pad) 6px; scroll-padding-inline: var(--pad); }
+.nav-shot { flex: none; scroll-snap-align: start; padding: 0; border: 0; background: none; color: var(--ink-2); font: inherit; cursor: zoom-in; display: grid; gap: 6px; justify-items: start; }
+.nav-shot img, .nav-noimg { display: block; height: 380px; width: auto; border-radius: 12px; border: 1px solid var(--line); background: var(--mist); }
+.nav-noimg { width: 220px; display: grid; place-items: center; }
+.nav-shot:focus-visible img, .nav-opt:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.nav-cap { font-size: var(--fs-13); font-weight: 500; }
+.nav-warn { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--warn-soft); color: var(--ink); font-size: var(--fs-14); line-height: 1.45; }
+.nav-warn > svg { flex: none; color: var(--warn); margin-top: 1px; }
+.nav-opts { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.nav-opt { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; align-content: center; text-align: left; padding: 14px 16px; min-height: 64px; border-radius: 14px; border: 1px solid var(--line-2); background: var(--sheet); color: var(--ink); font: inherit; cursor: pointer; transition: border-color var(--t), background var(--t), transform var(--t); }
+.nav-opt > svg { grid-column: 2; grid-row: 1 / span 2; color: var(--ink-3); }
+.nav-opt > .small { grid-column: 1; color: var(--ink-2); line-height: 1.4; }
+.nav-opt-t { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: var(--fs-15); }
+.nav-opt.is-rec { border-color: var(--brand); background: var(--lilac-50); }
+.nav-opt:active { transform: scale(.985); }
+.nav-opt:disabled { opacity: .6; cursor: default; }
+@media (hover: hover) { .nav-opt:hover:not(:disabled) { border-color: var(--brand); } }
+.nav-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.nav-btns .btn { min-height: 44px; }
+.nav-hint { margin: -6px 0 0; }
+.nav-next { display: grid; gap: 12px; padding: 14px 16px; border-radius: 14px; background: var(--mist); }
+.nav-next p { margin: 0; line-height: 1.5; }
+.nav-foot { display: flex; gap: 4px 16px; align-items: center; flex-wrap: wrap; }
+.nav-foot a { display: inline-flex; gap: 6px; align-items: center; min-height: 36px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+.nav-why summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; align-items: center; }
+.nav-why p { margin: 4px 0 0; color: var(--ink-2); line-height: 1.55; max-width: 68ch; }
+.nav-lb { position: fixed; top: 50%; transform: translateY(-50%); pointer-events: auto; background: var(--sheet); width: 44px; height: 44px; }
+.nav-lb-l { left: 12px; } .nav-lb-r { right: 12px; }
+@media (max-width: 640px) {
+  .nav-h h2 { font-size: var(--fs-20); }
+  .nav-shot img, .nav-noimg { height: 250px; }
+  .navrhy .page-head .seg { display: flex; width: 100%; }
+  .navrhy .page-head .seg button { flex: 1; padding-inline: 4px; }
+  .nav-btns .btn { flex: 1 1 auto; justify-content: center; }
+}
