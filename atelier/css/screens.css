@@ -688,7 +688,7 @@ td.neg { color: var(--bad); }
 .vd-box svg, .vd-links svg, .vd-r svg { flex: none; }
 /* Celý text je vždy k přečtení: dlouhý se posouvá uvnitř, nikdy se neořezává (Jakub 23. 12.). */
 .vd-text { --bg: var(--mist); max-height: min(50vh, 420px); overflow-y: auto; scrollbar-width: thin;
-  background: linear-gradient(transparent, var(--bg) 75%) bottom / 100% 36px no-repeat local, linear-gradient(transparent, color-mix(in srgb, var(--ink) 22%, transparent)) bottom / 100% 14px no-repeat scroll; /* stín dole = je tu ještě text */ font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+  background: linear-gradient(transparent, var(--bg) 75%) 0 calc(100% + 2px) / 100% 38px no-repeat local, linear-gradient(transparent, color-mix(in srgb, var(--ink) 22%, transparent) 80%, transparent) bottom / 100% 14px no-repeat scroll; /* stín dole = je tu ještě text */ font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
 .is-tz .vd-text { --bg: var(--lilac-50); } .vd-steps .vd-text { --bg: var(--sheet); }
 .vd-text.small { font-size: 13px; margin-top: 2px; }
 .vd-think { margin: 0; }
