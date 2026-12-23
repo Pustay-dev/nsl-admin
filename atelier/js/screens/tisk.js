@@ -17,8 +17,9 @@ const ST = {
 const st = () => (ui.f.tisk ||= { v: 'ready', sel: {}, checks: {}, busy: false, q: '', add: '', sort: 'added', dir: 1 });
 const glsUrl = (n, country) => (country === 'SK' ? 'https://gls-group.com/SK/sk/sledovanie-zasielok?match=' : 'https://gls-group.com/CZ/cs/sledovani-zasilek?match=') + encodeURIComponent(n);
 const sizes = x => (x.sizes || []).map(s => `${s.qty > 1 ? s.qty + '× ' : ''}${SIZE[s.size] || s.size}`).join(', ');
-// Adresa jen s číslem (#1697): hromadný výběr ji vynechá, člověk ji po ověření zaškrtne sám.
-const noStreet = x => (x.reasons || []).concat(x.soft || []).some(r => r.startsWith('chybí ulice'));
+// Adresa jen s číslem (#1697) nebo adresa, kterou nepotvrdil Google: hromadný výběr ji vynechá, člověk ji po ověření zaškrtne sám.
+const isAddr = r => /^(chybí ulice|adresa k ověření)/.test(r);
+const noStreet = x => (x.reasons || []).concat(x.soft || []).some(isAddr);
 const hard = x => (x.reasons || []).filter(r => !(x.soft || []).includes(r));
 
 function cutoffLine() {
@@ -140,7 +141,7 @@ function render() {
     ${shown.length ? `<div class="tisk-sort-m" role="group" aria-label="Řazení"><span class="muted small">Řadit:</span>${sortBtn(f, 'num', 'Objednávka')}${sortBtn(f, 'added', 'Přidáno')}</div><div class="table-wrap"><table class="table gls-table"><thead><tr><th></th>${sortTh(f, 'num', 'Objednávka')}<th title="Urgentní">Urg.</th><th>Zákazník</th><th>Plátna</th><th>Stav</th>${sortTh(f, 'added', 'Přidáno')}<th></th></tr></thead>
       <tbody>${groups(shown, f)}</tbody></table></div>` : `<p class="muted gls-none">${ready.length ? 'Nic neodpovídá hledání.' : 'Všechno je odeslané.'}</p>`}
     ${/^#?\d{3,6}$/.test(q) && !shown.some(x => x.name.replace(/\D/g, '') === q.replace(/\D/g, '')) ? `<p class="tisk-addq"><button type="button" class="btn" data-act="tisk-add-q" data-arg="${esc(q.replace(/\D/g, ''))}" ${f.busy ? 'disabled' : ''}>${icon('plus', 18)}Přidat objednávku #${esc(q.replace(/\D/g, ''))}</button></p>` : ''}
-    <p class="muted small gls-foot tisk-explain">Urgentní jsou nahoře a jdou v expresní výrobě. Řazení měníte kliknutím na Objednávka nebo Přidáno, šipka otočí směr. Odesílá se vždy celá vybraná várka najednou. Štítky jdou rozkliknout: zpráva zákazníka otevře Inbox, úprava Kontrolu várky. Žlutý štítek = zákazník psal nebo se obraz měnil: odešle se aktuální obraz a adresa, tak jak jsou teď v adminu. „Chybí ulice“ = ověřte adresu, v obci bez ulic ji zaškrtněte ručně. Červený = nejde odeslat, nejdřív vyřešit. „Nanečisto“ ověří u tiskárny adresu, rozměr a soubor a ukáže cenu, nic se nevytiskne.</p>
+    <p class="muted small gls-foot tisk-explain">Urgentní jsou nahoře a jdou v expresní výrobě. Řazení měníte kliknutím na Objednávka nebo Přidáno, šipka otočí směr. Odesílá se vždy celá vybraná várka najednou. Štítky jdou rozkliknout: zpráva zákazníka otevře Inbox, úprava Kontrolu várky. Žlutý štítek = zákazník psal nebo se obraz měnil: odešle se aktuální obraz a adresa, tak jak jsou teď v adminu. „Chybí ulice“ a „adresa k ověření“ = zkontrolujte adresu, a když je správně, zaškrtněte ji ručně. Červený = nejde odeslat, nejdřív vyřešit. „Nanečisto“ ověří u tiskárny adresu, rozměr a soubor a ukáže cenu, nic se nevytiskne.</p>
   </section></div>`;
 }
 
@@ -244,9 +245,9 @@ const mod = {
       if (offGuard()) return;
       const f = st(), sel = (peek('mge-ready') || []).filter(x => f.sel[x.id]);
       if (!sel.length) return;
-      const soft = sel.filter(x => !x.printed && (x.soft || []).some(r => !r.startsWith('chybí ulice'))), street = sel.filter(noStreet), urg = sel.filter(x => x.urgent), rep = sel.filter(x => x.printed);
+      const soft = sel.filter(x => !x.printed && (x.soft || []).some(r => !isAddr(r))), street = sel.filter(noStreet), urg = sel.filter(x => x.urgent), rep = sel.filter(x => x.printed);
       if (!await confirm({ title: `Odeslat várku: ${count(sel.length, 'objednávka', 'objednávky', 'objednávek')}?`,
-        body: `Tiskárna je hned začne zpracovávat. Potom už nejde změnit adresu ani obraz.${urg.length ? ` Urgentní v expresu: ${urg.length}.` : ''}${soft.length ? ` ${soft.length}× se zákazník ozval nebo se obraz měnil: odejde aktuální stav z adminu.` : ''}${street.length ? ` POZOR, v adrese chybí ulice: ${street.map(x => x.name).join(', ')}. Pošlete jen obce bez ulic.` : ''}${rep.length ? ` POZOR, dotisk (už jednou v tisku): ${rep.map(x => x.name).join(', ')}.` : ''}`, ok: 'Odeslat várku', tone: rep.length ? 'danger' : undefined })) return;
+        body: `Tiskárna je hned začne zpracovávat. Potom už nejde změnit adresu ani obraz.${urg.length ? ` Urgentní v expresu: ${urg.length}.` : ''}${soft.length ? ` ${soft.length}× se zákazník ozval nebo se obraz měnil: odejde aktuální stav z adminu.` : ''}${street.length ? ` POZOR, adresa k ověření: ${street.map(x => x.name).join(', ')}. Pošlete, jen když je adresa správně.` : ''}${rep.length ? ` POZOR, dotisk (už jednou v tisku): ${rep.map(x => x.name).join(', ')}.` : ''}`, ok: 'Odeslat várku', tone: rep.length ? 'danger' : undefined })) return;
       send(sel.map(x => x.id), 'Fulfilment 2.0');
     },
     'tisk-sync': async () => {
