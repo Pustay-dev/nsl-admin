@@ -203,3 +203,16 @@ const NAVRHY = [{ id: 'n1', title: 'Okno „Který portrét chcete na Mini?“',
   thread_url: 'https://claude.ai/code', status: 'new', created_at: new Date(Date.now() - 7200000).toISOString() }];
 export const webProposals = () => wait(structuredClone({ rows: NAVRHY, pending: NAVRHY.filter(p => p.status === 'new').length }));
 export const webProposalDecide = async (id, status, choice) => { Object.assign(NAVRHY.find(p => p.id === id), { status, choice }); return { ok: true }; };
+
+// Kalendář provozu: ukázka pro audit vzhledu.
+const KAL = [['MGE', null, null, null, null, 'nevime', false], ['MGE', null, 1, 1, null, 'nejede', false], ['GLS', 'CZ', null, null, [1, 2, 3, 4, 5], 'jede', true], ['GLS', 'CZ', 1, 3, null, 'nejede', true],
+  ['GLS', 'CZ', 4, 4, null, 'omezene', true], ['GLS', 'SK', null, null, [1, 2, 3, 4, 5], 'jede', false], ['GLS', 'SK', 1, 2, null, 'nejede', true], ['PPL', 'CZ', null, null, [1, 2, 3, 4, 5], 'jede', true],
+  ['PPL', 'SK', null, null, null, 'nevime', false], ['DHL', 'CZ', null, null, null, 'nevime', false], ['DHL', 'SK', null, null, null, 'nevime', false]];
+const kalDay = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+let kalRows = KAL.map(([kdo, zeme, a, b, dny, stav, overeno], i) => ({ id: i + 1, kdo, zeme, datum_od: a == null ? null : kalDay(a), datum_do: b == null ? null : kalDay(b), dny, stav, overeno, overeno_dne: overeno ? kalDay(0) : null,
+  poznamka: 'Ukázková poznámka.', zdroj: 'Ukázkový zdroj', zdroj_url: overeno ? 'https://gls-group.com/' : null, updated_at: '2026-12-23T00:00:00Z' }));
+export const provozKalendar = () => wait({ dnes: kalDay(0), radky: structuredClone(kalRows), dny: [...new Set(KAL.map(k => k[0] + '|' + (k[1] || '')))].flatMap(k => { const [kdo, z] = k.split('|'), zeme = z || null, my = kalRows.filter(r => r.kdo === kdo && r.zeme === zeme);
+  return Array.from({ length: 21 }, (_, n) => { const den = kalDay(n), wd = (new Date(den + 'T12:00:00').getDay() + 6) % 7 + 1, r = my.find(x => x.datum_od && x.datum_od <= den && x.datum_do >= den) || my.find(x => !x.datum_od);
+    return { kdo, zeme, den, stav: r.datum_od || r.stav === 'nevime' ? r.stav : r.dny.includes(wd) ? 'jede' : 'nejede', overeno: r.overeno, poznamka: r.poznamka, radek: r.id }; }); }) });
+export const provozSave = async p => { if (p.id) Object.assign(kalRows.find(r => r.id === p.id), p); else kalRows.push({ ...p, id: Date.now() }); return { ok: true }; };
+export const provozRemove = async id => { kalRows = kalRows.filter(r => r.id !== id); return { ok: true }; };

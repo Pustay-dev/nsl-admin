@@ -793,3 +793,8 @@ export async function webProposals() {
   return { ...d, rows };
 }
 export const webProposalDecide = (id, status, choice) => rpc('admin_web_proposal_decide', { p_id: id, p_status: status, p_choice: choice });
+
+// Kalendář provozu (Jakub 23. 12.): jediná evidence, kdy jede tiskárna a dopravci. Čte ji i Tužka.
+export const provozKalendar = () => rpc('admin_provoz_kalendar');
+export const provozSave = p => rpc('admin_provoz_save', { p });
+export const provozRemove = id => rpc('admin_provoz_remove', { p_id: id });

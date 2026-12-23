@@ -28,6 +28,7 @@ import mini from './screens/mini.js';
 import videaQr from './screens/videa-qr.js';
 import zalohy from './screens/zalohy.js';
 import navrhy from './screens/navrhy.js';
+import kalendar from './screens/kalendar.js';
 import { maybeAsk as pushAsk, initPush } from './push.js';
 import { tabbarHtml, moreHtml as moreSheet, menuScreen, act as mobileAct } from './mobile.js';
 import { gateHtml, act as gateAct } from './screens/prihlaseni.js';
@@ -44,7 +45,7 @@ import './tray.js';
 import './pull.js'; // spodní panely na telefonu jako v iOS
 import { load as loadCountries, flags as countryFlags } from './zeme.js';
 
-const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat, mini, videa: videaQr, zalohy, navrhy };
+const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat, mini, videa: videaQr, zalohy, navrhy, kalendar };
 // In live modes the counts come from the live overview; sample counts would lie.
 const liveInbox = () => { const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
 // Fulfilment (Jakub 18. 12.): sekce výroby a odbavení v jedné rozbalovací skupině, nově s Fulfilment 2.0 (tisk přes API).
@@ -62,6 +63,7 @@ const NAV = [
     { id: 'varka', label: 'Kontrola várky', icon: 'stack', key: 'v', count: () => (LIVE ? (peek('overview')?.vyroba?.awaiting_qc || 0) : data.items ? 0 : store.batchQueue().length) },
     { id: 'objednavky', label: 'Objednávky', icon: 'box', key: 'o' },
     { id: 'gls', label: 'GLS', icon: 'truck', key: 'l' },
+    { id: 'kalendar', label: 'Kalendář provozu', icon: 'calendar', key: 'j' },
   ] },
   { group: 'Zákazníci', fold: true, items: [
     { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' },
