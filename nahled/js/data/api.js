@@ -816,6 +816,25 @@ export async function webProposals() {
 }
 export const webProposalDecide = (id, status, choice) => rpc('admin_web_proposal_decide', { p_id: id, p_status: status, p_choice: choice });
 
+// Požadavky na vývoj adminu (24. 12.): fronta v databázi, práci a nasazení řídí Edge admin-vyvoj. Jen vlastník.
+const DEV_ERR = { DEV_EMPTY: 'Napište aspoň pár slov.', DEV_TOO_LONG: 'Je to moc dlouhé, zkraťte to.', DEV_BAD_STATE: 'Stav se mezitím změnil. Obnovte stránku.', DEV_NOT_FOUND: 'Požadavek neexistuje.', DEV_NOTE_REQUIRED: 'Napište, co má být jinak.', SIGN_IN: 'Přihlaste se znovu.' };
+const dev = p => p.catch(e => { throw DEV_ERR[e?.code] ? new Error(DEV_ERR[e.code]) : e; });
+export async function devRequests() {
+  const d = await dev(rpc('admin_dev_requests'));
+  const rows = await Promise.all((d?.rows || []).map(async r => ({ ...r, shots: await Promise.all((r.shots || []).map(async x => ({ ...x, url: await signed(x.path, 'web-proposals').catch(() => null) }))) })));
+  return { ...d, rows };
+}
+export const devRequestAdd = (body, screen, device) => dev(rpc('admin_dev_request_add', { p_body: body, p_screen: screen, p_device: device }));
+export const devRequestSet = (id, action, note = null) => dev(rpc('admin_dev_request_set', { p_id: id, p_action: action, p_note: note }));
+export async function devCall(action, id = null) {
+  const session = (await (await sb()).auth.getSession()).data.session;
+  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  const r = await fetch(SUPABASE_URL + '/functions/v1/admin-vyvoj', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ action, id }) });
+  const d = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(DEV_ERR[d?.error] || d?.error || 'Chyba (HTTP ' + r.status + ').');
+  return d;
+}
+
 // Kalendář provozu (Jakub 23. 12.): jediná evidence, kdy jede tiskárna a dopravci. Čte ji i Tužka.
 export const provozKalendar = () => rpc('admin_provoz_kalendar');
 export const provozSave = p => rpc('admin_provoz_save', { p });

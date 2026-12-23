@@ -7,7 +7,7 @@ import { set, toast } from './ui.js';
 import { esc } from './format.js';
 import { icon } from './icons.js';
 
-export const PREVIEW = location.pathname.includes('/nahled/');
+export const PREVIEW = /\/(nahled|pozadavek)\//.test(location.pathname);
 const device = () => (matchMedia('(max-width: 640px)').matches ? 'telefon' : matchMedia('(max-width: 1024px)').matches ? 'tablet' : 'pc');
 let last = '', lastAt = 0;
 

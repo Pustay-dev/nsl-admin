@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 
 const OUT = process.argv[2] || '/tmp/mobil-audit';
 const BASE = process.env.AUDIT_URL || 'http://localhost:8765/atelier/?data=mock';
-const ROUTES = (process.argv[3] || 'dnes,chat,tuzka,tisk,varka,objednavky,gls,inbox,zakaznici,zed,zpetna-vazba,finance,provoz,styly,kukatko,menu').split(',');
+const ROUTES = (process.argv[3] || 'dnes,chat,tuzka,tisk,varka,objednavky,gls,inbox,zakaznici,zed,zpetna-vazba,finance,provoz,styly,kukatko,pozadavky,menu').split(',');
 const DEVICES = { 'iphone-se': devices['iPhone SE'], 'iphone-15': devices['iPhone 15 Pro'], pocitac: { viewport: { width: 1440, height: 900 } } };
 
 // Běží uvnitř stránky: vrátí seznam nálezů pro aktuální obrazovku.

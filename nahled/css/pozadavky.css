@@ -1,0 +1,23 @@
+/* Požadavky (screens/pozadavky.js). Karty, fotky a tlačítka sdílí s Návrhy webu (navrhy.css). */
+.pozadavky { display: grid; gap: var(--gap); }
+.poz-form { display: grid; gap: var(--s-4); max-width: 980px; }
+.poz-form .textarea { min-height: 112px; }
+.poz-form label { font-size: var(--fs-15); font-weight: 600; color: var(--ink); }
+.poz-h { margin: 0 0 var(--s-3); font-size: var(--fs-15); font-weight: 600; color: var(--ink-2); }
+.poz-card h2 { font-size: var(--fs-20); overflow-wrap: anywhere; white-space: pre-line; }
+.poz-top { display: flex; gap: 10px; align-items: center; margin: 0 0 8px; }
+.poz-more summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--ink-2); font-size: var(--fs-14); font-weight: 500; }
+.poz-more p { margin: 0 0 8px; line-height: 1.55; max-width: 68ch; overflow-wrap: anywhere; white-space: pre-line; }
+.poz-more pre { margin: 0 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.poz-checks { display: flex; gap: 6px 14px; flex-wrap: wrap; }
+.poz-checks > span { display: inline-flex; gap: 5px; align-items: center; }
+.poz-checks .is-ok svg { color: var(--ok); } .poz-checks .is-bad { color: var(--bad); }
+.poz-sql { display: grid; gap: 8px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--warn); background: var(--warn-soft); }
+.poz-sql p { margin: 0; line-height: 1.5; }
+.poz-sql-h { display: flex; gap: 10px; align-items: center; } .poz-sql-h svg { flex: none; color: var(--warn); }
+.poz-sql .btn { justify-self: start; min-height: 44px; }
+.poz-rec, .poz-rec:hover { background: var(--bad-soft); color: var(--bad); }
+.poz-edit .textarea { min-height: 88px; }
+.poz-done > summary { font-size: var(--fs-15); font-weight: 600; }
+.poz-more > summary::after { content: ''; flex: none; width: 7px; height: 7px; margin: -3px 0 0 10px; border: solid var(--ink-3); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform var(--t); }
+.poz-more[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }

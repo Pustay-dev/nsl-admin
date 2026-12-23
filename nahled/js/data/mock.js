@@ -224,3 +224,18 @@ export const provozRemove = async id => { kalRows = kalRows.filter(r => r.id !==
 const GLS_TODO = [{ kde: 'GLS', stav: 'dopravce', tiskarna: 'MGE', mge_id: 'MGE0000001', cislo_baliku: '90000000001', lze_zrusit_u_mge: false }];
 export const shipState = async n => wait({ zasilky: [], ceka_na_tisk: [], zmena_adresy_zbyva: n === '1151' ? GLS_TODO : [] });
 export const addressTodos = async () => wait([{ id: 'adr-1', cislo: '#1151', shopify: 'done', zbyva: GLS_TODO, adresa: { name: 'Jana Ukázková', address1: 'Vzorová 31', city: 'Brno', zip: '602 00', country_code: 'CZ', phone: '777 000 000' } }]);
+
+// Požadavky na vývoj adminu: ukázka pro audit vzhledu.
+const devAt = m => new Date(Date.now() - m * 60e3).toISOString();
+const DEV_OK = { kod: { ok: true, text: 'Změna je malá a dělá jen to, co má.' }, bezpecnost: { ok: true, text: 'Bez nových přístupů a cizích adres.' }, soukromi: { ok: true, text: 'Neukazuje žádná nová data zákazníků.' } };
+const DEV = [
+  { id: 6, body: 'V Objednávkách chci filtr na expres.', status: 'building', run_at: devAt(4), updated_at: devAt(4) },
+  { id: 5, body: 'Chci si u objednávky uložit vlastní štítek.', title: 'Vlastní štítek u objednávky', summary: 'V detailu objednávky přibylo pole Štítek. Uloží se a vidí ho celý tým.', status: 'ready', preview: true, review: { ...DEV_OK, databaze: { ok: true, text: 'Přidává jednu novou tabulku. Nic nemaže ani nemění.' } }, tests: 'Uložení, smazání, telefon i počítač.', sql: 'create table private.order_labels (order_id text primary key, label text not null);', sql_status: 'pending', flags: ['Přidává novou tabulku v databázi.'], shots: [], run_at: devAt(50), updated_at: devAt(20), pr_number: 2 },
+  { id: 4, body: 'Když klinknu na položku v menu na straně, stránka vyskočí nahoru.', title: 'Menu na Kukátku neskáče nahoru', summary: 'Po kliknutí v bočním menu zůstane stránka tam, kde jste byli.', status: 'ready', preview: true, review: DEV_OK, tests: 'Kliknutí na všechny položky, telefon i počítač.', shots: [{ path: 'a', url: '_test/telefon.webp', label: 'Před' }, { path: 'b', url: '_test/maly-telefon.webp', label: 'Po' }], run_at: devAt(90), updated_at: devAt(35), pr_number: 1, build_url: 'https://claude.ai/code', review_url: 'https://claude.ai/code' },
+  { id: 3, body: 'Přidej tlačítko, které vrátí zákazníkovi peníze.', title: 'Vrácení peněz z adminu', summary: 'Vratky odsud měnit nejde. Napište to do hlavního chatu, tam se to udělá s vaším souhlasem.', status: 'blocked', updated_at: devAt(300) },
+  { id: 2, body: 'Větší písmo v Kalendáři.', title: 'Větší písmo v Kalendáři', summary: 'Dny a poznámky jsou o stupeň větší.', status: 'live', review: DEV_OK, updated_at: devAt(1500) },
+].map(r => ({ email: 'ukazka', flags: null, shots: [], ...r }));
+export const devRequests = () => wait(structuredClone({ rows: DEV, pending: DEV.filter(r => r.status === 'ready').length }));
+export const devRequestAdd = async body => { DEV.unshift({ id: DEV[0].id + 1, body, status: 'new', shots: [], updated_at: devAt(0) }); return DEV[0].id; };
+export const devRequestSet = async (id, action, note) => { const r = DEV.find(x => x.id === id); Object.assign(r, action === 'sql_ok' ? { sql_status: 'approved' } : { status: action === 'reject' ? 'rejected' : 'new', note }, { updated_at: devAt(0) }); return r; };
+export const devCall = async (action, id) => { const r = DEV.find(x => x.id === id); if (r && action === 'approve') r.status = 'live'; if (r && action === 'revert') r.status = 'reverted'; return { ok: true }; };

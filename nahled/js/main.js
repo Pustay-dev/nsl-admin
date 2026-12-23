@@ -29,6 +29,7 @@ import videaQr from './screens/videa-qr.js';
 import zalohy from './screens/zalohy.js';
 import navrhy from './screens/navrhy.js';
 import kalendar from './screens/kalendar.js';
+import pozadavky, { waiting as devWaiting, isOwner } from './screens/pozadavky.js';
 import { maybeAsk as pushAsk, initPush } from './push.js';
 import { tabbarHtml, moreHtml as moreSheet, menuScreen, act as mobileAct } from './mobile.js';
 import { gateHtml, act as gateAct } from './screens/prihlaseni.js';
@@ -46,7 +47,7 @@ import './pull.js'; // spodní panely na telefonu jako v iOS
 import { load as loadCountries, flags as countryFlags } from './zeme.js';
 import { track as trackUse, button as napadBtn, act as usageAct, PREVIEW } from './usage.js';
 
-const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat, mini, videa: videaQr, zalohy, navrhy, kalendar };
+const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat, mini, videa: videaQr, zalohy, navrhy, kalendar, pozadavky };
 // In live modes the counts come from the live overview; sample counts would lie.
 const liveInbox = () => { const n = waitingCount(); if (n != null) return n; const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
 // Fulfilment (Jakub 18. 12.): sekce výroby a odbavení v jedné rozbalovací skupině, nově s Fulfilment 2.0 (tisk přes API).
@@ -69,6 +70,7 @@ const NAV = [
     { id: 'chat', label: 'Chat', icon: 'chat', key: 'c' },
     { id: 'tuzka', label: 'Tužka', icon: 'pencil', key: 't' },
     { id: 'navrhy', label: 'Návrhy webu', icon: 'image', key: 'n', count: () => (LIVE && data.webProposals ? use('web-proposals', () => data.webProposals()).data?.pending || 0 : 0) },
+    { id: 'pozadavky', label: 'Požadavky', icon: 'spark', key: 'e', get hidden() { return !isOwner(); }, count: devWaiting },
   ] },
   { group: 'Firma', items: [
     { id: 'finance', label: 'Peníze', icon: 'coins', key: 'f' },
@@ -106,6 +108,7 @@ const ALL = [HOME, ...NAV.flatMap(g => g.items.flatMap(flat))]; // HOME is not i
 const route = () => routeOf(SCREENS);
 
 const navItem = (n, cur) => {
+  if (n.hidden) return '';
   const c = n.tabs ? n.tabs.reduce((x, t) => x + (t.count?.() || 0), 0) : n.count?.() || 0, dot = n.dot?.(), on = cur === n.id || !!n.tabs?.some(t => t.id === cur);
   return `<a class="nav-item" href="#/${n.id}" data-el="nav-${n.id}" title="${esc(n.label)}" ${on ? 'aria-current="page"' : ''}>${icon(n.icon)}<span>${esc(n.label)}</span>${c ? `<span class="nav-count" aria-label="${c} čeká">${c}</span>` : dot ? '<span class="nav-dot" aria-label="Pozor"></span>' : ''}</a>`;
 };
@@ -138,7 +141,7 @@ function shell(r, body) {
       <button type="button" class="btn btn-icon btn-quiet" data-act="palette" aria-label="Hledat a příkazy">${icon('search')}</button>
       ${accountIcon()}
       <button type="button" class="btn btn-icon btn-quiet" data-act="help" aria-label="Klávesové zkratky">${icon('keyboard')}</button></header>
-    <main class="main" id="main" data-el="obsah">${PREVIEW ? `<div class="nahled-pruh" data-el="zkusebni-verze">${icon('eye', 16)}<span><b>Zkušební verze.</b> Data jsou živá, změny se ukládají doopravdy.</span><a class="link" href="../atelier/">Zpět do běžného adminu</a></div>` : ''}${LIVE && !CONNECTED.includes(r.id) ? `<div class="demo-banner" data-el="ukazkova-data">${icon('eye', 18)}<span>Tahle obrazovka zatím ukazuje <b>ukázková data</b>. Na živá data je napojeno: ${ALL.filter(n => CONNECTED.includes(n.id)).map(n => esc(n.label)).join(', ')}.</span></div>` : ''}${tabStrip(r.id)}${body}</main>
+    <main class="main" id="main" data-el="obsah">${PREVIEW ? `<div class="nahled-pruh" data-el="zkusebni-verze">${icon('eye', 16)}<span><b>Zkušební verze.</b> Data jsou živá, změny se ukládají doopravdy.</span><a class="link" href="${location.pathname.includes('/pozadavek/') ? '../' : ''}../atelier/">Zpět do běžného adminu</a></div>` : ''}${LIVE && !CONNECTED.includes(r.id) ? `<div class="demo-banner" data-el="ukazkova-data">${icon('eye', 18)}<span>Tahle obrazovka zatím ukazuje <b>ukázková data</b>. Na živá data je napojeno: ${ALL.filter(n => CONNECTED.includes(n.id)).map(n => esc(n.label)).join(', ')}.</span></div>` : ''}${tabStrip(r.id)}${body}</main>
     ${tabbarHtml(r, ALL)}
   </div>`;
 }
