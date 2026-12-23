@@ -235,7 +235,10 @@ export default {
       try {
         await data.horiTag(key, cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]);
         // Označený Claude začne hned; když se spuštění nepovede, vezme si položku pravidelný běh.
-        if (id === CLAUDE && !cur.includes(id) && data.horiRun) data.horiRun(key).then(r => { if (r?.started) toast('Claude na tom pracuje', { ico: 'check' }); }, () => {});
+        if (id === CLAUDE && !cur.includes(id) && data.horiRun) data.horiRun(key).then(r => {
+          if (r?.started) toast('Claude na tom pracuje', { ico: 'check' });
+          else if (r?.reason !== 'NOTHING_TO_DO') toast('Claude se nespustil (' + (r?.reason || 'chyba') + ')', { tone: 'warn', ico: 'alert', ms: 7000 });
+        }, e => toast('Claude se nespustil: ' + (e?.message || 'chyba'), { tone: 'warn', ico: 'alert', ms: 7000 }));
       }
       catch (e) { toast(e?.message || 'Uložení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
       reload('hori-tags');
