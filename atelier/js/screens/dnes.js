@@ -2,7 +2,7 @@
 // then everything else that needs a person (each row can be discussed with Tužka), three numbers and the latest work.
 import * as store from '../store.js';
 import { ui, set, toast, empty, confirm } from '../ui.js';
-import { esc, num, count, pct, weekday, dateLong, NB } from '../format.js';
+import { esc, num, count, pct, ago, weekday, dateLong, NB } from '../format.js';
 import { osoba } from '../ucet.js';
 import { icon } from '../icons.js';
 import { artPrinted, artDone, artSearch } from '../art.js';
@@ -16,6 +16,33 @@ import { capitalCard, capitalAct } from './capital.js';
 document.addEventListener('input', e => { if (e.target.matches?.('.task-new [name=title]')) ui.f.taskNew = e.target.value; });
 import { projectCard, payoutsCard, payoutAct } from './project.js';
 import { profitChart, profitAct } from './zisk-graf.js';
+
+// Hoří (Jakub 23. 12.): urgentní maily od Tužky a ručně zapsané urgentní objednávky, hned nahoře na Dnes.
+function urgentCard() {
+  const mails = (data.urgentMails ? use('gls-mails', () => data.urgentMails()).data : null) || [];
+  const list = ((data.urgentList ? use('gls-urgent', () => data.urgentList()).data : null) || []).filter(u => !u.done);
+  if (!data.urgentList && !mails.length) return '';
+  const n = mails.length + list.length;
+  const mail = m => `<li><a class="hori-main" href="#/inbox/${esc(m.id)}" data-el="hori-mail-${esc(m.id)}"><b>${esc(m.todo)}</b>
+      <span class="muted small">${[m.order_name, m.name || m.email, ago(Date.parse(m.at))].filter(Boolean).map(esc).join(' · ')}</span></a></li>`;
+  const item = u => `<li><label class="check"><input type="checkbox" data-change="hori-done" data-arg="${u.id}" data-k="hori-${u.id}"><span class="box">${icon('check', 14)}</span><span class="sr">Hotovo</span></label>
+      <span class="hori-main"><b>${esc(u.note || 'Urgentní objednávka')}</b><span class="muted small">${esc(u.order_name)}</span></span></li>`;
+  return `<section class="card a-hori ${n ? 'is-hot' : ''}" data-el="hori" aria-labelledby="h-hori">
+    <div class="card-head"><h2 id="h-hori">Hoří</h2><span class="meta">${n ? count(n, 'věc', 'věci', 'věcí') : 'nic nehoří'}</span></div>
+    ${n ? `<ul class="hori">${mails.map(mail).join('')}${list.map(item).join('')}</ul>` : ''}
+    <div class="hori-foot">${WRITES && data.urgentSave ? `<form class="hori-new" data-submit="hori-add">
+      <input class="input hori-num" name="order" data-k="hori-order" value="${esc(ui.f.horiOrder || '')}" placeholder="Číslo" aria-label="Číslo objednávky" autocomplete="off" maxlength="40">
+      <input class="input grow" name="note" data-k="hori-note" value="${esc(ui.f.horiNote || '')}" placeholder="Co je potřeba" aria-label="Co je potřeba" autocomplete="off" maxlength="2000">
+      <button class="btn btn-icon btn-soft" aria-label="Přidat do Hoří">${icon('plus', 18)}</button></form>` : ''}
+      <a class="btn btn-sm btn-quiet" href="#/gls" data-act="hori-all">Všechny objednávky${icon('arrowR', 16)}</a></div>
+  </section>`;
+}
+document.addEventListener('input', e => { if (e.target.matches?.('.hori-new [name=order]')) ui.f.horiOrder = e.target.value; if (e.target.matches?.('.hori-new [name=note]')) ui.f.horiNote = e.target.value; });
+
+async function horiSave(args, ok) {
+  try { await data.urgentSave(...args); toast(ok); reload('gls-urgent'); return true; }
+  catch (e) { toast(e?.message || 'Uložení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); reload('gls-urgent'); return false; }
+}
 
 const greet = h => (h < 10 ? 'Dobré ráno' : h < 18 ? 'Dobrý den' : 'Dobrý večer');
 
@@ -124,10 +151,10 @@ function kpiCards(o) {
 function workCard(o) {
   const w = o.aktivita || [];
   return `<section class="card a-ops" data-el="posledni-prace" aria-labelledby="h-work">
-    <div class="card-head"><h2 id="h-work">Poslední práce</h2><span class="meta">po hodinách, 4 dny</span></div>
+    <details class="done-list"${ui.f.workOpen ? ' open' : ''}><summary data-act="work-toggle">${icon('chevR', 16)}<h2 id="h-work">Poslední práce</h2></summary>
     ${w.length ? `<ul class="work">${w.map(a => `<li><span class="muted tiny tnum">${tShort(a.kdy)}</span><span class="grow"><span>${num(a.n)}× ${esc((CO[a.co] || a.co).toLowerCase())}</span><span class="muted tiny"> · </span>${osoba(a.kdo)}</span><span class="badge ${a.typ === 'podpora' ? 'lilac' : 'neutral'}">${a.typ === 'podpora' ? 'Podpora' : 'Výroba'}</span></li>`).join('')}</ul>`
       : `<p class="muted small">${o.approx ? 'Historie práce zatím jde vidět jen v artifactu Ateliér.' : 'Za poslední 4 dny žádná zaznamenaná práce.'}</p>`}
-  </section>`;
+    </details></section>`;
 }
 
 async function refundAct(el, outcome) {
@@ -156,11 +183,19 @@ export default {
     const lede = `${greet(new Date(n).getHours())}. ${msgs ? `<b>${count(msgs, 'zpráva čeká', 'zprávy čekají', 'zpráv čeká')}</b> v${NB}podpoře.` : q ? '' : 'Všechno je vyřízené.'}${late ? ` <span class="lede-warn">${icon('alert', 16)}${count(late, 'objednávka', 'objednávky', 'objednávek')} bez čísla GLS déle než ${o.approx ? 'týden' : '5' + NB + 'dní'}.</span>` : ''}`;
     return `<div class="page dnes">${head(lede)}
       ${res.error ? `<div class="note warn">${icon('alert', 18)}<p><b>Obnovení se nepovedlo:</b> ${esc(res.error.message)} Zobrazuji poslední načtený stav.</p></div>` : ''}
-      <div class="dnes-grid">${heroCard(o)}${todoCard(o)}<div class="a-side">${focusCard()}${projectCard()}${capitalCard()}${payoutsCard()}</div>${kpiCards(o)}${profitChart()}${workCard(o)}</div>
+      <div class="dnes-grid">${urgentCard()}${heroCard(o)}${todoCard(o)}<div class="a-side">${focusCard()}${projectCard()}${capitalCard()}${payoutsCard()}</div>${kpiCards(o)}${profitChart()}${workCard(o)}</div>
     </div>`;
   },
   act: {
-    'dnes-reload': () => reload('overview'),
+    'dnes-reload': () => { reload('overview'); reload('gls-mails'); reload('gls-urgent'); },
+    'work-toggle': () => { ui.f.workOpen = !ui.f.workOpen; set({}); },
+    'hori-done': el => horiSave([el.dataset.arg, null, null, true], 'Hotovo'),
+    'hori-add': async form => {
+      const order = form.order.value.trim(), note = form.note.value.trim();
+      if (!order) { form.order.focus(); return toast('Doplňte číslo objednávky.', { tone: 'warn', ico: 'alert' }); }
+      if (await horiSave([null, order, note, null], 'Přidáno')) { ui.f.horiOrder = ui.f.horiNote = ''; set({}); }
+    },
+    'hori-all': () => { (ui.f.gls ||= { b: 'all', q: '', v: 'urgent' }).v = 'urgent'; location.hash = '#/gls'; },
     discuss: el => discuss(el.dataset.arg),
     'task-pin': el => { const t = store.get().tasks.find(x => x.id === el.dataset.arg); store.actions.pinTask(t.id); toast(t.pinned ? 'Úkol připnut nahoru' : 'Úkol odepnut', { undo: true, ico: 'pin', ms: 3500 }); },
     'task-remove': el => { store.actions.removeTask(el.dataset.arg); toast('Úkol smazán', { undo: true, ico: 'trash' }); },

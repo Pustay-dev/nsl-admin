@@ -3,6 +3,7 @@
 Produkce = větev **gh-pages** (admin.pustay.cz). Nový admin je ve složce `atelier/` (statický, bez buildu, ES moduly). `main` je zastaralý, nenahrazovat jím gh-pages.
 
 ## Než něco změníš ve vzhledu
+- Tmavé téma je hlavní (Jakub 23. 12.): navrhuj a ověřuj nejdřív v něm, světlé nerozbij.
 - Telefon je hlavní zařízení (Jakub 18. 12.). Desktop smíš vylepšovat taky, jen ho nerozbít.
 - Pravidla: první obrazovka = nadpis, jedno číslo, jedna hlavní akce; vysvětlivky schovat; žádné emoji, ikony z `js/icons.js`; barva značky #EA653F; texty česky, krátce, vykat zákazníkům.
 - Pop-upy zavírá křížek, na mobilu na střed, pole se samo nefokusuje.
