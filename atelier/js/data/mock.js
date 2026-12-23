@@ -83,6 +83,7 @@ const MGE_READY = [
   { id: '9002', num: 1613, mail: 'open', mail_msg: 'm1', name: '#1613', customer: 'Peter Horváth', city: 'Žilina', country: 'SK', paid_at: '2026-12-17T18:40:00Z', items: 2, sizes: [{ size: '20x30', qty: 2 }], unsupported: false, reasons: ['zákazník psal mail'], soft: ['zákazník psal mail'] },
   { id: '9003', num: 1614, name: '#1614', customer: 'Eva Malá', city: 'Brno', country: 'CZ', paid_at: '2026-12-17T19:11:00Z', items: 1, sizes: [{ size: '90x135', qty: 1 }], unsupported: true, reasons: [], soft: [] },
   { id: '9004', num: 1615, mail: 'answered', mail_msg: 'm2', name: '#1615', customer: 'Tomáš Černý', city: 'Ostrava', country: 'CZ', paid_at: '2026-12-17T20:30:00Z', items: 1, sizes: [{ size: '60x90', qty: 1 }], unsupported: false, reasons: ['chybí číslo domu'], soft: [] },
+  { id: '9005', num: 1616, name: '#1616', customer: 'Mária Kováčová', city: 'Nitra', country: 'SK', paid_at: '2026-12-17T20:40:00Z', items: 1, sizes: [{ size: '60x40', qty: 1 }], unsupported: false, reasons: ['chybí ulice (31, Nitra)'], soft: ['chybí ulice (31, Nitra)'] },
 ];
 const MGE_ROWS = [
   { id: 'a1', order: '8001', name: '#1598', status: 'submitted', mge_order_id: 'MGE-55120', mge_status: 'Ve výrobě', tracking_number: null, can_cancel: true, items: 1, created_at: '2026-12-18T06:10:00Z', submitted_at: '2026-12-18T06:10:05Z' },

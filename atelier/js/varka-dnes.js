@@ -75,6 +75,8 @@ function label(o) {
   const r = o.reasons || [], h = o.hold || '', answered = (o.mails || []).length && o.mails.every(m => m.status === 'answered');
   if (/CANCEL/.test(h)) return ['Chce zrušit', 'bad', 'Podrženo'];
   if (/SIZE/.test(h)) return ['Jiný rozměr', 'warn', 'Čeká na doplatek'];
+  const street = r.find(x => x.startsWith('chybí ulice'));
+  if (street) return ['Chybí ulice', 'warn', 'Ověřit ' + street.slice(12).replace(/^\(|\)$/g, '')];
   if (h) return ['Podrženo', 'warn', h.toLowerCase().replace(/_/g, ' ').slice(0, 24)];
   if (o.plan?.forceable && o.plan.drop?.length) return ['Zrušený kus', 'lilac', 'Bez ' + dropTxt(o)];
   if (r.some(x => x.startsWith('stav blocked') || x.startsWith('stav queued') || x.includes('AI oprava'))) return ['Portrét v úpravě', 'lilac', 'Čeká na nový soubor'];
