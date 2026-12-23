@@ -32,6 +32,7 @@ tr.flash td { animation: flash 1.6s var(--ease); }
 .lede-warn .i { position: relative; top: 1px; }
 .dnes-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); align-items: start; }
 .a-hori { grid-column: 1 / -1; }
+.a-top { display: grid; gap: var(--gap); } .a-top:empty { display: none; }
 .a-hori.is-hot { box-shadow: var(--s1), inset 3px 0 0 #EA653F; }
 .hori { list-style: none; margin: 0; padding: 0; }
 .hori li { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s-3); border-top: 1px solid var(--line); }
