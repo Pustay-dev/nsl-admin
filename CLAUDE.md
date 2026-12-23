@@ -15,6 +15,7 @@ python3 -m http.server 8765 &            # z kořene repa
 node tools/mobil-audit.mjs /tmp/audit     # iPhone SE, iPhone 15, počítač; ukázková data
 ```
 Snímky v `/tmp/audit/<zařízení>/<obrazovka>.png`, nálezy v `report.md` (přetečení šířky, malá tlačítka, malé písmo, emoji, blikání, chyby konzole). Podívej se na snímky, ne jen na report. Druhý argument omezí obrazovky: `... /tmp/audit tisk,inbox`.
+Volání serveru (`fetch`, RPC) ukázková data neotestují: spusť samotnou funkci z `api.js` s náhradním `sb`/`fetch` nebo ji ověř naživo v logu. Chybu nikdy nepolykej potichu, ukaž hlášku.
 Lokálně běží ukázková data (`?data=mock`), živá data jen na admin.pustay.cz s přihlášením a MFA.
 
 ## Nasazení
