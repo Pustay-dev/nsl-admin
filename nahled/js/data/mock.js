@@ -167,12 +167,15 @@ export const miniCreate = async (kind, note) => {
   MINI.unshift(x); return { ok: true, ...x, link: `https://nechsenakreslit.cz/?nsl_mini=1&kod=${code}` };
 };
 // Videa ze štítku QR (ukázka)
-const QRV = { auto_send_mail: false, enabled: true, rows: [
+const QRV = { auto_send_mail: false, enabled: true, stuck: [
+  { id: 's1', email: 'karel.dvorak@example.cz', order_name: null, known_order: '#1088', filename: 'IMG_7781.MOV', bytes: 412e6, progress_pct: 63, upload_error: 'NETWORK', created_at: new Date(Date.now() - 3 * 3600e3).toISOString() },
+], rows: [
   { id: 'q1', path: 'a.mp4', email: 'jana.novakova@example.cz', order_name: '1045', filename: 'IMG_4512.MOV', mime: 'video/quicktime', bytes: 23e6, status: 'pending', created_at: new Date(Date.now() - 2 * 3600e3).toISOString(), consent_at: new Date(Date.now() - 2 * 3600e3).toISOString(), others: 0, others_approved: 0, known_order: '#1045', url: '' },
   { id: 'q2', path: 'b.mp4', email: 'petr@example.cz', order_name: null, filename: 'video.mp4', mime: 'video/mp4', bytes: 8e6, status: 'approved', created_at: new Date(Date.now() - 26 * 3600e3).toISOString(), consent_at: new Date(Date.now() - 26 * 3600e3).toISOString(), decided_by: 'jakub@ukazka', mini_code: 'VIDEO-7K2QHM4P', mini_link: 'https://nechsenakreslit.cz/pages/mini-zdarma?kod=VIDEO-7K2QHM4P', draft_status: 'pending', others: 0, others_approved: 0, url: '' },
 ] };
 const qrCounts = () => ({ pending: QRV.rows.filter(x => x.status === 'pending').length, approved: QRV.rows.filter(x => x.status === 'approved').length, rejected: QRV.rows.filter(x => x.status === 'rejected').length });
 export const qrVideos = () => wait({ ...QRV, counts: qrCounts() });
+export const qrVideoStuckClose = async id => { QRV.stuck = QRV.stuck.filter(r => r.id !== id); return { ok: true }; };
 export const qrVideoReject = async id => { const x = QRV.rows.find(r => r.id === id); if (x) x.status = 'rejected'; return { ok: true }; };
 export const qrVideoReopen = async id => { const x = QRV.rows.find(r => r.id === id); if (x) x.status = 'pending'; return { ok: true }; };
 export const qrVideoConfig = async auto => { QRV.auto_send_mail = !!auto; return { ok: true }; };

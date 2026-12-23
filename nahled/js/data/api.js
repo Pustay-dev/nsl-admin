@@ -777,10 +777,11 @@ export async function miniCreate(kind, note) {
 // Videa ze štítku QR (Jakub 18. 12.): zákazník nahraje video na skryté stránce webu, tady ano/ne.
 // Ano = Edge qr-video (Shopify kód VIDEO-… na Mini, Zeď zpětné vazby, mail jako koncept v Inboxu / rovnou podle nastavení).
 export async function qrVideos(status = null) {
-  const d = await rpc('admin_qr_videos', { p_status: status, p_limit: 60 });
+  const [d, stuck] = await Promise.all([rpc('admin_qr_videos', { p_status: status, p_limit: 60 }), rpc('admin_qr_video_stuck').catch(e => ({ error: e?.message || 'chyba' }))]);
   const rows = await Promise.all((d?.rows || []).map(async x => ({ ...x, url: await signed(x.path, 'feedback-videos').catch(() => '') })));
-  return { ...d, rows };
+  return { ...d, rows, stuck: stuck || [] };
 }
+export const qrVideoStuckClose = id => rpc('admin_qr_video_stuck_close', { p_id: id });
 export const qrVideoReject = (id, reason) => rpc('admin_qr_video_reject', { p_id: id, p_reason: reason || null });
 export const qrVideoReopen = id => rpc('admin_qr_video_reopen', { p_id: id });
 export const qrVideoConfig = (auto) => rpc('admin_qr_video_config_set', { p_auto_send_mail: auto, p_enabled: null });
