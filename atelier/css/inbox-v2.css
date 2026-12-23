@@ -136,3 +136,14 @@
 .conv-note .ico, .conv-note svg { flex: none; margin-top: 1px; }
 .conv-note p { margin: 0; color: var(--ink); }
 .conv-note-err { margin: 8px var(--s-3) 0; }
+
+/* Změna adresy: co je hotové a co zbývá člověku (js/adresa-stav.js) */
+.adr-kde { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; flex: 1 0 100%; font-size: var(--fs-13); }
+.adr-kde li { display: flex !important; flex-wrap: nowrap !important; align-items: flex-start !important; gap: 8px; color: var(--ink); }
+.adr-kde .ico, .adr-kde svg { flex: none; margin-top: 2px; }
+.adr-kde .is-ok svg { color: var(--ok); }
+.adr-kde .is-todo svg { color: var(--warn); }
+.adr-todo { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: var(--warn-soft); }
+.adr-todo + .adr-todo { margin-top: 8px; }
+.adr-todo p { margin: 0; }
+.conv .adr-todo { flex: none; margin: 8px var(--s-3) 0; }

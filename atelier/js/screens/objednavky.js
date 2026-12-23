@@ -12,6 +12,7 @@ import { LIVE, OLD_ADMIN_URL, WRITES } from '../config.js';
 import { STAV, STAV_ORDER, mainState, stavBadge, QC, DUVOD, CO, MATERIAL, MSG, tShort, dShort, age, hoursBetween } from '../live.js';
 import { discuss } from '../tuzka.js';
 import { openInvoice, invoiceActs } from '../faktura.js';
+import { dopad, varovani, adresaTodo, adresaAct, zbyvaText, poZmene } from '../adresa-stav.js';
 import '../zoom.js';
 
 const FILTERS = ['all', 'awaiting_qc', 'blocked', 'ready_to_print', 'submitted', 'fulfilled'];
@@ -34,26 +35,26 @@ function printer(o, now) {
   return `<span class="${late ? 'txt-bad' : ''}">${late ? 'bez GLS ' + age(o.predano, now) : 'v tisku'}</span><div class="muted tiny">předáno ${dShort(o.predano)}${o.s_gls ? ` · GLS ${o.s_gls}/${o.polozek}` : ''}</div>`;
 }
 
-// Delivery address: current one + change form (DB and Shopify together; KvikTisk only by mail if already handed over).
+// Delivery address: current one + change form (DB and Shopify together; parcels at the printer or carrier stay as an open step, see adresa-stav.js).
 const FIELDS = [['name', 'Jméno a příjmení'], ['company', 'Firma'], ['address1', 'Ulice a číslo'], ['address2', 'Doplněk adresy'], ['city', 'Město'], ['zip', 'PSČ'], ['country_code', 'Země (CZ/SK)'], ['phone', 'Telefon']];
 const oneLine = a => [a.name, a.company, a.address1, a.address2, [a.zip, a.city].filter(Boolean).join(' '), a.country_code].filter(Boolean).join(', ');
 function adresa(o, items, oid) {
   const a = o?.adresa; if (!a) return '';
-  const name = o.cislo, f = (ui.f.addr ||= {})[name], sent = items.filter(i => ['submitted', 'fulfilled'].includes(i.stav)).length;
+  const name = o.cislo, f = (ui.f.addr ||= {})[name], zbyva = a.stav_zasilek?.zmena_adresy_zbyva;
   const last = (a.changes || [])[0];
   if (!f) return `<div class="note" data-el="adresa"><p><b>Doručovací adresa:</b> ${esc(oneLine(a))}${a.phone ? ' · tel. ' + esc(a.phone) : ''}${last ? `<br><span class="muted small">Změněno ${tShort(last.at)} (${esc(String(last.by || '').split('@')[0])}), Shopify ${last.shopify === 'done' ? 'zapsáno' : last.shopify === 'failed' ? 'NEZAPSÁNO' : 'čeká'}</span>` : ''}</p>
-    ${WRITES && data.changeAddress ? `<button type="button" class="btn btn-quiet" data-act="o-addr-edit" data-arg="${esc(name)}" data-oid="${esc(oid)}">${icon('truck', 18)}Změnit</button>` : ''}</div>`;
+    ${WRITES && data.changeAddress ? `<button type="button" class="btn btn-quiet" data-act="o-addr-edit" data-arg="${esc(name)}" data-oid="${esc(oid)}">${icon('truck', 18)}Změnit</button>` : ''}</div>${adresaTodo([name])}`;
   return `<form class="card addr-form" data-submit="o-addr-save" data-arg="${esc(name)}" data-oid="${esc(oid)}" data-el="zmena-adresy">
     <p class="section-title">Změna doručení</p>
-    ${sent ? `<div class="note warn">${icon('alert', 18)}<p>${count(sent, 'portrét už je', 'portréty už jsou', 'portrétů už je')} u KvikTisku. Adresa se změní v DB a Shopify, tiskárně ji musíte poslat mailem.</p></div>` : ''}
+    ${dopad(name, { zbyva })}
     <div class="addr-grid">${FIELDS.map(([k, l]) => `<label class="label">${l}<input class="input" data-input="o-addr" data-arg="${esc(name)}" data-f="${k}" value="${esc(f[k] ?? '')}" maxlength="200"></label>`).join('')}</div>
     <label class="label">Poznámka (odkud změna je, např. mail zákazníka)<input class="input" data-input="o-addr" data-arg="${esc(name)}" data-f="note" value="${esc(f.note || '')}" maxlength="300"></label>
     <div class="row wrap-row"><span class="grow"></span><button type="button" class="btn" data-act="o-addr-cancel" data-arg="${esc(name)}">Zrušit</button>
-      <button class="btn btn-primary" ${f.busy ? 'disabled' : ''}>${f.busy ? 'Ukládám…' : 'Uložit do DB a Shopify'}</button></div></form>`;
+      <button class="btn btn-primary" ${f.busy ? 'disabled' : ''}>${f.busy ? 'Ukládám…' : 'Uložit u nás a v Shopify'}</button></div></form>`;
 }
 
 // Manual cancel (Jakub 8. 12.): nothing goes to KvikTisk and the order is cancelled in Shopify. Only after the confirm dialog.
-// Anything already at KvikTisk = warning only (the DB refuses it too: ALREADY_AT_SUPPLIER).
+// Anything already at the printer = warning only (the DB refuses it too: ALREADY_AT_SUPPLIER).
 const CANCEL_REASON = [['CUSTOMER', 'Zákazník si to rozmyslel'], ['STAFF', 'Chyba na naší straně'], ['OTHER', 'Jiný důvod']];
 function zrusit(o, items, oid) {
   if (!WRITES || !data.cancelOrder) return '';
@@ -62,18 +63,18 @@ function zrusit(o, items, oid) {
   const done = items.length && items.every(i => i.stav === 'cancelled');
   if (done) return `<div class="note" data-el="zruseno"><p><b>Objednávka je zrušená.</b> Do tisku nepůjde. Pokud ji Shopify pořád ukazuje jako aktivní, zkuste zápis znovu.</p>
     <button type="button" class="btn btn-quiet" data-act="o-cancel-retry" data-arg="${esc(name)}" data-oid="${esc(oid)}">${icon('refresh', 18)}Zrušit znovu v${NB}Shopify</button></div>`;
-  if (sent) return `<div class="note warn" data-el="zrusit-nelze">${icon('alert', 18)}<p><b>Zrušit tady nejde:</b> ${count(sent, 'portrét už je', 'portréty už jsou', 'portrétů už je')} u KvikTisku. Napište jim mail (níže) a objednávku zrušte ručně v${NB}Shopify.</p></div>`;
+  if (sent) return `<div class="note warn" data-el="zrusit-nelze">${icon('alert', 18)}<p><b>Zrušit tady nejde:</b> ${count(sent, 'portrét už je', 'portréty už jsou', 'portrétů už je')} u tiskárny nebo dopravce. Domluvte se s tiskárnou a objednávku zrušte ručně v${NB}Shopify.</p></div>`;
   if (!f) return `<div class="row wrap-row" data-el="zrusit"><span class="grow"></span><button type="button" class="btn btn-quiet txt-bad" data-act="o-cancel-open" data-arg="${esc(name)}">${icon('x', 18)}Zrušit objednávku</button></div>`;
   return `<form class="card addr-form" data-submit="o-cancel-save" data-arg="${esc(name)}" data-oid="${esc(oid)}" data-el="zrusit-form">
     <p class="section-title">Zrušit objednávku ${esc(name)}</p>
-    <p class="muted small">Nepůjde do tisku (vyřadí se z várky i fronty pro KvikTisk) a zruší se v${NB}Shopify. Zákazníkovi Shopify nic nepošle.</p>
+    <p class="muted small">Nepůjde do tisku (vyřadí se z várky i fronty pro tiskárnu) a zruší se v${NB}Shopify. Zákazníkovi Shopify nic nepošle.</p>
     <label class="label">Důvod<select class="input" data-change="o-cancel" data-arg="${esc(name)}" data-f="reason">${CANCEL_REASON.map(([k, l]) => `<option value="${k}" ${f.reason === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="label">Poznámka (uloží se do Shopify jako interní)<input class="input" data-input="o-cancel" data-arg="${esc(name)}" data-f="note" value="${esc(f.note || '')}" maxlength="200"></label>
     <label class="row"><input type="checkbox" data-change="o-cancel" data-arg="${esc(name)}" data-f="refund" ${f.refund ? 'checked' : ''}> Vrátit peníze na původní platební metodu</label>
     <div class="row wrap-row"><span class="grow"></span><button type="button" class="btn" data-act="o-cancel-close" data-arg="${esc(name)}">Zpět</button>
       <button class="btn btn-primary" ${f.busy ? 'disabled' : ''}>${f.busy ? 'Ruším…' : 'Zrušit objednávku'}</button></div></form>`;
 }
-const CANCEL_ERR = { ALREADY_AT_SUPPLIER: 'Část objednávky už je u KvikTisku, tady ji zrušit nejde. Napište jim mail.', SUPPLIER_SEND_IN_PROGRESS: 'Zrovna se odesílá KvikTisku (nebo čeká na kontrolu odeslání). Zkuste to za minutu, případně napište KvikTisku.', ALREADY_CANCELLED: 'Objednávka už je zrušená.', ORDER_NOT_FOUND: 'Objednávku jsem nenašel.' };
+const CANCEL_ERR = { ALREADY_AT_SUPPLIER: 'Část objednávky už je u tiskárny, tady ji zrušit nejde.', SUPPLIER_SEND_IN_PROGRESS: 'Zrovna se odesílá do tisku (nebo čeká na kontrolu odeslání). Zkuste to za minutu.', ALREADY_CANCELLED: 'Objednávka už je zrušená.', ORDER_NOT_FOUND: 'Objednávku jsem nenašel.' };
 async function runCancel(name, oid, body, f) {
   try {
     const r = await data.cancelOrder({ order: name, ...body });
@@ -84,35 +85,12 @@ async function runCancel(name, oid, body, f) {
   } catch (err) { if (f) f.busy = false; set({}); toast(CANCEL_ERR[err.message] || err.message || 'Zrušení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 9000 }); }
 }
 
-// Mails to KvikTisk: prepared drafts (edit + send) and a free mail with templates. Sent from business@ by n8n, CC vyroba@.
-const SM_STAV = { draft: ['Návrh', 'neutral'], queued: ['Odesílá se', 'warn'], sending: ['Odesílá se', 'warn'], sent: ['Odesláno', 'ok'], failed: ['NEODESLÁNO, zkontrolujte', 'bad'], cancelled: ['Zrušeno', 'neutral'] };
-const SIGN = '\n\nDěkujeme,\nnechsenakreslit.cz';
-function smTemplate(kind, o, items) {
-  const n = String(o?.cislo || '').replace(/[^0-9]/g, ''), ref = 'NSL-' + n, a = o?.adresa || {};
-  const its = items.map((i, k) => `${ref}-${k + 1}${i.rozmer_cm || i.kod ? ' (' + [i.rozmer_cm, i.kod && 'kód ' + i.kod].filter(Boolean).join(', ') + ')' : ''}`).join(', ');
-  if (kind === 'address_change') return { kind, subject: `DŮLEŽITÉ: ${ref} – změna doručovací adresy`, body: `Dobrý den,\n\nDŮLEŽITÉ – u objednávky ${ref} (${its}) prosíme o změnu doručovací adresy na:\n\n${[a.name, a.company, a.address1, a.address2, [a.zip, a.city].filter(Boolean).join(' '), a.country_code && a.country_code !== 'CZ' ? a.country_code : ''].filter(Boolean).join('\n')}${a.phone ? '\ntel. ' + a.phone : ''}\n\nPokud už zásilka odešla, dejte nám prosím číslo GLS, přesměrujeme ji sami. Prosíme o krátké potvrzení.${SIGN}` };
-  if (kind === 'status_query') return { kind, subject: `${ref} – dotaz na stav objednávky`, body: `Dobrý den,\n\nprosíme o informaci, v jakém stavu je objednávka ${ref} (${its}). Pokud už odešla, pošlete nám prosím číslo GLS.${SIGN}` };
-  return { kind: 'other', subject: `${ref} – `, body: `Dobrý den,\n\nu objednávky ${ref} ${SIGN}` };
-}
-function kviktisk(o, items, oid) {
+// Mails sent to KvikTisk before 19. 12. (history only): nothing new is written to them, print runs through the MGE API.
+const SM_STAV = { draft: ['Neodesláno', 'neutral'], queued: ['Neodesláno', 'neutral'], sending: ['Neodesláno', 'neutral'], sent: ['Odesláno', 'ok'], failed: ['Neodesláno', 'bad'], cancelled: ['Zrušeno', 'neutral'] };
+function kviktisk(o) {
   if (!WRITES || !data.supplierMails || !o?.cislo) return '';
-  const name = o.cislo, res = use('smail:' + name, () => data.supplierMails(name)), list = res.data || [], ed = (ui.f.smail ||= {});
-  const form = (key, m, draft) => { const e = (ed[key] ||= { subject: m.subject, body: m.body, kind: m.kind || 'other' });
-    return `<form class="card addr-form" data-submit="sm-send" data-arg="${esc(key)}" data-order="${esc(name)}" data-el="mail-kviktisku">
-      <div class="row wrap-row"><p class="section-title grow">${draft ? 'Připravený mail pro KvikTisk' : 'Nový mail pro KvikTisk'}</p>
-        ${draft ? '' : ['address_change', 'status_query', 'other'].map(k => `<button type="button" class="chip" aria-pressed="${e.kind === k}" data-act="sm-tpl" data-arg="${esc(key)}" data-kind="${k}" data-order="${esc(name)}" data-oid="${esc(oid)}">${{ address_change: 'Změna adresy', status_query: 'Dotaz na stav', other: 'Vlastní' }[k]}</button>`).join('')}</div>
-      <p class="muted small">Z business@ na nechsenakreslit@kviktisk.cz, v kopii vyroba@kviktisk.cz.</p>
-      <label class="label">Předmět<input class="input" data-input="sm" data-arg="${esc(key)}" data-f="subject" value="${esc(e.subject)}" maxlength="300"></label>
-      <label class="label">Text<textarea class="textarea" rows="9" data-input="sm" data-arg="${esc(key)}" data-f="body" maxlength="20000">${esc(e.body)}</textarea></label>
-      <div class="row wrap-row"><span class="grow"></span>
-        <button type="button" class="btn" data-act="${draft ? 'sm-cancel' : 'sm-close'}" data-arg="${esc(key)}" data-order="${esc(name)}">${draft ? 'Zahodit návrh' : 'Zavřít'}</button>
-        <button class="btn btn-primary" ${e.busy ? 'disabled' : ''}>${icon('send', 18)}${e.busy ? 'Odesílám…' : 'Odeslat KvikTisku'}</button></div></form>`; };
-  const drafts = list.filter(m => m.status === 'draft'), rest = list.filter(m => m.status !== 'draft');
-  return `<div data-el="kviktisk-maily">
-    ${drafts.map(m => form(m.id, m, true)).join('')}
-    ${ed['new:' + name] ? form('new:' + name, ed['new:' + name], false) : `<div class="row"><button type="button" class="btn btn-quiet" data-act="sm-new" data-order="${esc(name)}" data-oid="${esc(oid)}">${icon('mail', 18)}Napsat KvikTisku</button></div>`}
-    ${rest.length ? `<div><p class="section-title">Maily KvikTisku</p><ul class="mini">${rest.map(m => `<li>${icon('send', 16)}<span class="grow trunc" title="${esc(m.body)}">${esc(m.subject)}</span><span class="badge ${SM_STAV[m.status]?.[1] || 'neutral'}">${esc(SM_STAV[m.status]?.[0] || m.status)}</span><span class="muted tiny nowrap">${tShort(m.sent_at || m.created_at)}</span></li>`).join('')}</ul></div>` : ''}
-  </div>`;
+  const list = use('smail:' + o.cislo, () => data.supplierMails(o.cislo)).data || [];
+  return list.length ? `<div data-el="kviktisk-maily"><p class="section-title">Starší maily KvikTisku</p><ul class="mini">${list.map(m => `<li>${icon('mail', 16)}<span class="grow trunc" title="${esc(m.body)}">${esc(m.subject)}</span><span class="badge ${SM_STAV[m.status]?.[1] || 'neutral'}">${esc(SM_STAV[m.status]?.[0] || m.status)}</span><span class="muted tiny nowrap">${tShort(m.sent_at || m.created_at)}</span></li>`).join('')}</ul></div>` : '';
 }
 
 const SHOP_ADMIN = 'https://admin.shopify.com/store/e1b5tx-eu/orders/';
@@ -157,7 +135,7 @@ export function detail(id, close = '#/objednavky') {
     </dl>
     ${o?.email || (o?.relace || []).length ? `<div class="row wrap-row" data-el="o-zakaznik-akce">${(o.relace || []).map((r, k, all) => `<a class="btn btn-sm" href="#/zakaznici/${esc(r)}">${icon('people', 16)}Účet zákazníka${all.length > 1 ? ' ' + (k + 1) : ''}</a>`).join('')}${o.email ? `<button type="button" class="btn btn-sm" data-act="o-mail" data-arg="${esc(o.email)}">${icon('chat', 16)}Zprávy v${NB}Inboxu</button>` : ''}</div>` : ''}
     ${adresa(o, items, id)}
-    ${kviktisk(o, items, id)}
+    ${kviktisk(o)}
     ${zrusit(o, items, id)}
     <div><p class="section-title">${count(items.length, 'portrét', 'portréty', 'portrétů')}</p>
       <ul class="items">${items.map((i, k) => { const u = sig(i.thumb); return `<li class="item item-pv" data-el="polozka-${k}">
@@ -224,6 +202,7 @@ export default {
     'reset-filters': () => { ui.f.ordStav = 'all'; ui.q.orders = ''; go('objednavky'); set({}); },
     discuss: el => discuss(el.dataset.arg),
     'o-print': el => openPrint(el),
+    ...adresaAct,
     'o-addr-edit': el => { const id = el.dataset.oid, o = use('order:' + id, () => data.order(id)).data?.objednavka;
       (ui.f.addr ||= {})[el.dataset.arg] = { ...(o?.adresa || {}), note: '' }; set({}); },
     'o-inv-open': el => openInvoice(el.dataset.arg),
@@ -245,37 +224,16 @@ export default {
     'o-addr-save': async form => {
       const name = form.dataset.arg, f = ui.f.addr?.[name]; if (!f || f.busy) return;
       const addr = Object.fromEntries(FIELDS.map(([k]) => [k, String(f[k] ?? '').trim()])); addr.country_code = addr.country_code.toUpperCase();
-      if (!(await confirm({ title: 'Změnit doručení ' + name + '?', ok: 'Změnit', el: 'potvrdit-adresu', body: `<p>${esc(oneLine(addr))}${addr.phone ? ' · tel. ' + esc(addr.phone) : ''}</p><p class="muted small">Zapíše se do databáze (podklad pro tiskárnu) i do Shopify. Zákazníkovi nic neodejde.</p>` }))) return;
+      if (!(await confirm({ title: 'Změnit doručení ' + name + '?', ok: 'Změnit', el: 'potvrdit-adresu', body: `<p>${esc(oneLine(addr))}${addr.phone ? ' · tel. ' + esc(addr.phone) : ''}</p><p class="muted small">Zapíše se u nás a v Shopify. Zákazníkovi nic neodejde.</p>${varovani(name)}` }))) return;
       f.busy = true; set({});
       try {
         const r = await data.changeAddress(name, addr, f.note || '');
         delete ui.f.addr[name];
-        toast(r.shopify?.status === 'done' ? 'Adresa změněna v DB i Shopify' : 'Adresa změněna v DB, Shopify se nepovedlo: ' + (r.shopify?.error || ''), { tone: r.shopify?.status === 'done' ? undefined : 'warn', ico: r.shopify?.status === 'done' ? 'check' : 'alert', ms: 9000 });
-        if (r.kviktisk) toast(r.kviktisk, { tone: 'warn', ico: 'alert', ms: 12000 });
+        toast(r.shopify?.status === 'done' ? (r.zbyva?.length ? `Adresa zapsaná u nás a v Shopify. Zbývá ${zbyvaText(r.zbyva)}.` : 'Adresa změněná u nás i v Shopify') : 'Adresa zapsaná u nás, Shopify se nepovedlo: ' + (r.shopify?.error || ''), { tone: r.shopify?.status === 'done' && !r.zbyva?.length ? undefined : 'warn', ico: r.shopify?.status === 'done' && !r.zbyva?.length ? 'check' : 'alert', ms: 10000 });
+        poZmene(name);
         reload('order:' + form.dataset.oid); reload('order');
       } catch (err) { f.busy = false; set({}); toast(err.message || 'Změna adresy se nepovedla.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
     },
-    'sm-new': el => { const name = el.dataset.order, id = el.dataset.oid, d = use('order:' + id, () => data.order(id)).data;
-      (ui.f.smail ||= {})['new:' + name] = smTemplate('status_query', d?.objednavka || { cislo: name }, d?.polozky || []); set({}); },
-    'sm-tpl': el => { const key = el.dataset.arg, name = el.dataset.order, id = el.dataset.oid, d = use('order:' + id, () => data.order(id)).data;
-      (ui.f.smail ||= {})[key] = smTemplate(el.dataset.kind, d?.objednavka || { cislo: name }, d?.polozky || []); set({}); },
-    'sm-close': el => { delete (ui.f.smail ||= {})[el.dataset.arg]; set({}); },
-    'sm-cancel': async el => {
-      if (!(await confirm({ title: 'Zahodit připravený mail?', ok: 'Zahodit', el: 'potvrdit-zahodit-mail', body: '<p class="muted small">KvikTisku nic neodejde.</p>' }))) return;
-      try { await data.supplierMailCancel(el.dataset.arg); delete (ui.f.smail ||= {})[el.dataset.arg]; reload('smail:' + el.dataset.order); }
-      catch (err) { toast(err.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert' }); }
-    },
-    'sm-send': async form => {
-      const key = form.dataset.arg, name = form.dataset.order, e = ui.f.smail?.[key]; if (!e || e.busy) return;
-      const subject = String(e.subject || '').trim(), body = String(e.body || '').trim();
-      if (subject.length < 3 || body.length < 10) return toast('Doplňte předmět a text.', { tone: 'warn', ico: 'alert' });
-      if (!(await confirm({ title: 'Odeslat mail KvikTisku?', ok: 'Odeslat', el: 'potvrdit-mail-kviktisku', body: `<p><b>${esc(subject)}</b></p><p class="muted small">Z business@ na nechsenakreslit@kviktisk.cz, v kopii vyroba@kviktisk.cz. Odejde do minuty a nejde vzít zpět.</p>` }))) return;
-      e.busy = true; set({});
-      try {
-        await data.supplierMailSend(key.startsWith('new:') ? null : key, name, subject, body, e.kind);
-        delete ui.f.smail[key]; toast('Mail pro KvikTisk je ve frontě, odejde do minuty.', { ico: 'check', ms: 7000 }); reload('smail:' + name);
-      } catch (err) { e.busy = false; set({}); toast(({ SUPPLIER_MAIL_NOT_DRAFT: 'Tenhle návrh už byl odeslán nebo zrušen.', ORDER_RECIPIENT_NOT_FOUND: 'K objednávce nemám adresu.' })[err.code || err.message] || err.message || 'Odeslání se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
-    },
   },
-  input: { q: el => { ui.q.orders = el.value; ui.f.ordersLimit = 40; set({}); }, 'o-addr': el => { const f = ui.f.addr?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; }, sm: el => { const f = ui.f.smail?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; }, 'o-cancel': el => { const f = ui.f.cancel?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; }, 'o-inv': invoiceActs['o-inv'] },
+  input: { q: el => { ui.q.orders = el.value; ui.f.ordersLimit = 40; set({}); }, 'o-addr': el => { const f = ui.f.addr?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; }, 'o-cancel': el => { const f = ui.f.cancel?.[el.dataset.arg]; if (f) f[el.dataset.f] = el.value; }, 'o-inv': invoiceActs['o-inv'] },
 };

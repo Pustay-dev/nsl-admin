@@ -18,6 +18,7 @@ import { projectCard, payoutsCard, payoutAct } from './project.js';
 import { profitChart, profitAct } from './zisk-graf.js';
 import { lightbox } from './objednavky.js';
 import { printCell, OUTCOME } from './gls.js';
+import { adresaDnes, adresaAct } from '../adresa-stav.js';
 
 // Hoří (Jakub 23. 12.): urgentní maily od Tužky a ručně zapsané urgentní objednávky, hned nahoře na Dnes.
 const CLAUDE = 'pustay.claude@gmail.com';
@@ -281,11 +282,12 @@ export default {
     const lede = `${greet(new Date(n).getHours())}. ${msgs ? `<b>${count(msgs, 'zpráva čeká', 'zprávy čekají', 'zpráv čeká')}</b> v${NB}podpoře.` : q ? '' : 'Všechno je vyřízené.'}${late ? ` <span class="lede-warn">${icon('alert', 16)}${count(late, 'objednávka', 'objednávky', 'objednávek')} bez čísla GLS déle než ${o.approx ? 'týden' : '5' + NB + 'dní'}.</span>` : ''}`;
     return `<div class="page dnes">${head(lede)}
       ${res.error ? `<div class="note warn">${icon('alert', 18)}<p><b>Obnovení se nepovedlo:</b> ${esc(res.error.message)} Zobrazuji poslední načtený stav.</p></div>` : ''}
-      <div class="dnes-grid">${urgentCard()}${heroCard(o)}${todoCard(o)}<div class="a-side">${focusCard()}${projectCard()}${capitalCard()}${payoutsCard()}</div>${kpiCards(o)}${profitChart()}${workCard(o)}</div>
+      <div class="dnes-grid">${urgentCard()}${adresaDnes()}${heroCard(o)}${todoCard(o)}<div class="a-side">${focusCard()}${projectCard()}${capitalCard()}${payoutsCard()}</div>${kpiCards(o)}${profitChart()}${workCard(o)}</div>
     </div>`;
   },
   act: {
-    'dnes-reload': () => { reload('overview'); reload('gls-mails'); reload('gls-urgent'); reload('hori-tags'); },
+    ...adresaAct,
+    'dnes-reload': () => { reload('overview'); reload('addr-todos'); reload('gls-mails'); reload('gls-urgent'); reload('hori-tags'); },
     'hori-row': el => { ui.f.horiRow = ui.f.horiRow === el.dataset.arg ? null : el.dataset.arg; ui.f.horiTag = null; set({}); },
     'hori-use': async el => {
       // Text od Claude se jen předvyplní do odpovědi v Inboxu; odešle ho až člověk tlačítkem „Schválit a odeslat“.

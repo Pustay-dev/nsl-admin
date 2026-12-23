@@ -9,10 +9,11 @@ import { chat, chats, current, select, closeChat, available, send, reset, execut
 import { confirm, refresh } from '../ui.js';
 import { WRITES } from '../config.js';
 import { mode, data } from '../data/index.js';
+import { dopad } from '../adresa-stav.js';
 
 export const KROK = { qc_approve: 'Schválit portrét do tisku', qc_reject: 'Vrátit portrét k úpravě', support_approve: 'Schválit a odeslat odpověď zákazníkovi',
   poslat_zpet: 'Poslat portrét zpět do výroby s komentářem', uvolnit_hold: 'Uvolnit pozastavení objednávky', zastavit_auto: 'Zastavit automatické odeslání do tisku',
-  gls_priradit: 'Přiřadit GLS číslo k objednávce', mail_vyresit: 'Vyřešit mail do tiskárny', zmena_adresy: 'Změnit doručovací adresu', zmena_velikosti: 'Změnit velikost plátna',
+  gls_priradit: 'Přiřadit GLS číslo k objednávce', mail_vyresit: 'Vyřešit mail do tiskárny', zmena_adresy: 'Zapsat novou adresu u nás a v Shopify', zmena_velikosti: 'Změnit velikost plátna',
   nahradit_prilohou: 'Nahradit portrét obrázkem z mailu', vymenit_portret: 'Vyměnit portrét za jiný z galerie', naucit: 'Naučit Tužku' };
 export const DANGER = new Set(['qc_reject', 'poslat_zpet', 'zastavit_auto']);
 // Naučeno (Jakub 18. 12.): rules the team taught Tužka, from the chat ("zapamatuj si…" → Naučit Tužku) or typed here.
@@ -50,7 +51,8 @@ function answer(m, i) {
     ${step ? `<div class="step" data-el="navrh-kroku"><p>${html(step)}</p><button type="button" class="btn btn-sm" data-act="tz-copy" data-arg="${i}">${icon('link', 16)}Zkopírovat pro vlákno</button></div>` : ''}
     ${(m.proposals || []).map((p, k) => `<div class="step" data-el="navrh-kroku"><p><b>${esc(KROK[p.typ] || p.typ)}${p.cislo ? ' · ' + esc(p.cislo) : ''}</b><br>${esc(p.popis || '')}</p>
       ${p.typ === 'support_approve' ? `<details><summary class="muted small">Text odpovědi</summary><p class="small">${esc(p.text).replace(/\n/g, '<br>')}</p></details>` : ''}${p.duvod ? `<p class="small">${p.typ === 'poslat_zpet' ? 'Komentář' : 'Důvod'}: ${esc(p.duvod)}</p>` : ''}${p.typ === 'naucit' ? `<p class="small tz-rule">„${esc(p.text)}“</p>` : ''}
-      ${p.state === 'done' ? `<span class="badge ok">Provedeno</span>` : WRITES ? `<button type="button" class="btn btn-sm btn-primary" data-act="tz-run" data-arg="${i}:${k}" ${p.state === 'busy' ? 'disabled' : ''}>${icon('check', 16)}Provést</button>` : ''}
+      ${p.typ === 'zmena_adresy' ? dopad(p.cislo, { done: p.state === 'done', zbyva: p.zbyva }) : ''}
+      ${p.state === 'done' ? `<span class="badge ok">${p.typ === 'zmena_adresy' ? 'Zapsáno' : 'Provedeno'}</span>` : WRITES ? `<button type="button" class="btn btn-sm btn-primary" data-act="tz-run" data-arg="${i}:${k}" ${p.state === 'busy' ? 'disabled' : ''}>${icon('check', 16)}Provést</button>` : ''}
       ${p.error ? `<p class="small txt-bad">${esc(p.error)}</p>` : ''}</div>`).join('')}
     <div class="msg-meta">Tužka${m.pending ? ' píše…' : ''}</div></li>`;
 }

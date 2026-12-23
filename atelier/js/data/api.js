@@ -297,7 +297,14 @@ export async function runStep(p) {
     return attachmentToOrder({ attachment: p.priloha, url, order: p.objednavka_id, mode: 'replace', item: p.polozka, revision: p.revize, orient: dim[0] > dim[1] ? 'landscape' : 'portrait', pos: 0.5, note: p.komentar || '' });
   }
   if (p?.typ === 'vymenit_portret') return swapImage(p.polozka, p.revize, p.obrazek, p.komentar || '');
-  if (p?.typ === 'zmena_adresy') { const r = await changeAddress(p.cislo, p.adresa, 'Tužka: ' + (p.popis || '')); if (r?.shopify?.status !== 'done') throw new Error('Adresa je změněná v DB, ale Shopify se nepovedlo: ' + (r?.shopify?.error || 'neznámá chyba')); return r; }
+  if (p?.typ === 'zmena_adresy') { 
+    let r;
+    try { r = await changeAddress(p.cislo, p.adresa, 'Tužka: ' + (p.popis || '')); }
+    catch (e) { if (e.code !== 'ADDRESS_UNCHANGED') throw e; p.zbyva = (await shipState(p.cislo.replace('#', ''))).zmena_adresy_zbyva; return { ok: true, beze_zmeny: true }; } // already saved earlier: nothing to write, the mail may go
+    p.zbyva = r?.zbyva || [];
+    if (r?.shopify?.status !== 'done') throw new Error('Adresa je zapsaná u nás, ale v Shopify ne: ' + (r?.shopify?.error || 'neznámá chyba'));
+    return r;
+  }
   const f = STEP[p?.typ]; if (!f) throw new Error('Neznámý krok.');
   const [name, args] = f(p);
   try { return await rpc(name, args); }
@@ -363,9 +370,13 @@ export async function changeAddress(order, address, note = '') {
   const r = await fetch(SUPABASE_URL + '/functions/v1/atelier-address', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ order, address, note }) });
   const d = await r.json().catch(() => null);
   itemsP = null;
-  if (!r.ok) throw new Error(ADDR_ERR[d?.error] || d?.error || 'Změna adresy se nepovedla.');
+  if (!r.ok) throw Object.assign(new Error(ADDR_ERR[d?.error] || d?.error || 'Změna adresy se nepovedla.'), { code: d?.error });
   return d;
 }
+// Where the order really is (before print / at the printer / with the carrier) and what an address change leaves undone.
+export const shipState = async order => { const r = await rpc('admin_order_recipient', { p_order: String(order) }); if (!r?.stav_zasilek) throw new Error('Stav zásilek chybí.'); return r.stav_zasilek; };
+export const addressTodos = () => rpc('admin_address_todos');
+export const addressTodoDone = (id, result) => rpc('admin_address_todo_done', { p_id: id, p_result: result });
 const ADDR_ERR = { ADDRESS_INCOMPLETE: 'Chybí jméno, ulice, město, PSČ nebo kód země (CZ/SK).', ADDRESS_UNCHANGED: 'Adresa je stejná jako dosud.', ORDER_RECIPIENT_NOT_FOUND: 'K objednávce nemám uloženou adresu.' };
 // Delete a customer's photo with an ID card / sensitive data (VOP 8.10): original + small copy, Edge atelier-photo-remove.
 export async function removePhoto(photoId, reason = 'doklad') {
@@ -390,10 +401,8 @@ export async function cancelOrder({ order, reason, note, refund }) {
 // Faktura: read (seller, order data from the paid webhook, issued invoice) and issue/update (next number of the year).
 export const invoice = order => rpc('admin_order_invoice', { p_order: String(order) });
 export const invoiceIssue = (order, buyer) => rpc('admin_order_invoice_issue', { p_order: String(order), p_buyer: buyer });
-// Mails to KvikTisk from the order detail: queued here (editor + MFA), sent by n8n from business@ (To nechsenakreslit@, CC vyroba@).
+// Mails sent to KvikTisk before 19. 12. (history in the order detail, read only).
 export const supplierMails = order => rpc('admin_supplier_mails', { p_order: order });
-export const supplierMailSend = (id, order, subject, body, kind = 'other') => rpc('admin_supplier_mail_send', { p_id: id || null, p_order: order, p_subject: subject, p_body: body, p_kind: kind });
-export const supplierMailCancel = id => rpc('admin_supplier_mail_cancel', { p_id: id });
 export async function printUrl(item, fresh = false) { const p = await rpc('admin_order_print_path', { p_item: item }); if (p && fresh) forget(p, 'print-files'); return p ? signed(p, 'print-files') : null; }
 
 // Tužka: the conversation runs server-side (Edge function atelier-tuzka, Claude with the team's API credits).

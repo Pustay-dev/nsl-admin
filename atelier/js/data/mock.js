@@ -216,3 +216,7 @@ export const provozKalendar = () => wait({ dnes: kalDay(0), radky: structuredClo
     return { kdo, zeme, den, stav: r.datum_od || r.stav === 'nevime' ? r.stav : r.dny.includes(wd) ? 'jede' : 'nejede', overeno: r.overeno, poznamka: r.poznamka, radek: r.id }; }); }) });
 export const provozSave = async p => { if (p.id) Object.assign(kalRows.find(r => r.id === p.id), p); else kalRows.push({ ...p, id: Date.now() }); return { ok: true }; };
 export const provozRemove = async id => { kalRows = kalRows.filter(r => r.id !== id); return { ok: true }; };
+// Address change on an order that is already with GLS (js/adresa-stav.js).
+const GLS_TODO = [{ kde: 'GLS', stav: 'dopravce', tiskarna: 'MGE', mge_id: 'MGE0000001', cislo_baliku: '90000000001', lze_zrusit_u_mge: false }];
+export const shipState = async n => wait({ zasilky: [], ceka_na_tisk: [], zmena_adresy_zbyva: n === '1151' ? GLS_TODO : [] });
+export const addressTodos = async () => wait([{ id: 'adr-1', cislo: '#1151', shopify: 'done', zbyva: GLS_TODO, adresa: { name: 'Jana Ukázková', address1: 'Vzorová 31', city: 'Brno', zip: '602 00', country_code: 'CZ', phone: '777 000 000' } }]);

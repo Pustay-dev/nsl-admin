@@ -14,6 +14,7 @@ import { MSG, MSG_OPEN, msgBadge, DRAFT, KAT, AKCE, AKCE_STAV, tShort, STAV } fr
 const akceCastka = a => { const v = a.parametry?.amount_czk ?? a.parametry?.amount ?? a.parametry?.castka; return v != null && v !== '' ? ' ' + esc(String(v)) + NB + 'Kč' : ''; };
 const PROD = Object.fromEntries(Object.entries(STAV).map(([k, v]) => [k, v[0]]));
 import { KROK } from './tuzka.js';
+import { dopad, varovani, adresaTodo, adresaAct, zbyvaText, poZmene } from '../adresa-stav.js';
 import * as IB from '../inbox-hromadne.js';
 import { editor, rich } from '../richtext.js';
 import O, { detail as orderDetail, lightbox } from './objednavky.js';
@@ -214,7 +215,8 @@ function tzPlan(c) {
   const t = tz(c.key);
   return t.kroky.length ? `<div class="tz-plan" data-el="tuzka-zmeny">
     ${t.kroky.length ? `<ul class="tz-steps">${t.kroky.map((p, i) => `<li><label class="check"><input type="checkbox" data-change="tz-step" data-key="${esc(c.key)}" data-arg="${i}" ${p.on ? 'checked' : ''} ${p.state === 'done' ? 'disabled' : ''}><span class="box">${icon('check', 14)}</span><span><b>${esc(KROK[p.typ] || p.typ)}${p.cislo ? ' · ' + esc(p.cislo) : ''}</b> <span class="muted small">${esc(stepInfo(p)[0] || '')}</span></span>${stepThumb(p)}</label>
-      ${p.state === 'done' ? '<span class="badge ok">Hotovo</span>' : p.state === 'busy' ? '<span class="badge info">Provádím…</span>' : p.error ? '<span class="badge bad">Selhalo</span>' : ''}
+      ${p.state === 'done' ? `<span class="badge ok">${p.typ === 'zmena_adresy' ? 'Zapsáno' : 'Hotovo'}</span>` : p.state === 'busy' ? '<span class="badge info">Provádím…</span>' : p.error ? '<span class="badge bad">Selhalo</span>' : ''}
+      ${p.typ === 'zmena_adresy' ? dopad(p.cislo, { done: p.state === 'done', zbyva: p.state === 'done' ? p.zbyva : undefined }) : ''}
       ${stepInfo(p).length > 1 || p.error ? `<details><summary class="muted tiny">Detail</summary>${stepInfo(p).slice(1).map(x => `<p class="small">${esc(x)}</p>`).join('')}${p.error ? `<p class="small txt-bad">${esc(p.error)}</p>` : ''}</details>` : ''}</li>`).join('')}</ul>` : ''}</div>` : '';
 }
 // Sits in the composer's bottom row, left of the send button. form="-" keeps Enter in the note from submitting the reply.
@@ -240,12 +242,13 @@ async function runPlan(key) {
   const t = (ui.f.inTz || {})[key]; if (!t) return true;
   for (const p of t.kroky.filter(x => x.on && x.state !== 'done')) {
     p.state = 'busy'; p.error = ''; set({});
-    try { await data.runStep(p); p.state = 'done'; }
-    catch (e) { p.state = ''; p.error = e?.message || 'Krok se nepovedl.'; set({}); toast(`${KROK[p.typ] || p.typ}: ${p.error} Mail se neodeslal.`, { tone: 'warn', ico: 'alert', ms: 10000 }); return false; }
+    try { await data.runStep(p); p.state = 'done';
+      if (p.typ === 'zmena_adresy') { poZmene(p.cislo); if (p.zbyva?.length) toast(`Adresa zapsaná u nás a v Shopify. Zbývá ${zbyvaText(p.zbyva)}.`, { tone: 'warn', ico: 'alert', ms: 10000 }); } }
+    catch (e) { p.state = ''; p.error = e?.message || 'Krok se nepovedl.'; if (p.typ === 'zmena_adresy') poZmene(p.cislo); set({}); toast(`${KROK[p.typ] || p.typ}: ${p.error} Mail se neodeslal.`, { tone: 'warn', ico: 'alert', ms: 10000 }); return false; }
   }
   set({}); return true;
 }
-const planList = key => { const t = (ui.f.inTz || {})[key]; const ks = (t?.kroky || []).filter(x => x.on && x.state !== 'done'); return ks.length ? `<p>Nejdřív se provede:</p><ul>${ks.map(p => `<li>${esc(KROK[p.typ] || p.typ)}${p.cislo ? ' · ' + esc(p.cislo) : ''}</li>`).join('')}</ul>` : ''; };
+const planList = key => { const t = (ui.f.inTz || {})[key]; const ks = (t?.kroky || []).filter(x => x.on && x.state !== 'done'); return ks.length ? `<p>Nejdřív se provede:</p><ul>${ks.map(p => `<li>${esc(KROK[p.typ] || p.typ)}${p.cislo ? ' · ' + esc(p.cislo) : ''}</li>`).join('')}</ul>${ks.filter(p => p.typ === 'zmena_adresy').map(p => varovani(p.cislo)).join('')}` : ''; };
 
 // One conversation: all messages of the person in time order, Tužka's drafts, one composer for the newest open message.
 function conversation(id, all) {
@@ -281,6 +284,7 @@ function conversation(id, all) {
         ${WRITES && complete && data.supportSetStatus && openIds.some(x => ['new', 'awaiting_approval', 'needs_review'].includes(c.msgs.find(m => m.id === x)?.stav)) ? `<button type="button" class="btn btn-sm" data-act="in-answered" data-arg="${esc(openIds.join(','))}" data-el="oznacit-odpovezene">${icon('check', 16)}Vyřízeno bez odpovědi</button>` : ''}</div>
     </header>
     ${noteBox(c, ms)}
+    ${c.objednavky.length ? adresaTodo(c.objednavky) : ''}
     <ol class="msgs" aria-label="Zprávy" data-scroll="msgs-${esc(c.key)}">
       ${timeline}
       ${missing ? `<li class="conv-new" data-el="zprava-chybi"><span class="small">${res.some(r => r.status === 'loading') ? 'Načítám další zprávy konverzace…' : `${count(missing, 'zprávu', 'zprávy', 'zpráv')} se nepodařilo načíst. Odpovědět půjde, až budou načtené všechny.`}</span> <button type="button" class="btn btn-sm" data-act="in-reload">${icon('refresh', 16)}Obnovit</button></li>` : ''}
@@ -340,7 +344,8 @@ export default {
     ...PT.act,
     ...PM.act,
     ...PR.act,
-    ...Object.fromEntries(Object.entries(O.act).filter(([k]) => /^(o-print|o-addr|o-cancel|o-inv|sm-|discuss)/.test(k))),
+    ...adresaAct,
+    ...Object.fromEntries(Object.entries(O.act).filter(([k]) => /^(o-print|o-addr|o-cancel|o-inv|discuss)/.test(k))),
     view: el => { ui.f.inbox = el.dataset.arg; set({}); },
     'in-tag': el => { ui.f.inTag = el.dataset.arg || ''; set({}); },
     'in-reload': () => { reload('inbox'); reload('message'); },
