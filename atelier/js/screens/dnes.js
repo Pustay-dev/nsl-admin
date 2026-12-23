@@ -16,6 +16,7 @@ import { capitalCard, capitalAct } from './capital.js';
 document.addEventListener('input', e => { if (e.target.matches?.('.task-new [name=title]')) ui.f.taskNew = e.target.value; });
 import { projectCard, payoutsCard, payoutAct } from './project.js';
 import { profitChart, profitAct } from './zisk-graf.js';
+import { lightbox } from './objednavky.js';
 
 // Hoří (Jakub 23. 12.): urgentní maily od Tužky a ručně zapsané urgentní objednávky, hned nahoře na Dnes.
 const CLAUDE = 'pustay.claude@gmail.com';
@@ -66,8 +67,30 @@ function tagger(key, t, team) {
   return `<div class="hori-tag">${(open ? team : team.filter(m => who.includes(m.email))).map(chip).join('')}
     ${WRITES && data.horiTag ? `<button type="button" class="hori-chip is-add" data-act="hori-open" data-arg="${esc(key)}" aria-expanded="${open}">${open ? 'Zavřít' : icon('plus', 14) + 'Označit'}</button>` : ''}</div>`;
 }
+// Obrázky u rozbalené položky: co poslal zákazník a které portréty jsou v objednávce (jen zobrazení).
+const horiThumb = (url, label, note) => `<button type="button" class="hori-pic" data-act="hori-zoom" data-url="${esc(url)}" data-label="${esc(label)}">
+  <img src="${esc(url)}" alt="" width="96" height="96" loading="lazy"><span>${esc(label)}</span>${note ? `<small>${esc(note)}</small>` : ''}</button>`;
+function horiMedia(mailId, order) {
+  const num = String(order || '').replace(/[^0-9]/g, '');
+  const msg = mailId && data.message ? use('message:' + mailId, () => data.message(mailId)) : null;
+  const ord = num && data.order ? use('hori-order:' + num, () => data.order(num)) : null;
+  const atts = msg?.data?.prilohy || [], items = ord?.data?.polozky || [];
+  const pics = atts.filter(a => a.url && (a.mime || '').startsWith('image/'));
+  const others = atts.filter(a => a.url && !(a.mime || '').startsWith('image/'));
+  const portraits = items.map(p => {
+    const url = p.thumb ? use('sig:previews:' + p.thumb, () => data.signed(p.thumb, 'previews')).data : null;
+    if (!url) return '';
+    const sent = p.predano_tiskarne || ['submitted', 'fulfilled'].includes(p.stav);
+    return horiThumb(url, [p.kod && '#' + p.kod, p.rozmer_cm && p.rozmer_cm.replace('x', '×')].filter(Boolean).join(' · ') || 'Portrét', p.stav === 'fulfilled' ? 'vytištěno' : sent ? 'v tisku' : 'před tiskem');
+  }).join('');
+  const strip = (title, html) => html ? `<div class="hori-media"><span class="muted small">${title}</span><div class="hori-pics">${html}</div></div>` : '';
+  const html = strip('Od zákazníka', pics.map(a => horiThumb(a.url, a.filename || 'Obrázek')).join('') + others.map(a => `<a class="btn btn-sm btn-quiet" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.filename || 'Soubor')}</a>`).join(''))
+    + strip('V objednávce', portraits);
+  const failed = [msg, ord].some(r => r?.status === 'error'), loading = [msg, ord].some(r => r?.status === 'loading');
+  return html + (failed ? '<p class="small muted">Obrázky se nepodařilo načíst.</p>' : loading ? '<p class="small muted">Načítám obrázky…</p>' : '');
+}
 // Jedna položka = jeden řádek; po ťuknutí se rozbalí.
-function horiRow({ key, check, title, meta, summary, link, mailId }, tags, team) {
+function horiRow({ key, check, title, meta, summary, link, mailId, order }, tags, team) {
   const t = tags[key] || {}, open = ui.f.horiRow === key, c = t.reply ? claudeParts(t.reply) : null, forClaude = (t.who || []).includes(CLAUDE);
   const at = !c && busy()[key], canAsk = !c && !at && WRITES && !!data.horiRun;
   const state = c ? '<span class="hori-state is-ready">Návrh</span>' : forClaude && !canAsk && !at ? '<span class="hori-state">Čeká</span>' : '';
@@ -79,6 +102,7 @@ function horiRow({ key, check, title, meta, summary, link, mailId }, tags, team)
       ${c ? `<div class="hori-claude"><b>${esc(c.todo)}</b>${c.why ? `<p>${esc(c.why)}</p>` : ''}${c.reply ? `<p class="hori-quote">${esc(c.reply)}</p>` : ''}
           ${c.reply && mailId && WRITES ? `<button type="button" class="btn btn-primary" data-act="hori-use" data-arg="${esc(mailId)}" data-key="${esc(key)}">Použít odpověď${icon('arrowR', 16)}</button>` : ''}</div>`
         : summary ? `<p class="hori-sum">${esc(summary)}</p>` : ''}
+      ${horiMedia(mailId, order)}
       ${tagger(key, t, team)}
       ${link ? `<a class="btn btn-sm btn-quiet hori-link" href="${link.href}">${esc(link.label)}${icon('arrowR', 16)}</a>` : ''}
     </div>` : ''}</li>`;
@@ -91,8 +115,8 @@ function urgentCard() {
   if (!data.urgentList && !mails.length) return '';
   const n = mails.length + list.length;
   const box = (change, arg, k) => `<label class="check" title="Vyřešeno"><input type="checkbox" data-change="${change}" data-arg="${esc(arg)}" data-k="${k}-${esc(arg)}"><span class="box">${icon('check', 14)}</span><span class="sr">Vyřešeno</span></label>`;
-  const mail = m => horiRow({ key: 'm:' + m.id, check: box('hori-mail-done', m.id, 'horim'), title: m.todo, meta: [m.order_name, m.name || m.email, ago(Date.parse(m.at))], summary: m.summary, mailId: m.id, link: { href: '#/inbox/' + esc(m.id), label: 'Otevřít mail' } }, tags, team);
-  const item = u => horiRow({ key: 'u:' + u.id, check: box('hori-done', u.id, 'hori'), title: u.note || 'Urgentní objednávka', meta: [u.order_name], summary: u.note }, tags, team);
+  const mail = m => horiRow({ key: 'm:' + m.id, check: box('hori-mail-done', m.id, 'horim'), title: m.todo, meta: [m.order_name, m.name || m.email, ago(Date.parse(m.at))], summary: m.summary, mailId: m.id, order: m.order_name, link: { href: '#/inbox/' + esc(m.id), label: 'Otevřít mail' } }, tags, team);
+  const item = u => horiRow({ key: 'u:' + u.id, check: box('hori-done', u.id, 'hori'), title: u.note || 'Urgentní objednávka', meta: [u.order_name], summary: u.note, order: u.order_name }, tags, team);
   return `<section class="card a-hori ${n ? 'is-hot' : ''}" data-el="hori" aria-labelledby="h-hori">
     <div class="card-head"><h2 id="h-hori">Hoří</h2><span class="meta">${n ? count(n, 'věc', 'věci', 'věcí') : 'nic nehoří'}</span></div>
     ${n ? `<ul class="hori">${mails.map(mail).join('')}${list.map(item).join('')}</ul>` : ''}
@@ -264,6 +288,7 @@ export default {
       delete ui.f.inEdit?.[draft.id];
       location.hash = '#/inbox/' + id;
     },
+    'hori-zoom': el => lightbox(el.dataset.url, el.dataset.label),
     'hori-open': el => { ui.f.horiTag = ui.f.horiTag === el.dataset.arg ? null : el.dataset.arg; set({}); },
     'hori-ask': el => askClaude(el.dataset.arg),
     'hori-who': async el => {
