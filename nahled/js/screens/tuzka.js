@@ -14,7 +14,7 @@ import { dopad } from '../adresa-stav.js';
 export const KROK = { qc_approve: 'Schválit portrét do tisku', qc_reject: 'Vrátit portrét k úpravě', support_approve: 'Schválit a odeslat odpověď zákazníkovi',
   poslat_zpet: 'Poslat portrét zpět do výroby s komentářem', uvolnit_hold: 'Uvolnit pozastavení objednávky', zastavit_auto: 'Zastavit automatické odeslání do tisku',
   gls_priradit: 'Přiřadit GLS číslo k objednávce', mail_vyresit: 'Vyřešit mail do tiskárny', zmena_adresy: 'Zapsat novou adresu u nás a v Shopify', zmena_velikosti: 'Změnit velikost plátna',
-  nahradit_prilohou: 'Nahradit portrét obrázkem z mailu', vymenit_portret: 'Vyměnit portrét za jiný z galerie', naucit: 'Naučit Tužku' };
+  nahradit_prilohou: 'Nahradit portrét obrázkem z mailu', vymenit_portret: 'Vyměnit portrét za jiný z galerie', naucit: 'Naučit Tužku', nova_objednavka: 'Založit novou objednávku' };
 export const DANGER = new Set(['qc_reject', 'poslat_zpet', 'zastavit_auto']);
 // Naučeno (Jakub 18. 12.): rules the team taught Tužka, from the chat ("zapamatuj si…" → Naučit Tužku) or typed here.
 const L = { open: false, list: null, err: '', draft: '', busy: false, all: false };
@@ -44,12 +44,13 @@ function lessonsPanel() {
 }
 const IDEAS = ['Co dnes hoří nejvíc?', 'Které objednávky čekají na číslo GLS nejdéle?', 'Projdi se mnou odpovědi čekající na schválení.', 'Stihneme kontrolu do uzávěrky 20. 12.?'];
 
+// Text odpovědi: odkazy, tučné, odrážky a řádky. Nikdy se nekrátí, dlouhý se v okně posouvá (Jakub 23. 12.).
+export const rich = s => esc(s).replace(/\[([^\]\n]+)\]\((https:\/\/[^\s)"<]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^[ \t]*[-*•][ \t]+/gm, '• ').replace(/\n/g, '<br>');
 function answer(m, i) {
   const at = m.text.search(/Návrh kroku:/i), main = at >= 0 ? m.text.slice(0, at).trim() : m.text, step = at >= 0 ? m.text.slice(at).trim() : '';
-  const html = s => esc(s).replace(/\[([^\]\n]+)\]\((https:\/\/[^\s)"<]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
-  return `<li class="msg tz"><div class="bubble">${html(main) || '…'}${m.pending ? '<span class="typing" aria-label="Tužka píše"></span>' : ''}</div>
-    ${step ? `<div class="step" data-el="navrh-kroku"><p>${html(step)}</p><button type="button" class="btn btn-sm" data-act="tz-copy" data-arg="${i}">${icon('link', 16)}Zkopírovat pro vlákno</button></div>` : ''}
-    ${(m.proposals || []).map((p, k) => `<div class="step" data-el="navrh-kroku"><p><b>${esc(KROK[p.typ] || p.typ)}${p.cislo ? ' · ' + esc(p.cislo) : ''}</b><br>${esc(p.popis || '')}</p>
+  return `<li class="msg tz"><div class="bubble">${rich(main) || '…'}${m.pending ? '<span class="typing" aria-label="Tužka píše"></span>' : ''}</div>
+    ${step ? `<div class="step" data-el="navrh-kroku"><p>${rich(step)}</p><button type="button" class="btn btn-sm" data-act="tz-copy" data-arg="${i}">${icon('link', 16)}Zkopírovat pro vlákno</button></div>` : ''}
+    ${(m.proposals || []).map((p, k) => `<div class="step" data-el="navrh-kroku"><p><b>${esc(KROK[p.typ] || p.typ)}${p.cislo ? ' · ' + esc(p.cislo) : ''}</b><br>${rich(p.popis || '')}</p>
       ${p.typ === 'support_approve' ? `<details><summary class="muted small">Text odpovědi</summary><p class="small">${esc(p.text).replace(/\n/g, '<br>')}</p></details>` : ''}${p.duvod ? `<p class="small">${p.typ === 'poslat_zpet' ? 'Komentář' : 'Důvod'}: ${esc(p.duvod)}</p>` : ''}${p.typ === 'naucit' ? `<p class="small tz-rule">„${esc(p.text)}“</p>` : ''}
       ${p.typ === 'zmena_adresy' ? dopad(p.cislo, { done: p.state === 'done', zbyva: p.zbyva }) : ''}
       ${p.state === 'done' ? `<span class="badge ok">${p.typ === 'zmena_adresy' ? 'Zapsáno' : 'Provedeno'}</span>` : WRITES ? `<button type="button" class="btn btn-sm btn-primary" data-act="tz-run" data-arg="${i}:${k}" ${p.state === 'busy' ? 'disabled' : ''}>${icon('check', 16)}Provést</button>` : ''}

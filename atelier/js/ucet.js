@@ -8,7 +8,7 @@ import { auth, signOut } from './auth.js';
 import { accountSection as pushSection, act as pushAct } from './push.js';
 
 export const brand = (where = 'rail') => `<a class="brand brand-${where}" href="#/dnes" aria-label="nechsenakreslit.cz admin, úvod" data-el="logo">
-  <img class="logo-img logo-l" src="img/logo.webp" alt="" width="560" height="123"><img class="logo-img logo-d" src="img/logo-dark.webp" alt="" width="560" height="123"><img class="logo-fav" src="favicon.svg" alt="" width="32" height="32">${where === 'rail' ? '<span class="brand-tag">admin</span>' : ''}</a>`;
+  <img class="logo-img logo-l" src="img/logo.webp" alt="" width="720" height="212"><img class="logo-img logo-d" src="img/logo-dark.webp" alt="" width="720" height="212"><img class="logo-fav" src="favicon.svg" alt="" width="32" height="32">${where === 'rail' ? '<span class="brand-tag">admin</span>' : ''}</a>`;
 
 
 // ---------- vzhled (Jakub 18. 12.: tmavý režim a úpravy vzhledu jen v účtu) ----------

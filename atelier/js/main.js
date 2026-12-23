@@ -44,7 +44,7 @@ import { startTasksSync } from './tasks-sync.js';
 import './tray.js';
 import './pull.js'; // spodní panely na telefonu jako v iOS
 import { load as loadCountries, flags as countryFlags } from './zeme.js';
-import { track as trackUse } from './usage.js';
+import { track as trackUse, button as napadBtn, act as usageAct, PREVIEW } from './usage.js';
 
 const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat, mini, videa: videaQr, zalohy, navrhy, kalendar };
 // In live modes the counts come from the live overview; sample counts would lie.
@@ -52,29 +52,29 @@ const liveInbox = () => { const p = peek('overview')?.podpora; return p ? (p.awa
 // Fulfilment (Jakub 18. 12.): sekce výroby a odbavení v jedné rozbalovací skupině, nově s Fulfilment 2.0 (tisk přes API).
 // Menu (Jakub 18. 12.): Dnes jen jako homepage pod logem, Tužka samostatně, všechny skupiny rozbalovací.
 const HOME = { id: 'dnes', label: 'Dnes', icon: 'sun', key: 'd' };
+// Menu podle skutečného používání (23. 12., měřeno z volání serveru za 2 dny): nahoře jen stránky, které tým otevírá denně.
+// Zbytek je pod „Další“ (sbalené). Pořadí hlídá denní úloha z tabulky private.admin_usage.
 const NAV = [
-  { group: 'Tužka', bare: true, items: [
-    { id: 'chat', label: 'Chat', icon: 'chat', key: 'c' },
-    { id: 'tuzka', label: 'Tužka', icon: 'spark', key: 't' },
-    { id: 'navrhy', label: 'Návrhy webu', icon: 'image', key: 'n', count: () => (LIVE && data.webProposals ? use('web-proposals', () => data.webProposals()).data?.pending || 0 : 0) },
-  ] },
-  { group: 'Fulfilment', fold: true, items: [
+  { group: 'Hlavní', bare: true, items: [
     { id: 'inbox', label: 'Inbox', icon: 'mail', key: 'i', count: () => (LIVE ? liveInbox() : store.unreadCount()) },
     { id: 'tisk', label: 'Fulfilment 2.0', icon: 'printer', key: 'u', count: () => (LIVE ? (peek('mge-overview')?.counts?.needs_review || 0) : 0) },
     { id: 'varka', label: 'Kontrola várky', icon: 'stack', key: 'v', count: () => (LIVE ? (peek('overview')?.vyroba?.awaiting_qc || 0) : data.items ? 0 : store.batchQueue().length) },
     { id: 'objednavky', label: 'Objednávky', icon: 'box', key: 'o' },
     { id: 'gls', label: 'GLS', icon: 'truck', key: 'l' },
-    { id: 'kalendar', label: 'Kalendář provozu', icon: 'calendar', key: 'j' },
+    { id: 'finance', label: 'Finance', icon: 'coins', key: 'f' },
   ] },
-  { group: 'Zákazníci', fold: true, items: [
+  { group: 'Tým', bare: true, items: [
+    { id: 'chat', label: 'Chat', icon: 'chat', key: 'c' },
+    { id: 'tuzka', label: 'Tužka', icon: 'spark', key: 't' },
+    { id: 'navrhy', label: 'Návrhy webu', icon: 'image', key: 'n', count: () => (LIVE && data.webProposals ? use('web-proposals', () => data.webProposals()).data?.pending || 0 : 0) },
+  ] },
+  { group: 'Další', fold: true, closed: true, cls: 'nav-more', items: [
+    { id: 'kalendar', label: 'Kalendář provozu', icon: 'calendar', key: 'j' },
     { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' },
     { id: 'zed', label: 'Zeď', icon: 'grid', key: 'w' },
     { id: 'zpetna-vazba', label: 'Zpětná vazba', icon: 'star', key: 'r', count: () => (LIVE ? peek('feedback')?.counts?.pending || 0 : 0) },
     { id: 'videa', label: 'Videa ke kontrole', icon: 'play', key: 'q', count: () => (LIVE ? peek('qr-videos')?.counts?.pending || 0 : 0) },
     { id: 'mini', label: 'Mini zdarma', icon: 'heart', key: 'm' },
-  ] },
-  { group: 'Analytika', fold: true, items: [
-    { id: 'finance', label: 'Finance', icon: 'coins', key: 'f' },
     { id: 'provoz', label: 'Provoz', icon: 'pulse', key: 'p', dot: () => (data.health ? healthBad() : !LIVE && store.get().services.some(s => s.status !== 'ok')) },
     { id: 'styly', label: 'Styly', icon: 'palette', key: 's' },
     { id: 'kukatko', label: 'Kukátko', icon: 'eye', key: 'k' },
@@ -82,13 +82,13 @@ const NAV = [
   ] },
 ];
 const foldKey = g => 'atelier.nav.' + g.group;
-const folded = g => { try { return localStorage.getItem(foldKey(g)) === 'closed'; } catch { return false; } };
+const folded = g => { try { const v = localStorage.getItem(foldKey(g)); return v ? v === 'closed' : !!g.closed; } catch { return !!g.closed; } };
 const navGroup = (g, cur) => {
   if (g.bare) return `<div class="nav-group nav-bare">${g.items.map(n => navItem(n, cur)).join('')}</div>`;
   if (!g.fold) return `<div class="nav-group"><div class="nav-label">${g.group}</div>${g.items.map(n => navItem(n, cur)).join('')}</div>`;
   const inside = g.items.some(n => n.id === cur), open = inside || !folded(g);
   const sum = g.items.reduce((s, n) => s + (n.count?.() || 0), 0);
-  return `<div class="nav-group nav-fold${open ? ' is-open' : ''}"><button type="button" class="nav-label nav-fold-btn" data-act="nav-fold" data-arg="${esc(g.group)}" aria-expanded="${open}" ${inside ? 'aria-disabled="true" title="Otevřená sekce je uvnitř"' : ''}>${icon('chevR', 14)}<span>${g.group}</span>${!open && sum ? `<span class="nav-count">${sum}</span>` : ''}</button>${g.items.map(n => navItem(n, cur)).join('')}</div>`;
+  return `<div class="nav-group nav-fold${g.cls ? ' ' + g.cls : ''}${open ? ' is-open' : ''}"><button type="button" class="nav-label nav-fold-btn" data-act="nav-fold" data-arg="${esc(g.group)}" aria-expanded="${open}" ${inside ? 'aria-disabled="true" title="Otevřená sekce je uvnitř"' : ''}>${icon('chevR', 14)}<span>${g.group}</span>${!open && sum ? `<span class="nav-count">${sum}</span>` : ''}</button>${g.items.map(n => navItem(n, cur)).join('')}</div>`;
 };
 const ALL = [HOME, ...NAV.flatMap(g => g.items)]; // HOME is not in the menu (logo opens it), but stays a screen + g d shortcut
 
@@ -121,12 +121,13 @@ function shell(r, body) {
         <button type="button" class="search-btn" data-act="palette" data-el="hledat" title="Hledat a příkazy (Ctrl K)">${icon('search', 18)}<span>Hledat</span><kbd>Ctrl K</kbd></button>
       </div>
       ${NAV.map(g => navGroup(g, r.id)).join('')}
+      <div class="nav-group nav-bare nav-foot">${napadBtn()}</div>
     </nav>
     <header class="topbar">${brand('top')}
       <button type="button" class="btn btn-icon btn-quiet" data-act="palette" aria-label="Hledat a příkazy">${icon('search')}</button>
       ${accountIcon()}
       <button type="button" class="btn btn-icon btn-quiet" data-act="help" aria-label="Klávesové zkratky">${icon('keyboard')}</button></header>
-    <main class="main" id="main" data-el="obsah">${LIVE && !CONNECTED.includes(r.id) ? `<div class="demo-banner" data-el="ukazkova-data">${icon('eye', 18)}<span>Tahle obrazovka zatím ukazuje <b>ukázková data</b>. Na živá data je napojeno: ${ALL.filter(n => CONNECTED.includes(n.id)).map(n => esc(n.label)).join(', ')}.</span></div>` : ''}${body}</main>
+    <main class="main" id="main" data-el="obsah">${PREVIEW ? `<div class="nahled-pruh" data-el="zkusebni-verze">${icon('eye', 16)}<span><b>Zkušební verze.</b> Data jsou živá, změny se ukládají doopravdy.</span><a class="link" href="../atelier/">Zpět do běžného adminu</a></div>` : ''}${LIVE && !CONNECTED.includes(r.id) ? `<div class="demo-banner" data-el="ukazkova-data">${icon('eye', 18)}<span>Tahle obrazovka zatím ukazuje <b>ukázková data</b>. Na živá data je napojeno: ${ALL.filter(n => CONNECTED.includes(n.id)).map(n => esc(n.label)).join(', ')}.</span></div>` : ''}${body}</main>
     ${tabbarHtml(r, ALL)}
   </div>`;
 }
@@ -280,6 +281,8 @@ const GLOBAL = {
   nav: el => { const m = el.dataset.arg.match(/^#\/objednavky\/#?([0-9]{1,20})$/); if (m && route().id !== 'objednavky') return openOrder(m[1]); go(el.dataset.arg.replace(/^#\//, '')); },
   palette: () => set({ modal: { type: 'palette', q: '', sel: 0 } }),
   help: () => set({ modal: { type: 'help' } }),
+  napad: el => usageAct.napad(el, { screen: route().id }),
+  'napad-send': () => usageAct['napad-send'](),
   theme: () => { setLook({ theme: dark() ? 'light' : 'dark' }); set({}); },
   more: () => set({ modal: { type: 'more' } }),
   'nav-fold': el => { const g = NAV.find(x => x.group === el.dataset.arg); if (!g || el.getAttribute('aria-disabled') === 'true') return; try { localStorage.setItem(foldKey(g), folded(g) ? 'open' : 'closed'); } catch { /* private mode */ } set({}); },

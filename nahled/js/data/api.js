@@ -33,6 +33,13 @@ async function sb() {
 }
 
 const MESSAGES = {
+  FOLLOWUP_NOT_NEEDED: 'Z objednávky ještě nic neodešlo, změňte ji rovnou. Nová není potřeba.',
+  FOLLOWUP_ITEM_ALREADY_SENT: 'Některý z portrétů už je u tiskárny, znovu ho poslat nejde.',
+  FOLLOWUP_ITEM_NOT_IN_ORDER: 'Portrét už v téhle objednávce není. Obnovte stránku.',
+  FOLLOWUP_ALREADY_EXISTS: 'Tenhle portrét už v nové objednávce čeká.',
+  FOLLOWUP_SHOPIFY_LINE: 'Portrét zaplacený v Shopify zatím do nové objednávky přesunout neumíme. Napište to do vlákna.',
+  FOLLOWUP_OF_FOLLOWUP: 'Tohle už je navazující objednávka. Zakládejte ji z původní.',
+  IMAGE_NOT_PRINTABLE: 'Portrét není v galerii zákazníka nebo se nedá vytisknout.',
   WEB_PROPOSAL_NOT_FOUND: 'Návrh už neexistuje. Obnovte seznam.',
   WEB_PROPOSAL_ALREADY_LIVE: 'Tenhle návrh už je na webu.',
   TRANSCRIBE_UNAVAILABLE: 'Přepis hlasovek na serveru zatím není zapnutý.',
@@ -282,6 +289,8 @@ const STEP = {
   gls_priradit: p => ['admin_supplier_tracking_resolve', { p_line: p.gls_radek, p_order_name: p.cislo_cil || null }],
   zmena_velikosti: p => ['admin_order_change_size', { p_item: p.polozka, p_revision: p.revize, p_size: p.velikost, p_note: 'Tužka: ' + (p.popis || '') }],
   mail_vyresit: p => ['admin_mail_outbox_resolve', { p_id: p.mail, p_action: p.akce, p_confirmation: p.potvrzeni || null }],
+  // U odeslané objednávky: čekající (portrety = kódy) nebo nové portréty z galerie dostanou vlastní číslo. Do tisku nic neposílá.
+  nova_objednavka: p => ['admin_order_followup', { p_order: p.cislo, p_codes: (p.portrety || []).map(Number), p_new: (p.nove || []).map(x => ({ image: x.obrazek, size: x.velikost })), p_note: p.popis || null }],
   naucit: p => ['admin_tuzka_lesson_add', { p_text: p.text, p_source: 'chat' }],
 };
 // Team notes about an order (private.support_order_notes), shown above the conversation in Inbox.
