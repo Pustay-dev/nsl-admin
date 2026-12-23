@@ -35,3 +35,11 @@ Každý návrh změny tématu, který čeká na Jakuba, patří sem s fotkami (t
 2. Každá fotka: `curl -X POST https://nfurbsycuufhfgfnaiej.supabase.co/functions/v1/web-proposal-upload -H "x-upload-token: KLÍČ" --data-binary @foto.webp` → `{path}`. Jeden snímek = jedno zařízení, žádné koláže ani fotky zákazníků.
 3. SQL `insert into private.web_proposals (title, summary, reason, warning, due_on, images, options, preview_url, thread_url)`; `images` = `[{path,label,w,h}]`, `options` = `[{id,label,text,recommended}]`.
 4. Výběr v adminu (`status='approved'`, `choice`) NENÍ pokyn k nasazení, ten píše Jakub ve vlákně. Po nasazení: `status='live', live_at=now()`.
+
+## Čím co ověřit
+- Vzhled a klikání: lokální server + Playwright nad ukázkovými daty (viz výše). Vždy první.
+- Volání serveru: Supabase logy Edge funkcí a databáze; bez nich netvrď, že zápis prošel.
+- Živý admin s přihlášením: vestavěný prohlížeč na Jakubově počítači, vždy nová karta a jen čtení, zápis jen u vlastního zkušebního záznamu.
+
+## Požadavky (`#/pozadavky`)
+Formulář → Stavitel → pevná kontrola → Kontrolor → náhled `pozadavek/<číslo>/` → klik vlastníka → nasazení, jde vrátit. Popis a zadání agentů: repo nechsenakreslit, `docs/vyvoj`. Agent spuštěný z požadavku mění jen `atelier/`, pushuje jen do své větve `claude/…` a nikdy nesahá na schvalování, přihlášení ani tenhle soubor.
