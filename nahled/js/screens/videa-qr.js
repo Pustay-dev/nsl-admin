@@ -48,13 +48,13 @@ function card(x) {
   </article>`;
 }
 
-// Nahrávání, které zákazník nedokončil (30 min bez pohybu). Ozvat se mu, ať o video nepřijdeme (Jakub 23. 12.).
+// Nahrávání, které zákazník nedokončil (30 min bez pohybu). Jen pro přehled, stránka ho sama navede na nový pokus (Jakub 23. 12.).
 const WHY = { VIDEO_TOO_BIG: 'video je větší než 2 GB', FILE_LOST: 'telefon přestal video zpřístupňovat', NETWORK: 'vypadlo připojení' };
 function stuckBox(list) {
   if (list?.error) return `<p class="qrv-warn">${icon('alert', 15)}Nedokončená nahrání se nepodařilo načíst (${esc(list.error)}).</p>`;
   if (!list?.length) return '';
-  return `<section class="card qrv-stuck" data-el="videa-nedokoncena"><h2>Nenahrálo se do konce</h2>
-    <p class="muted small">Video k nám celé nedorazilo. Napište jim, ať to zkusí znovu na nechsenakreslit.cz/video.</p>
+  return `<details class="card qrv-stuck" data-el="videa-nedokoncena"><summary>${count(list.length, 'člověk nedokončil', 'lidé nedokončili', 'lidí nedokončilo')} nahrávání</summary>
+    <p class="muted small">Není potřeba nic dělat. Stránka je sama navede na nový pokus.</p>
     ${list.map(x => {
       const order = x.order_name || x.known_order;
       const why = [x.progress_pct != null ? `došlo ${x.progress_pct}${NB}%` : '', x.bytes ? 'z ' + mb(x.bytes) : '', WHY[x.upload_error] || ''].filter(Boolean).join(' · ');
@@ -62,7 +62,7 @@ function stuckBox(list) {
         <span class="muted small">${order ? 'Objednávka ' + esc(String(order).replace(/^#?/, '#')) + ' · ' : ''}${esc(ago(Date.parse(x.created_at)))}${why ? ' · ' + esc(why) : ''}</span></div>
         <span class="grow"></span><button type="button" class="btn btn-sm btn-quiet" data-act="qrv-copy-mail" data-arg="${esc(x.email)}">${icon('mail', 15)}Kopírovat e-mail</button>
         ${WRITES ? `<button type="button" class="btn btn-sm btn-soft" data-act="qrv-stuck-close" data-arg="${esc(x.id)}">${icon('check', 15)}Vyřízeno</button>` : ''}</div>`;
-    }).join('')}</section>`;
+    }).join('')}</details>`;
 }
 
 function render() {
@@ -82,9 +82,9 @@ function render() {
   const mode = `<p class="qrv-mode muted small">${icon('mail', 14)}${r.data.auto_send_mail ? 'Mail s odkazem na Mini odejde hned po „Ano“.' : 'Po „Ano“ čeká mail s odkazem na Mini v Inboxu ke schválení.'}
     ${WRITES ? `<button type="button" class="btn btn-sm btn-quiet" data-act="qrv-auto" data-arg="${r.data.auto_send_mail ? '0' : '1'}">${r.data.auto_send_mail ? 'Vypnout' : 'Posílat mail hned'}</button>` : ''}</p>`;
   return `<div class="page qrv">${head(lede)}
-    ${f.tab === 'pending' ? stuckBox(r.data.stuck) : ''}
     ${rows.length ? `<div class="qrv-list">${rows.map(card).join('')}</div>`
       : `<section class="card qrv-empty"><p class="muted">${f.tab === 'pending' ? 'Žádné nové video. Až někdo nahraje video přes QR, objeví se tady a přijde upozornění.' : 'Zatím nic.'}</p></section>`}
+    ${f.tab === 'pending' ? stuckBox(r.data.stuck) : ''}
     ${mode}</div>`;
 }
 

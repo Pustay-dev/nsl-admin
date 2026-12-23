@@ -17,8 +17,8 @@
 .qrv-btns .btn { min-height: 52px; font-size: 17px; justify-content: center; }
 .qrv-done { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .qrv-done .grow { flex: 1; }
-.qrv-stuck { margin-bottom: 16px; }
-.qrv-stuck h2 { margin: 0 0 4px; font-size: 17px; }
+.qrv-stuck { margin-top: 16px; }
+.qrv-stuck summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
 .qrv-stuck-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-top: 12px; }
 .qrv-stuck-row .grow { flex: 1; }
 @media (max-width: 640px) {
