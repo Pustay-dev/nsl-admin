@@ -19,6 +19,7 @@ import { profitChart, profitAct } from './zisk-graf.js';
 import { lightbox } from './objednavky.js';
 import { printCell, OUTCOME } from './gls.js';
 import { adresaDnes, adresaAct } from '../adresa-stav.js';
+import { waitingCount } from './inbox.js';
 
 // Hoří (Jakub 23. 12.): urgentní maily od Tužky a ručně zapsané urgentní objednávky, hned nahoře na Dnes.
 const CLAUDE = 'pustay.claude@gmail.com';
@@ -277,9 +278,9 @@ export default {
     if (!o) return `<div class="page dnes">${head(res.status === 'error' ? 'Data se nepodařilo načíst.' : 'Načítám stav výroby a podpory…')}
       ${res.status === 'error' ? `<section class="card">${empty({ art: artSearch(), title: 'Data nejsou k dispozici', text: res.error?.message || '', action: '<button type="button" class="btn" data-act="dnes-reload">Zkusit znovu</button>' })}</section>` : ''}</div>`;
     // The control queue count lives in the hero card right below, so the lede only says what the hero doesn't (Impeccable: no duplicated numbers).
-    const q = o.vyroba?.awaiting_qc || 0, msgs = (o.podpora?.awaiting_approval || 0) + (o.podpora?.needs_review || 0);
+    const q = o.vyroba?.awaiting_qc || 0, msgs = waitingCount() ?? ((o.podpora?.awaiting_approval || 0) + (o.podpora?.needs_review || 0));
     const late = o.bez_gls?.starsi_5_dni || 0;
-    const lede = `${greet(new Date(n).getHours())}. ${msgs ? `<b>${count(msgs, 'zpráva čeká', 'zprávy čekají', 'zpráv čeká')}</b> v${NB}podpoře.` : q ? '' : 'Všechno je vyřízené.'}${late ? ` <span class="lede-warn">${icon('alert', 16)}${count(late, 'objednávka', 'objednávky', 'objednávek')} bez čísla GLS déle než ${o.approx ? 'týden' : '5' + NB + 'dní'}.</span>` : ''}`;
+    const lede = `${greet(new Date(n).getHours())}. ${msgs ? `<b>${count(msgs, 'konverzace čeká', 'konverzace čekají', 'konverzací čeká')}</b> v${NB}podpoře.` : q ? '' : 'Všechno je vyřízené.'}${late ? ` <span class="lede-warn">${icon('alert', 16)}${count(late, 'objednávka', 'objednávky', 'objednávek')} bez čísla GLS déle než ${o.approx ? 'týden' : '5' + NB + 'dní'}.</span>` : ''}`;
     return `<div class="page dnes">${head(lede)}
       ${res.error ? `<div class="note warn">${icon('alert', 18)}<p><b>Obnovení se nepovedlo:</b> ${esc(res.error.message)} Zobrazuji poslední načtený stav.</p></div>` : ''}
       <div class="dnes-grid"><div class="a-hori a-top">${urgentCard()}${adresaDnes()}</div>${heroCard(o)}${todoCard(o)}<div class="a-side">${focusCard()}${projectCard()}${capitalCard()}${payoutsCard()}</div>${kpiCards(o)}${profitChart()}${workCard(o)}</div>

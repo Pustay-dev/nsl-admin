@@ -63,6 +63,12 @@ const RANK = { needs_review: 0, awaiting_approval: 1, drafting: 2, new: 3, answe
 const T = v => (v ? Date.parse(v) : 0);
 const digits = v => String(v || '').replace(/[^0-9]/g, '');
 let convCache = { src: null, list: [] };
+// Kolik konverzací čeká na odpověď: stejné číslo jako záložka „Nevyřízené“ (menu a Dnes dřív počítaly jednotlivé zprávy, 11 zpráv = 2 konverzace).
+export function waitingCount() {
+  if (!data.inbox) return null;
+  const all = use('inbox', data.inbox).data;
+  return Array.isArray(all) ? conversations(all).filter(c => c.open.length).length : null;
+}
 export function conversations(all) {
   if (convCache.src === all) return convCache.list;
   const parent = new Map(), find = x => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };

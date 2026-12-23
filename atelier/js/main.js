@@ -9,7 +9,7 @@ import dnes from './screens/dnes.js';
 import varka from './screens/varka.js';
 import varkaLive from './screens/varka-live.js';
 import objednavky, { detail as orderDetail } from './screens/objednavky.js';
-import inbox from './screens/inbox.js';
+import inbox, { waitingCount } from './screens/inbox.js';
 import zakaznici from './screens/zakaznici.js';
 import zakazniciLive from './screens/zakaznici-live.js';
 import finance from './screens/finance.js';
@@ -48,7 +48,7 @@ import { track as trackUse, button as napadBtn, act as usageAct, PREVIEW } from 
 
 const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat, mini, videa: videaQr, zalohy, navrhy, kalendar };
 // In live modes the counts come from the live overview; sample counts would lie.
-const liveInbox = () => { const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
+const liveInbox = () => { const n = waitingCount(); if (n != null) return n; const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
 // Fulfilment (Jakub 18. 12.): sekce výroby a odbavení v jedné rozbalovací skupině, nově s Fulfilment 2.0 (tisk přes API).
 // Menu (Jakub 18. 12.): Dnes jen jako homepage pod logem, Tužka samostatně, všechny skupiny rozbalovací.
 const HOME = { id: 'dnes', label: 'Dnes', icon: 'sun', key: 'd' };
