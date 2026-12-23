@@ -518,6 +518,7 @@ export const prefSet = (key, value) => rpc('admin_pref_set', { p_key: key, p_val
 // Měření používání stránek a připomínky týmu (čte je denní úloha, která admin zlepšuje).
 export const usageLog = (screen, device, preview) => rpc('admin_usage_log', { p_screen: screen, p_device: device, p_preview: !!preview });
 export const usageTiming = (screen, ms, device, preview) => rpc('admin_usage_timing', { p_screen: screen, p_ms: ms, p_device: device, p_preview: !!preview });
+export const eventsLog = (events, device, preview) => rpc('admin_events_log', { p_events: events, p_device: device, p_preview: !!preview });
 export const feedbackAdd = (body, screen, device) => rpc('admin_feedback_add', { p_body: body, p_screen: screen || null, p_device: device || null });
 
 // Inbox: Tužka writes the reply for a whole conversation and proposes the changes the reply promises.

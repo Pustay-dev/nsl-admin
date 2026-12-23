@@ -13,6 +13,7 @@ let last = '', lastAt = 0;
 
 export function track(screen) {
   if (!WRITES || !data.usageLog || !screen) return;
+  seen(screen);
   const now = Date.now();
   if (screen === last && now - lastAt < 10 * 60e3) return; // stejná stránka se počítá jednou za 10 minut
   last = screen; lastAt = now;
@@ -53,3 +54,38 @@ export const act = {
     catch (e) { m.busy = false; set({}); toast('Připomínku se nepodařilo uložit: ' + (e?.message || e), { ms: 5000 }); }
   },
 };
+
+// ---------- záznam kliků a přechodů (24. 12.) ----------
+// Jen názvy stránek a prvků (data-el / data-act), nikdy text ani to, co kdo píše. Z toho denní úloha pozná
+// přeskakování mezi stránkami, čas do prvního kliku, mrtvé a zuřivé kliky, nepoužívaná tlačítka a opuštěná okna.
+const Q = [];
+let cur = '', navAt = 0, firstClick = false, clicks = [];
+const clean = v => String(v || '').replace(/[^a-zA-Z0-9_.:-]/g, '').slice(0, 60);
+const push = (k, el, ms) => { if (cur && Q.length < 60) Q.push({ s: cur, k, el: clean(el), ms: ms == null ? undefined : Math.max(0, Math.round(ms)), t: Date.now() }); };
+function seen(screen) {
+  if (screen === cur) return;
+  const now = performance.now(), prev = cur;
+  cur = screen; push('nav', prev, prev ? now - navAt : undefined);
+  navAt = now; firstClick = false;
+}
+function flush() {
+  if (!Q.length || !WRITES || !data.eventsLog) return;
+  const now = Date.now(), batch = Q.splice(0).map(({ t, ...e }) => ({ ...e, ago: Math.min(600, Math.round((now - t) / 1000)) }));
+  data.eventsLog(batch, device(), PREVIEW).catch(() => {});
+}
+if (WRITES && data.eventsLog) {
+  addEventListener('click', e => {
+    const t = e.target instanceof Element ? e.target : null; if (!t || !cur) return;
+    const now = performance.now();
+    clicks = [...clicks.filter(c => now - c.at < 700), { at: now, x: e.clientX, y: e.clientY }];
+    const actEl = t.closest('[data-act]'), name = actEl?.dataset.act || t.closest('[data-el]')?.dataset.el || '';
+    if (clicks.length >= 3 && clicks.every(c => Math.abs(c.x - e.clientX) < 30 && Math.abs(c.y - e.clientY) < 30)) { push('rage', name); clicks = []; return; }
+    if (actEl?.dataset.act === 'modal-cancel') return push('close', document.querySelector('#layer [data-layer]')?.dataset.el || '');
+    if (t.closest('a,button,input,select,textarea,label,summary,[data-act],[role=button],[contenteditable]')) { push('click', name, firstClick ? undefined : now - navAt); firstClick = true; return; }
+    if (getComputedStyle(t).cursor === 'pointer') push('dead', name); // vypadá klikatelně, ale nic nedělá
+  }, { capture: true, passive: true });
+  addEventListener('error', () => push('error', 'js'));
+  addEventListener('unhandledrejection', e => push('error', (String(e.reason?.code || e.reason?.message || '').match(/[A-Z][A-Z0-9_]{5,}/) || ['js'])[0]));
+  setInterval(flush, 20000);
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+}
