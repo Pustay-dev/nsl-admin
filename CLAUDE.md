@@ -9,6 +9,8 @@ Produkce = větev **gh-pages** (admin.pustay.cz). Nový admin je ve složce `ate
 - Pop-upy zavírá křížek, na mobilu na střed, pole se samo nefokusuje.
 - Skilly v `.claude/skills`: `apple-design` (dotek, pružiny, typografie), `animate` a `review-animations` (pohyb: jen transform/opacity, ease-out, pod 300 ms, `prefers-reduced-motion`), `fix-layout-shift` (blikání), `impeccable` (layout, texty, audit), `frontend-design` (Anthropic: výrazný, ne šablonovitý vzhled).
 
+- CSP zakazuje atribut `style` v HTML (i v šablonách): vzhled patří do CSS, proměnlivé hodnoty nastav přes JS (`el.style`).
+
 ## Jak vidět výsledek (vždy před nasazením)
 ```sh
 python3 -m http.server 8765 &            # z kořene repa
