@@ -69,6 +69,7 @@ export const urgentMails = () => wait([
   { id: 'm1', at: new Date(Date.now() - 26 * 36e5).toISOString(), name: 'Petra Vzorová', email: 'petra@example.com', subject: 'Balík nedorazil', order_name: '#1199', todo: 'Chce peníze zpět nebo storno', summary: 'Zákaznice píše, že balík nedorazil a chce vrátit peníze. Stav u GLS je potřeba ověřit, peníze zatím nevracet.' },
   { id: 'm2', at: new Date(Date.now() - 2 * 36e5).toISOString(), name: 'Karel Ukázka', email: 'karel@example.com', subject: 'Špatný portrét', order_name: null, todo: 'Špatný nebo poškozený portrét', summary: 'Zákazník dostal jiný obrázek, než objednal. Navrhuji poslat správný zdarma.' },
 ].filter(m => !HORI_DONE.has('m:' + m.id)));
+export const urgentShip = (id, gls, outcome) => { const u = URG.find(x => String(x.id) === String(id)); if (u) { if (gls != null) u.gls_number = gls || null; if (outcome != null) u.outcome = outcome || null; } return wait({ ...u }); };
 export const urgentSave = async (id, order, note, done, del = false) => {
   const now = new Date().toISOString(), me = 'ukazka@studio';
   if (id == null) { const n = String(order).replace(/\s+/g, ''); const u = { id: Date.now(), order_name: /^\d+$/.test(n) ? '#' + n : n, note: note || '', done: false, created_by: me, created_at: now, updated_by: me, updated_at: now, done_by: null, done_at: null }; URG.unshift(u); return u; }

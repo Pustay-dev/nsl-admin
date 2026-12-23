@@ -3,11 +3,9 @@
 // (Edge gls-status-sync á 10 min přes n8n). Nic se neodhaduje: když Shopify od GLS nic nemá, píšeme to tak.
 import { ui, set, empty, toast, confirm } from '../ui.js';
 import { esc, num, dateShort, ago, count, daysAgo, NB } from '../format.js';
-import { osoba } from '../ucet.js';
 import { icon } from '../icons.js';
 import { data } from '../data/index.js';
 import { use, reload, peek } from '../remote.js';
-import { sendUrgent } from './tisk.js';
 
 const MOVING = new Set(['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'PICKED_UP', 'READY_FOR_PICKUP']);
 const TROUBLE = new Set(['ATTEMPTED_DELIVERY', 'DELAYED', 'FAILURE', 'NOT_DELIVERED', 'CANCELED', 'LABEL_VOIDED']);
@@ -72,77 +70,88 @@ function row(x) {
   </tr>`;
 }
 
-// ---------- Urgentní objednávky (Jakub 17. 12.): Jakub a Vojta si píšou číslo, poznámku a odškrtnou hotové. ----------
-const who = e => osoba(e); // profilovka místo jména
+// ---------- Problémy se zásilkou (Jakub 23. 12.): nahradily Urgentní. Stejná tabulka jako Hoří, takže zápis je hned i tam. ----------
+export const OUTCOME = { resime: 'Řešíme', dorazi: 'Dorazí později', vraceni: 'Vracíme peníze' };
 const normName = s => { const t = String(s || '').replace(/\s+/g, ''); return /^\d+$/.test(t) ? '#' + t : t; };
 
-// Fulfilment 2.0 (18. 12.): urgentní objednávku jde rovnou poslat nové tiskárně přes API, s aktuálním obrazem a adresou.
+// Stav ručního odeslání do tiskárny u položky v Hoří.
 const MGE_LABEL = { queued: 'Čeká na odeslání', sending: 'Odesílá se', validated: 'Zkontrolováno nanečisto', submitted: 'U nové tiskárny', needs_review: 'Tisk: ke kontrole' };
-function printCell(u, ready, mge, on) {
-  const key = normName(u.order_name).toLowerCase(), m = mge?.get(key), r = ready?.get(key);
+export function printCell(u) {
+  const rd = data.mgeReady ? use('mge-ready', () => data.mgeReady()).data : null, ov = data.mgeOverview ? use('mge-overview', () => data.mgeOverview(21)).data : null;
+  const key = normName(u.order_name).toLowerCase(), same = x => String(x.name || '').toLowerCase() === key;
+  const m = ov?.orders?.find(x => x.status !== 'cancelled' && same(x)), r = rd?.find(same);
   if (m) return `<span class="badge ${m.status === 'needs_review' ? 'bad' : 'info'}" title="${esc(m.error || '')}">${esc(m.shipped_at ? 'Předáno GLS' : MGE_LABEL[m.status] || m.status)}</span>`;
   if (!r || u.done) return '';
-  const hardR = (r.reasons || []).filter(x => !(r.soft || []).includes(x)), blocked = r.unsupported || hardR.length;
-  // Odesílá se jen jako várka ve Fulfilment 2.0 (Jakub 18. 12.); objednávky z tohoto seznamu jsou tam nahoře jako urgentní.
-  return blocked ? `<a class="badge bad tisk-link" href="#/tisk" title="${esc(r.unsupported ? 'Rozměr 90×135 nová tiskárna nemá' : hardR.join(', '))}">${icon('printer', 14)}Nejde do tisku</a>`
-    : `<a class="badge info tisk-link" href="#/tisk" title="Odešle se ve várce ve Fulfilment 2.0 (urgentní nahoře, expres)">${icon('printer', 14)}Ve várce · urgentní</a>`;
+  const hardR = (r.reasons || []).filter(x => !(r.soft || []).includes(x));
+  // Odesílá se jen jako várka ve Fulfilment 2.0 (Jakub 18. 12.).
+  return r.unsupported || hardR.length ? `<a class="badge bad tisk-link" href="#/tisk" title="${esc(r.unsupported ? 'Rozměr 90×135 nová tiskárna nemá' : hardR.join(', '))}">${icon('printer', 14)}Nejde do tisku</a>`
+    : `<a class="badge info tisk-link" href="#/tisk" title="Odešle se ve várce ve Fulfilment 2.0">${icon('printer', 14)}Ve várce · urgentní</a>`;
 }
 
-function urgentRow(u, byName, ready, mge, on) {
-  const o = byName.get(normName(u.order_name).toLowerCase()), b = o && bucket(o);
-  const meta = [`přidal ${who(u.created_by)} ${dateShort(Date.parse(u.created_at))}`]
-    .concat(u.done && u.done_by ? [`hotovo ${who(u.done_by)} ${dateShort(Date.parse(u.done_at))}`] : [])
-    .concat(u.updated_by !== u.created_by || u.updated_at !== u.created_at ? [`naposledy ${who(u.updated_by)} ${esc(ago(Date.parse(u.updated_at)))}`] : []);
-  return `<li class="urg ${u.done ? 'is-done' : ''}" data-el="urgent-${u.id}">
-    <label class="check" title="${u.done ? 'Vrátit mezi nehotové' : 'Označit jako hotové'}"><input type="checkbox" data-change="urg-done" data-arg="${u.id}" data-k="urg-done-${u.id}" ${u.done ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span class="sr">Hotovo</span></label>
-    <span class="urg-order">${o ? `<a href="#/objednavky/${esc(o.id)}"><b>${esc(u.order_name)}</b></a>` : `<b>${esc(u.order_name)}</b>`}
-      ${o ? `<span class="urg-st">${statusCell(o, b)}</span>` : ''}${o?.customer ? `<span class="muted small trunc">${esc(o.customer)}</span>` : ''}</span>
-    <span class="urg-note"><textarea class="input" rows="1" data-change="urg-note" data-arg="${u.id}" data-k="urg-note-${u.id}" maxlength="2000" placeholder="Poznámka…" aria-label="Poznámka k ${esc(u.order_name)}">${esc(u.note)}</textarea>
-      <span class="muted tiny">${meta.join(' · ')}</span></span>
-    <span class="urg-print">${printCell(u, ready, mge, on)}</span>
-    <button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="urg-del" data-arg="${u.id}" data-name="${esc(u.order_name)}" aria-label="Smazat ${esc(u.order_name)}" title="Smazat">${icon('trash', 16)}</button>
+const isProblem = u => !!(u.outcome || u.gls_number);
+const outcomeSelect = (attrs, val) => `<select class="input urg-out" ${attrs} aria-label="Jak to dopadne">${Object.entries(OUTCOME).map(([k, l]) => `<option value="${k}" ${k === (val || 'resime') ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+
+function problemRow(u, byName) {
+  const o = byName.get(normName(u.order_name).toLowerCase()), nums = u.gls_number ? [u.gls_number] : o?.numbers || [];
+  const label = u.order_name.startsWith('GLS') ? 'Bez objednávky' : u.order_name;
+  return `<li class="urg ${u.done ? 'is-done' : ''}">
+    <label class="check" title="Vyřešeno"><input type="checkbox" data-change="urg-done" data-arg="${u.id}" data-k="urg-done-${u.id}" ${u.done ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span class="sr">Vyřešeno</span></label>
+    <span class="urg-order">${o ? `<a href="#/objednavky/${esc(o.id)}"><b>${esc(label)}</b></a>` : `<b>${esc(label)}</b>`}
+      ${nums.map(n => `<a class="gls-num tnum" href="${esc(glsUrl([n], o?.country, cleanZip(o?.zip)))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' ')}
+      ${o ? `<span class="urg-st">${statusCell(o, bucket(o))}</span>` : ''}</span>
+    <span class="urg-note"><textarea class="input" rows="1" data-change="urg-note" data-arg="${u.id}" data-k="urg-note-${u.id}" maxlength="2000" aria-label="Problém">${esc(u.note)}</textarea></span>
+    <span class="urg-print">${outcomeSelect(`data-change="urg-out" data-arg="${u.id}" data-k="urg-out-${u.id}"`, u.outcome)}</span>
+    <button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="urg-del" data-arg="${u.id}" data-name="${esc(label)}" aria-label="Smazat ${esc(label)}">${icon('trash', 16)}</button>
   </li>`;
 }
 
-function urgentPage(head) {
+const RULE = [
+  'Garance platí pro objednávky zaplacené před 16. 12. (doručení do 24. 12.).',
+  'Ozvěte se zákazníkovi první, ještě ten den. Nečekejte na reklamaci.',
+  'Dejte na výběr: balík dorazí po svátcích, nebo vrátíme peníze. Digitální portrét mu zůstává.',
+  'Konkrétní den doručení neslibujte, pokud ho GLS neukazuje.',
+  'Zapište sem objednávku, číslo GLS a výsledek. Vrácení peněz potvrzuje Vojta.',
+  'Ke každé vrácené částce uplatněte reklamaci u MGE / GLS.',
+];
+
+function problemPage(head) {
   const r = use('gls-urgent', () => data.urgentList());
+  if (!r.data) return `<div class="page gls">${head(r.status === 'error' ? 'Nepodařilo se načíst.' : 'Načítám…')}<section class="card">${r.status === 'error' ? `<p class="muted">${esc(r.error?.message || '')}</p>` : '<div class="skeleton sk-block"></div>'}</section></div>`;
   const board = data.glsBoard ? use('gls', () => data.glsBoard()).data : null;
   const byName = new Map((board?.rows || []).map(x => [String(x.name || '').toLowerCase(), x]));
-  const rd = data.mgeReady ? use('mge-ready', () => data.mgeReady()).data : null, ov = data.mgeOverview ? use('mge-overview', () => data.mgeOverview(21)).data : null;
-  const ready = rd ? new Map(rd.map(x => [String(x.name || '').toLowerCase(), x])) : null;
-  const on = !!ov?.config?.enabled;
-  const mge = ov ? new Map((ov.orders || []).filter(x => x.status !== 'cancelled').map(x => [String(x.name || '').toLowerCase(), x])) : null;
-  if (!r.data) {
-    const off = /PGRST202|Could not find/.test(String(r.error?.message) + r.error?.code);
-    return `<div class="page gls">${head(r.status === 'error' ? (off ? 'Urgentní objednávky ještě nejsou zapnuté v databázi.' : 'Nepodařilo se načíst.') : 'Načítám…')}<section class="card">${r.status === 'error' ? `<p class="muted">${esc(r.error?.message || '')}</p>` : '<div class="skeleton sk-block"></div>'}</section></div>`;
-  }
-  const all = r.data, open = all.filter(u => !u.done), done = all.filter(u => u.done), f = st();
-  const lede = open.length ? `<b>${count(open.length, 'urgentní objednávka čeká', 'urgentní objednávky čekají', 'urgentních objednávek čeká')}</b>${done.length ? ` · ${num(done.length)} hotovo` : ''}. <span class="muted">Sdílené pro celý tým.</span>` : 'Žádná urgentní objednávka nečeká.';
+  const all = r.data.filter(isProblem), open = all.filter(u => !u.done), done = all.filter(u => u.done), f = st();
+  const known = new Set(r.data.map(u => normName(u.order_name).toLowerCase()));
+  const hints = (board?.rows || []).filter(x => !known.has(String(x.name || '').toLowerCase())
+    && (bucket(x) === 'problem' || (bucket(x) === 'bez' && x.submitted_at && daysAgo(Date.parse(x.submitted_at)) >= 5)));
+  const lede = open.length ? `<b>${count(open.length, 'zásilka', 'zásilky', 'zásilek')}</b> s problémem.` : 'Žádný zapsaný problém.';
   return `<div class="page gls">${head(lede)}
-    <section class="card" data-el="urgentni">
-      <form class="urg-new" data-submit="urg-add" data-el="urgent-novy">
-        <input class="input urg-in-order" name="order" data-k="urg-new-order" value="${esc(f.uo || '')}" placeholder="Číslo, např. 1234" aria-label="Číslo objednávky" autocomplete="off" maxlength="40" ${f.busy ? 'disabled' : ''}>
-        <input class="input grow" name="note" data-k="urg-new-note" value="${esc(f.un || '')}" placeholder="Poznámka (co je potřeba, komu volat…)" aria-label="Poznámka" autocomplete="off" maxlength="2000" ${f.busy ? 'disabled' : ''}>
-        <button class="btn btn-primary" ${f.busy ? 'disabled' : ''}>${icon('plus', 18)}Přidat</button>
+    <section class="card" data-el="problemy">
+      <form class="urg-new" data-submit="urg-add">
+        <input class="input urg-in-order" name="order" data-k="urg-new-order" value="${esc(f.uo || '')}" placeholder="Objednávka" aria-label="Číslo objednávky" autocomplete="off" maxlength="40">
+        <input class="input urg-in-order" name="gls" data-k="urg-new-gls" value="${esc(f.ug || '')}" placeholder="Číslo GLS" aria-label="Číslo GLS" autocomplete="off" maxlength="40" inputmode="numeric">
+        <input class="input grow" name="note" data-k="urg-new-note" value="${esc(f.un || '')}" placeholder="Co se stalo" aria-label="Problém" autocomplete="off" maxlength="2000">
+        ${outcomeSelect('name="outcome" data-k="urg-new-out"', f.ux)}
+        <button class="btn btn-primary" ${f.busy ? 'disabled' : ''}>${icon('plus', 18)}Zapsat</button>
       </form>
-      ${open.length ? `<ul class="urg-list">${open.map(u => urgentRow(u, byName, ready, mge, on)).join('')}</ul>` : `<p class="muted gls-none">Nic urgentního. Přidejte číslo objednávky nahoře.</p>`}
-      ${done.length ? `<details class="done-list"${f.uOpen ? ' open' : ''}><summary data-act="urg-done-toggle">${icon('chevR', 16)}Hotové (${done.length})</summary><ul class="urg-list">${done.map(u => urgentRow(u, byName, ready, mge, on)).join('')}</ul></details>` : ''}
-      <p class="muted small gls-foot">Poznámka se uloží, když kliknete mimo pole. Stav u GLS se doplní sám, pokud objednávka už byla předaná do tisku.</p>
+      ${open.length ? `<ul class="urg-list">${open.map(u => problemRow(u, byName)).join('')}</ul>` : ''}
+      ${hints.length ? `<details class="done-list"${f.hOpen ? ' open' : ''}><summary data-act="urg-toggle" data-arg="hOpen">${icon('chevR', 16)}Možné problémy podle dat (${hints.length})</summary><ul class="urg-list">${hints.map(x => `<li class="urg-hint"><a href="#/objednavky/${esc(x.id)}"><b>${esc(x.name)}</b></a> <span class="muted small trunc">${esc(x.customer || '')}</span> ${statusCell(x, bucket(x))}<button type="button" class="btn btn-sm" data-act="urg-hint" data-arg="${esc(x.name)}">Zapsat</button></li>`).join('')}</ul></details>` : ''}
+      ${done.length ? `<details class="done-list"${f.uOpen ? ' open' : ''}><summary data-act="urg-toggle" data-arg="uOpen">${icon('chevR', 16)}Vyřešené (${done.length})</summary><ul class="urg-list">${done.map(u => problemRow(u, byName)).join('')}</ul></details>` : ''}
+      <details class="done-list"${f.rOpen ? ' open' : ''}><summary data-act="urg-toggle" data-arg="rOpen">${icon('chevR', 16)}Pravidlo: balík nedorazil</summary><ol class="urg-rule">${RULE.map(x => `<li>${x}</li>`).join('')}</ol></details>
     </section></div>`;
 }
 
-async function urgSave(args, ok) {
-  try { await data.urgentSave(...args); if (ok) toast(ok); }
+async function urgSave(run, ok) {
+  try { await run(); if (ok) toast(ok); }
   catch (e) { toast(e?.message || 'Uložení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
   reload('gls-urgent');
 }
 
 function render() {
-  const f0 = st(), un = (peek('gls-urgent') || []).filter(u => !u.done).length;
+  const f0 = st(), un = (peek('gls-urgent') || []).filter(u => !u.done && isProblem(u)).length;
   const head = lede => `<header class="page-head"><div class="titles"><h1>GLS</h1><p class="lede">${lede}</p></div>
-    <div class="actions"><div class="seg" role="group" aria-label="Zobrazení">${[['zasilky', 'Zásilky'], ['urgent', 'Urgentní']].map(([k, l]) => `<button type="button" aria-pressed="${f0.v === k}" data-act="gls-v" data-arg="${k}" data-el="gls-${k}">${l}${k === 'urgent' && un ? ` <span class="badge bad">${un}</span>` : ''}</button>`).join('')}</div>
+    <div class="actions"><div class="seg" role="group" aria-label="Zobrazení">${[['zasilky', 'Zásilky'], ['problemy', 'Problémy']].map(([k, l]) => `<button type="button" aria-pressed="${f0.v === k}" data-act="gls-v" data-arg="${k}" data-el="gls-${k}">${l}${k === 'problemy' && un ? ` <span class="badge bad">${un}</span>` : ''}</button>`).join('')}</div>
     <button type="button" class="btn" data-act="gls-reload">${icon('refresh', 18)}Obnovit</button></div></header>`;
-  if (f0.v === 'urgent' && data.urgentList) return urgentPage(head);
+  if (f0.v === 'problemy' && data.urgentList) return problemPage(head);
   if (!data.glsBoard) return `<div class="page">${head('Stav zásilek podle GLS čísel.')}${empty({ title: 'GLS ukazuje jen živá data', text: 'Otevřete admin na admin.pustay.cz/atelier/ a přihlaste se.' })}</div>`;
   const r = use('gls', () => data.glsBoard());
   if (!r.data) {
@@ -171,6 +180,9 @@ function render() {
     </section></div>`;
 }
 
+// Rozepsaný formulář přežije překreslení.
+document.addEventListener('input', e => { const k = { 'urg-new-order': 'uo', 'urg-new-gls': 'ug', 'urg-new-note': 'un', 'urg-new-out': 'ux' }[e.target.dataset?.k]; if (k) st()[k] = e.target.value; });
+
 export default {
   title: () => 'GLS',
   render,
@@ -181,24 +193,25 @@ export default {
     'gls-b': el => { st().b = el.dataset.arg; set({}); },
     'gls-v': el => { st().v = el.dataset.arg; set({}); },
     'urg-add': async form => {
-      const f = st(), order = form.order.value.trim(), note = form.note.value.trim();
-      if (!order) { form.order.focus(); return toast('Doplňte číslo objednávky.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
-      f.busy = true; f.uo = order; f.un = note; set({});
-      try { await data.urgentSave(null, order, note, false); f.uo = ''; f.un = ''; toast('Přidáno mezi urgentní'); }
-      catch (e) { toast(e?.message || 'Uložení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
-      f.busy = false; reload('gls-urgent');
-      queueMicrotask(() => document.querySelector('[data-k="urg-new-order"]')?.focus());
+      const f = st(), note = form.note.value.trim(), outcome = form.outcome.value;
+      let order = normName(form.order.value), gls = form.gls.value.replace(/\s+/g, '');
+      if (!order && !gls) { form.order.focus(); return toast('Doplňte číslo objednávky nebo GLS.', { tone: 'warn', ico: 'alert' }); }
+      // Druhé číslo doplníme z GLS přehledu, když ho známe.
+      const rows = peek('gls')?.rows || [];
+      if (!order) order = rows.find(x => (x.numbers || []).includes(gls))?.name || 'GLS' + gls;
+      if (!gls) gls = rows.find(x => x.name === order)?.numbers?.[0] || '';
+      f.busy = true; set({});
+      await urgSave(async () => { const r = await data.urgentSave(null, order, note, false); await data.urgentShip(r.id, gls, outcome); f.uo = f.ug = f.un = f.ux = ''; }, 'Zapsáno, je i v Hoří');
+      f.busy = false; set({});
     },
-    'urg-print': async el => {
-      if (!await confirm({ title: `Odeslat ${el.dataset.name} do tisku?`, body: 'Pošle se nové tiskárně přes API s aktuálním obrazem a adresou (domluvené změny už musí být hotové). Potom už nejde nic změnit, jen zrušit, dokud to tiskárna dovolí.', ok: 'Odeslat do tisku' })) return;
-      sendUrgent(el.dataset.arg, el.dataset.name);
-    },
-    'urg-done-toggle': () => { const f = st(); f.uOpen = !f.uOpen; set({}); },
-    'urg-done': el => urgSave([el.dataset.arg, null, null, el.checked], el.checked ? 'Označeno jako hotové' : 'Vráceno mezi nehotové'),
-    'urg-note': el => urgSave([el.dataset.arg, null, el.value, null], 'Poznámka uložena'),
+    'urg-hint': el => { const f = st(), x = (peek('gls')?.rows || []).find(r => r.name === el.dataset.arg); f.uo = el.dataset.arg; f.ug = x?.numbers?.[0] || ''; set({}); queueMicrotask(() => { const i = document.querySelector('[data-k="urg-new-note"]'); i?.scrollIntoView({ block: 'center' }); i?.focus(); }); },
+    'urg-toggle': el => { st()[el.dataset.arg] = !st()[el.dataset.arg]; set({}); },
+    'urg-done': el => urgSave(() => data.urgentSave(el.dataset.arg, null, null, el.checked), el.checked ? 'Vyřešeno' : 'Vráceno mezi otevřené'),
+    'urg-note': el => urgSave(() => data.urgentSave(el.dataset.arg, null, el.value, null), 'Uloženo'),
+    'urg-out': el => urgSave(() => data.urgentShip(el.dataset.arg, null, el.value), 'Uloženo'),
     'urg-del': async el => {
-      if (!await confirm({ title: `Smazat ${el.dataset.name} z urgentních?`, body: 'Řádek zmizí pro celý tým. Pokud je jen vyřízený, stačí ho odškrtnout.', ok: 'Smazat', tone: 'danger' })) return;
-      urgSave([el.dataset.arg, null, null, null, true], `Smazáno: ${el.dataset.name}`);
+      if (!await confirm({ title: `Smazat ${el.dataset.name}?`, body: 'Zmizí i z Hoří, pro celý tým. Pokud je jen vyřízené, stačí odškrtnout.', ok: 'Smazat', tone: 'danger' })) return;
+      urgSave(() => data.urgentSave(el.dataset.arg, null, null, null, true), 'Smazáno');
     },
   },
 };

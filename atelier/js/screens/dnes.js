@@ -17,6 +17,7 @@ document.addEventListener('input', e => { if (e.target.matches?.('.task-new [nam
 import { projectCard, payoutsCard, payoutAct } from './project.js';
 import { profitChart, profitAct } from './zisk-graf.js';
 import { lightbox } from './objednavky.js';
+import { printCell, OUTCOME } from './gls.js';
 
 // Hoří (Jakub 23. 12.): urgentní maily od Tužky a ručně zapsané urgentní objednávky, hned nahoře na Dnes.
 const CLAUDE = 'pustay.claude@gmail.com';
@@ -90,7 +91,7 @@ function horiMedia(mailId, order) {
   return html + (failed ? '<p class="small muted">Obrázky se nepodařilo načíst.</p>' : loading ? '<p class="small muted">Načítám obrázky…</p>' : '');
 }
 // Jedna položka = jeden řádek; po ťuknutí se rozbalí.
-function horiRow({ key, check, title, meta, summary, link, mailId, order }, tags, team) {
+function horiRow({ key, check, title, meta, summary, link, mailId, order, edit }, tags, team) {
   const t = tags[key] || {}, open = ui.f.horiRow === key, c = t.reply ? claudeParts(t.reply) : null, forClaude = (t.who || []).includes(CLAUDE);
   const at = !c && busy()[key], canAsk = !c && !at && WRITES && !!data.horiRun;
   const state = c ? '<span class="hori-state is-ready">Návrh</span>' : forClaude && !canAsk && !at ? '<span class="hori-state">Čeká</span>' : '';
@@ -101,7 +102,8 @@ function horiRow({ key, check, title, meta, summary, link, mailId, order }, tags
     ${open ? `<div class="hori-body">
       ${c ? `<div class="hori-claude"><b>${esc(c.todo)}</b>${c.why ? `<p>${esc(c.why)}</p>` : ''}${c.reply ? `<p class="hori-quote">${esc(c.reply)}</p>` : ''}
           ${c.reply && mailId && WRITES ? `<button type="button" class="btn btn-primary" data-act="hori-use" data-arg="${esc(mailId)}" data-key="${esc(key)}">Použít odpověď${icon('arrowR', 16)}</button>` : ''}</div>`
-        : summary ? `<p class="hori-sum">${esc(summary)}</p>` : ''}
+        : summary && !edit ? `<p class="hori-sum">${esc(summary)}</p>` : ''}
+      ${edit || ''}
       ${horiMedia(mailId, order)}
       ${tagger(key, t, team)}
       ${link ? `<a class="btn btn-sm btn-quiet hori-link" href="${link.href}">${esc(link.label)}${icon('arrowR', 16)}</a>` : ''}
@@ -111,20 +113,26 @@ function urgentCard() {
   const tags = (data.horiTags ? use('hori-tags', () => data.horiTags()).data : null) || {};
   const team = ((data.profileGet ? use('team', () => data.profileGet()).data : null)?.team || []).map(m => ({ email: m.email, name: m.email === CLAUDE ? 'Claude' : String(m.name || m.email).split(' ')[0] }));
   const mails = (data.urgentMails ? use('gls-mails', () => data.urgentMails()).data : null) || [];
-  const list = ((data.urgentList ? use('gls-urgent', () => data.urgentList()).data : null) || []).filter(u => !u.done);
+  const every = (data.urgentList ? use('gls-urgent', () => data.urgentList()).data : null) || [];
+  const list = every.filter(u => !u.done), done = every.filter(u => u.done);
   if (!data.urgentList && !mails.length) return '';
   const n = mails.length + list.length;
   const box = (change, arg, k) => `<label class="check" title="Vyřešeno"><input type="checkbox" data-change="${change}" data-arg="${esc(arg)}" data-k="${k}-${esc(arg)}"><span class="box">${icon('check', 14)}</span><span class="sr">Vyřešeno</span></label>`;
   const mail = m => horiRow({ key: 'm:' + m.id, check: box('hori-mail-done', m.id, 'horim'), title: m.todo, meta: [m.order_name, m.name || m.email, ago(Date.parse(m.at))], summary: m.summary, mailId: m.id, order: m.order_name, link: { href: '#/inbox/' + esc(m.id), label: 'Otevřít mail' } }, tags, team);
-  const item = u => horiRow({ key: 'u:' + u.id, check: box('hori-done', u.id, 'hori'), title: u.note || 'Urgentní objednávka', meta: [u.order_name], summary: u.note, order: u.order_name }, tags, team);
+  // Poznámka, stav tisku a smazání (dřív GLS → Urgentní).
+  const edit = u => WRITES && data.urgentSave ? `<textarea class="input hori-note" rows="2" data-change="hori-note" data-arg="${u.id}" data-k="hori-note-${u.id}" maxlength="2000" aria-label="Poznámka">${esc(u.note)}</textarea>
+    <div class="hori-tools">${printCell(u)}<button type="button" class="btn btn-sm btn-quiet" data-act="hori-del" data-arg="${u.id}" data-name="${esc(u.order_name)}">${icon('trash', 16)}Smazat</button></div>` : '';
+  const item = u => horiRow({ key: 'u:' + u.id, check: box('hori-done', u.id, 'hori'), title: u.note || 'Urgentní objednávka', meta: [u.order_name.startsWith('GLS') ? '' : u.order_name, u.gls_number && 'GLS ' + u.gls_number, OUTCOME[u.outcome]], summary: u.note, order: u.order_name.startsWith('GLS') ? '' : u.order_name, edit: edit(u) }, tags, team);
+  const doneList = done.length ? `<details class="done-list"${ui.f.horiDoneOpen ? ' open' : ''}><summary data-act="hori-done-toggle">${icon('chevR', 16)}Hotové (${done.length})</summary><ul class="hori-old">${done.map(u => `<li><label class="check"><input type="checkbox" checked data-change="hori-undo" data-arg="${u.id}" data-k="hori-undo-${u.id}"><span class="box">${icon('check', 14)}</span><span class="trunc">${esc(u.order_name)} · ${esc(u.note)}</span></label></li>`).join('')}</ul></details>` : '';
   return `<section class="card a-hori ${n ? 'is-hot' : ''}" data-el="hori" aria-labelledby="h-hori">
     <div class="card-head"><h2 id="h-hori">Hoří</h2><span class="meta">${n ? count(n, 'věc', 'věci', 'věcí') : 'nic nehoří'}</span></div>
     ${n ? `<ul class="hori">${mails.map(mail).join('')}${list.map(item).join('')}</ul>` : ''}
+    ${doneList}
     <div class="hori-foot">${WRITES && data.urgentSave ? `<form class="hori-new" data-submit="hori-add">
       <input class="input hori-num" name="order" data-k="hori-order" value="${esc(ui.f.horiOrder || '')}" placeholder="Číslo" aria-label="Číslo objednávky" autocomplete="off" maxlength="40">
       <input class="input grow" name="note" data-k="hori-note" value="${esc(ui.f.horiNote || '')}" placeholder="Co je potřeba" aria-label="Co je potřeba" autocomplete="off" maxlength="2000">
       <button class="btn btn-icon btn-soft" aria-label="Přidat do Hoří">${icon('plus', 18)}</button></form>` : ''}
-      <a class="btn btn-sm btn-quiet" href="#/gls" data-act="hori-all">Všechny objednávky${icon('arrowR', 16)}</a></div>
+      <a class="btn btn-sm btn-quiet" href="#/gls" data-act="hori-all">Zásilky${icon('arrowR', 16)}</a></div>
   </section>`;
 }
 document.addEventListener('input', e => { if (e.target.matches?.('.hori-new [name=order]')) ui.f.horiOrder = e.target.value; if (e.target.matches?.('.hori-new [name=note]')) ui.f.horiNote = e.target.value; });
@@ -313,7 +321,14 @@ export default {
       if (!order) { form.order.focus(); return toast('Doplňte číslo objednávky.', { tone: 'warn', ico: 'alert' }); }
       if (await horiSave([null, order, note, null], 'Přidáno')) { ui.f.horiOrder = ui.f.horiNote = ''; set({}); }
     },
-    'hori-all': () => { (ui.f.gls ||= { b: 'all', q: '', v: 'urgent' }).v = 'urgent'; location.hash = '#/gls'; },
+    'hori-all': () => { (ui.f.gls ||= { b: 'all', q: '', v: 'zasilky' }).v = 'zasilky'; location.hash = '#/gls'; },
+    'hori-note': el => horiSave([el.dataset.arg, null, el.value, null], 'Uloženo'),
+    'hori-undo': el => horiSave([el.dataset.arg, null, null, false], 'Vráceno do Hoří'),
+    'hori-done-toggle': () => { ui.f.horiDoneOpen = !ui.f.horiDoneOpen; set({}); },
+    'hori-del': async el => {
+      if (!await confirm({ title: `Smazat ${el.dataset.name}?`, body: 'Zmizí pro celý tým. Pokud je jen vyřízené, stačí odškrtnout.', ok: 'Smazat', tone: 'danger' })) return;
+      horiSave([el.dataset.arg, null, null, null, true], 'Smazáno');
+    },
     discuss: el => discuss(el.dataset.arg),
     'task-pin': el => { const t = store.get().tasks.find(x => x.id === el.dataset.arg); store.actions.pinTask(t.id); toast(t.pinned ? 'Úkol připnut nahoru' : 'Úkol odepnut', { undo: true, ico: 'pin', ms: 3500 }); },
     'task-remove': el => { store.actions.removeTask(el.dataset.arg); toast('Úkol smazán', { undo: true, ico: 'trash' }); },

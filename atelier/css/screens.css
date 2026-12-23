@@ -812,8 +812,16 @@ td.neg { color: var(--bad); }
 .gls-foot { margin-top: var(--s-4); }
 /* GLS · Urgentní objednávky (17. 12.) */
 .gls .page-head .actions { display: flex; gap: var(--s-3); align-items: center; flex-wrap: wrap; }
+.hori-note { align-self: stretch; resize: vertical; min-height: 56px; field-sizing: content; }
+.hori-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+.hori-old { list-style: none; margin: 0; padding: 0; }
+.hori-old .check { min-height: 44px; min-width: 0; }
+.urg-out { flex: 0 0 auto; width: auto; max-width: 100%; }
+.urg-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: var(--s-3) 0; border-top: 1px solid var(--line); }
+.urg-hint .btn { margin-left: auto; }
+.urg-rule { margin: var(--s-3) 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .urg-new { display: flex; gap: var(--s-3); flex-wrap: wrap; margin-bottom: var(--s-4); }
-.urg-new .urg-in-order { flex: 0 0 160px; }
+.urg-new .urg-in-order { flex: 1 1 130px; max-width: 200px; min-width: 0; }
 .urg-new .grow { flex: 1 1 260px; }
 /* Urgentní maily nad ručním seznamem */
 .urg-list { list-style: none; margin: 0; padding: 0; }
