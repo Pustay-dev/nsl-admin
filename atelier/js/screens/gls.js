@@ -104,6 +104,15 @@ function urgentRow(u, byName, ready, mge, on) {
   </li>`;
 }
 
+// Maily, u kterých Tužka napsala HOŘÍ (23. 12.). Zmizí samy, jakmile je někdo vyřídí v Inboxu.
+const urgentMails = () => (data.urgentMails ? use('gls-mails', () => data.urgentMails()).data : null) || [];
+function mailsCard() {
+  const rows = urgentMails();
+  if (!rows.length) return '';
+  return `<section class="card" data-el="urgentni-maily"><h2>Z mailů</h2><ul class="urg-mails">${rows.map(m => `<li data-el="urgent-mail-${esc(m.id)}"><a href="#/inbox/${esc(m.id)}">
+      <b>${esc(m.todo)}</b><span class="muted small">${[m.order_name, m.name || m.email, ago(Date.parse(m.at))].filter(Boolean).map(esc).join(' · ')}</span></a></li>`).join('')}</ul></section>`;
+}
+
 function urgentPage(head) {
   const r = use('gls-urgent', () => data.urgentList());
   const board = data.glsBoard ? use('gls', () => data.glsBoard()).data : null;
@@ -118,7 +127,9 @@ function urgentPage(head) {
   }
   const all = r.data, open = all.filter(u => !u.done), done = all.filter(u => u.done), f = st();
   const lede = open.length ? `<b>${count(open.length, 'urgentní objednávka čeká', 'urgentní objednávky čekají', 'urgentních objednávek čeká')}</b>${done.length ? ` · ${num(done.length)} hotovo` : ''}. <span class="muted">Sdílené pro celý tým.</span>` : 'Žádná urgentní objednávka nečeká.';
-  return `<div class="page gls">${head(lede)}
+  const mn = urgentMails().length;
+  return `<div class="page gls">${head(mn ? `<b>Z mailů hoří ${num(mn)}</b>. ${lede}` : lede)}
+    ${mailsCard()}
     <section class="card" data-el="urgentni">
       <form class="urg-new" data-submit="urg-add" data-el="urgent-novy">
         <input class="input urg-in-order" name="order" data-k="urg-new-order" value="${esc(f.uo || '')}" placeholder="Číslo, např. 1234" aria-label="Číslo objednávky" autocomplete="off" maxlength="40" ${f.busy ? 'disabled' : ''}>
@@ -138,7 +149,7 @@ async function urgSave(args, ok) {
 }
 
 function render() {
-  const f0 = st(), un = (peek('gls-urgent') || []).filter(u => !u.done).length;
+  const f0 = st(), un = (peek('gls-urgent') || []).filter(u => !u.done).length + urgentMails().length;
   const head = lede => `<header class="page-head"><div class="titles"><h1>GLS</h1><p class="lede">${lede}</p></div>
     <div class="actions"><div class="seg" role="group" aria-label="Zobrazení">${[['zasilky', 'Zásilky'], ['urgent', 'Urgentní']].map(([k, l]) => `<button type="button" aria-pressed="${f0.v === k}" data-act="gls-v" data-arg="${k}" data-el="gls-${k}">${l}${k === 'urgent' && un ? ` <span class="badge bad">${un}</span>` : ''}</button>`).join('')}</div>
     <button type="button" class="btn" data-act="gls-reload">${icon('refresh', 18)}Obnovit</button></div></header>`;
@@ -176,7 +187,7 @@ export default {
   render,
   input: { 'gls-q': el => { st().q = el.value; set({}); } },
   act: {
-    'gls-reload': () => reload('gls'),
+    'gls-reload': () => { reload('gls'); reload('gls-urgent'); reload('gls-mails'); },
     'gls-open': el => { openGls(el.dataset.arg, el.dataset.n, !!el.dataset.alt); },
     'gls-b': el => { st().b = el.dataset.arg; set({}); },
     'gls-v': el => { st().v = el.dataset.arg; set({}); },

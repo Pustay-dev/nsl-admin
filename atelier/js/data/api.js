@@ -582,6 +582,7 @@ export const glsBoard = () => rpc('admin_gls_board');
 // Doručovací adresa jedné objednávky (GLS: PSČ pro odkaz na živý stav, když ho admin_gls_board ještě nevrací).
 // Urgentní objednávky (Jakub 17. 12.): sdílený seznam Jakuba a Vojty v sekci GLS. Řádek = číslo, poznámka, hotovo.
 export const urgentList = () => rpc('admin_urgent_list');
+export const urgentMails = () => rpc('admin_urgent_mails');
 export const urgentSave = (id, order, note, done, del = false) => rpc('admin_urgent_save', { p_id: id ?? null, p_order_name: order ?? null, p_note: note ?? null, p_done: done ?? null, p_delete: del });
 export const orderRecipient = order => rpc('admin_order_recipient', { p_order: String(order) });
 
