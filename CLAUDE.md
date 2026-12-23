@@ -6,6 +6,7 @@ Produkce = větev **gh-pages** (admin.pustay.cz). Nový admin je ve složce `ate
 - Tmavé téma je hlavní (Jakub 23. 12.): navrhuj a ověřuj nejdřív v něm, světlé nerozbij.
 - Telefon je hlavní zařízení (Jakub 18. 12.). Desktop smíš vylepšovat taky, jen ho nerozbít.
 - Pravidla: první obrazovka = nadpis, jedno číslo, jedna hlavní akce; vysvětlivky schovat; žádné emoji, ikony z `js/icons.js`; barva značky #EA653F; texty česky, krátce, vykat zákazníkům.
+- Text, který přijde ze serveru, od Tužky nebo od zákazníka, je v poli VŽDY k přečtení celý (Jakub 23. 12.). Nikdy ho nezkracuj (`slice`, `line-clamp`), dlouhý ať se v poli posouvá: třída `.vd-text`. Zkrátit jde jen náhled v seznamu, po otevření je celý.
 - Pop-upy zavírá křížek, na mobilu na střed, pole se samo nefokusuje.
 - Skilly v `.claude/skills`: `apple-design` (dotek, pružiny, typografie), `animate` a `review-animations` (pohyb: jen transform/opacity, ease-out, pod 300 ms, `prefers-reduced-motion`), `fix-layout-shift` (blikání), `impeccable` (layout, texty, audit), `frontend-design` (Anthropic: výrazný, ne šablonovitý vzhled).
 

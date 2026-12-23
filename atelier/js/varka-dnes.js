@@ -8,11 +8,29 @@ import { esc, count, NB, pcode } from './format.js';
 import { icon } from './icons.js';
 import { data } from './data/index.js';
 import { WRITES } from './config.js';
-import { KROK } from './screens/tuzka.js';
+import { KROK, rich } from './screens/tuzka.js';
 import { lightbox } from './screens/objednavky.js';
 
 const SOFT = r => r === 'zákazník psal mail' || r === 'úprava od zákazníka' || r.startsWith('tiskový soubor byl měněn');
 const D = (ui.f.vd ||= { st: 'idle', d: null, err: '', off: {}, force: {}, open: null, th: {}, paths: null, tz: {}, busy: false, at: 0 });
+
+// Už odeslané kusy (u tiskárny nebo dopravce) se jen ukážou, řeší se ty zbylé.
+const isSent = i => (i.reasons || []).includes('už předáno tiskárně');
+const waiting = o => (o.items || []).filter(i => !isSent(i));
+// Důvody lidsky. Co už říká štítek nebo zpráva zákazníka, se neopakuje.
+const WHY = [[/^podržená/, ''], [/^už předáno/, ''], [/^zákazník psal/, ''], [/^mail tiskárně/, ''], [/^stav (submitted|fulfilled)/, ''],
+  [/^stav blocked/, 'Portrét je zablokovaný a čeká na opravu'], [/^stav queued/, 'Tiskový soubor se ještě připravuje'], [/^běží AI oprava/, 'Portrét se právě opravuje'],
+  [/^automat ručně/, 'Sama neodejde, do várky ji přidáváte ručně'], [/^tiskový soubor byl měněn/, 'Portrét byl po objednání upravený'], [/^úprava od/, 'Zákazník chtěl úpravu'],
+  [/^chybí tiskový/, 'Chybí tiskový soubor'], [/^neúplná/, 'Adresa není úplná'], [/^adresa k ověření/, 'Adresu je potřeba ověřit']];
+const why = o => [...new Set(waiting(o).flatMap(i => i.reasons || []).concat(waiting(o).length ? [] : o.reasons || []).map(x => { const w = WHY.find(([re]) => re.test(x)); return w ? w[1] : x[0].toUpperCase() + x.slice(1); }).filter(Boolean))];
+const holdTxt = h => { const t = /^[A-Z_, ]+$/.test(h) ? h.toLowerCase() : h; return (t[0].toUpperCase() + t.slice(1)).replace(/_/g, ' '); };
+// Celá zpráva zákazníka (seznam várky posílá jen začátek). Starší citovaná pošta pod ní se vynechá, celá je v Inboxu.
+const unquote = x => { const t = String(x || '').trim(), i = t.search(/(^|\n)\s*(>|-{2,}\s*(Původní|Original|Pôvodná)|(Dne|Dňa|On|Od:)\s[^\n]{0,160}(napsal|napísal|wrote|uživatel|používateľ|:\s*$|@))/im); return (i > 0 ? t.slice(0, i) : t).trim() || t; };
+function mail(m) {
+  const c = (D.mail ||= {});
+  if (!(m.id in c)) { c[m.id] = null; if (data.message) data.message(m.id).then(r => { c[m.id] = unquote(r?.text_zakaznika); set({}); }, () => {}); }
+  return c[m.id] || m.snippet || m.subject || '';
+}
 
 export const available = () => WRITES && !!data.batchToday;
 
@@ -79,7 +97,7 @@ function label(o) {
   if (street) return ['Chybí ulice', 'warn', 'Ověřit ' + street.slice(12).replace(/^\(|\)$/g, '')];
   const addr = r.find(x => x.startsWith('adresa k ověření'));
   if (addr) return ['Ověřit adresu', 'warn', addr.slice(16).replace(/^\s*\(|\)$/g, '')];
-  if (h) return ['Podrženo', 'warn', h.toLowerCase().replace(/_/g, ' ').slice(0, 24)];
+  if (h) return ['Podrženo', 'warn', holdTxt(h)];
   if (o.plan?.forceable && o.plan.drop?.length) return ['Zrušený kus', 'lilac', 'Bez ' + dropTxt(o)];
   if (r.some(x => x.startsWith('stav blocked') || x.startsWith('stav queued') || x.includes('AI oprava'))) return ['Portrét v úpravě', 'lilac', 'Čeká na nový soubor'];
   if (r.includes('neúplná adresa')) return ['Chybí adresa', 'warn', 'Doplnit'];
@@ -126,7 +144,7 @@ function hero() {
   }
   return `<section class="vd-hero" data-el="varka-dnes">${ring(c.n ? 100 : 0, c.n)}
     <div class="grow"><div class="vd-big">${c.n ? 'Dnešní várka je připravená' : 'Nic k odeslání'}</div>
-      <div class="muted">${c.n ? `${count(c.n, 'objednávka', 'objednávky', 'objednávek')} · ${count(c.items, 'portrét', 'portréty', 'portrétů')} · asi ${Math.max(1, c.n * 3)}${NB}min` : 'Všechno čisté už odešlo.'}</div></div>
+      <div class="muted">${c.n ? `${count(c.n, 'objednávka', 'objednávky', 'objednávek')} · ${count(c.items, 'portrét', 'portréty', 'portrétů')}` : 'Všechno čisté už odešlo.'}</div></div>
     ${c.n ? `<button type="button" class="vd-send" data-act="vd-send" ${D.busy ? 'disabled aria-busy="true"' : ''}>${icon('send', 20)}${D.busy ? 'Odesílám…' : 'Odeslat várku'}</button>` : ''}</section>`;
 }
 
@@ -139,7 +157,7 @@ const toggleBtn = o => (o.clean
 
 function list(ex, cur) {
   if (!ex.length) return `<div class="vd-list"><p class="vd-sec">Ke schválení</p><p class="vd-empty muted small">${icon('check', 16)} Nic nečeká, všechno je čisté.</p></div>`;
-  return `<div class="vd-list" data-el="ke-schvaleni"><p class="vd-sec">Ke schválení · ${ex.length}</p><ul class="vd-rows">${ex.map(o => { const [t, tone, pill] = label(o), on = D.force[o.order] && canAdd(o), first = (o.items || [])[0];
+  return `<div class="vd-list" data-el="ke-schvaleni"><p class="vd-sec">Ke schválení · ${ex.length}</p><ul class="vd-rows">${ex.map(o => { const [t, tone, pill] = label(o), on = D.force[o.order] && canAdd(o), first = waiting(o)[0] || (o.items || [])[0];
     return `<li class="vd-row ${cur?.order === o.order ? 'is-open' : ''} ${on ? 'is-in' : ''}">
       <button type="button" class="vd-row-main" data-act="vd-open" data-arg="${esc(o.order)}" ${cur?.order === o.order ? 'aria-current="true"' : ''}>${first ? img(first.id, 'vd-th') : '<span class="vd-th vd-ph"></span>'}
         <span class="grow"><b>${esc(t)}</b><span class="muted tiny">${esc(o.name)}${(o.items || []).length > 1 ? ' · ' + o.items.length + NB + 'ks' : ''}</span>
@@ -149,7 +167,7 @@ function list(ex, cur) {
 
 function focus(o) {
   if (!o) return '<section class="vd-focus vd-focus-empty muted">Vyberte objednávku.</section>';
-  const its = o.items || [], it = its.find(i => i.id === D.pick) || its[0];
+  const its = o.items || [], it = its.find(i => i.id === D.pick) || waiting(o)[0] || its[0];
   const t = (D.tz[o.order] ||= { note: '', busy: false, kroky: [], text: '' }), m = (o.mails || []).slice(-1)[0];
   const [lt, tone] = o.clean ? ['Bez problému', 'ok'] : label(o), on = inBatch(o), u = it ? thumb(it.id) : null;
   return `<section class="vd-focus" data-el="varka-detail" id="vd-focus">
@@ -158,20 +176,19 @@ function focus(o) {
     <div class="vd-f-body">
       <div class="vd-f-stage">
         <button type="button" class="vd-f-img" data-act="vd-zoom" data-arg="${esc(it?.id || '')}" title="Otevřít tiskový soubor na celou obrazovku" ${it ? '' : 'disabled'}>${u ? `<img src="${esc(u)}" alt="Portrét ${esc(o.name)}">` : '<span class="vd-ph"></span>'}<span class="vd-f-zoom">${icon('search', 16)}</span></button>
-        ${it ? `<div class="vd-f-cap">${esc(String(it.size || '').replace('x', ' × '))}${it.size ? NB + 'cm' : ''} ${pcode(D.codes?.[it.id])}</div>` : ''}
-        ${its.length > 1 ? `<div class="vd-f-strip">${its.map(i => `<button type="button" class="vd-f-th ${i.id === it?.id ? 'is-on' : ''}" data-act="vd-pick" data-order="${esc(o.order)}" data-arg="${esc(i.id)}" aria-label="Portrét ${esc(D.codes?.[i.id] || '')} ${esc(i.size || '')}">${img(i.id, 'vd-mini')}</button>`).join('')}</div>` : ''}
+        ${it ? `<div class="vd-f-cap">${esc(String(it.size || '').replace('x', ' × '))}${it.size ? NB + 'cm' : ''} ${pcode(D.codes?.[it.id])}${isSent(it) ? '<span class="vd-pill">Už odesláno</span>' : ''}</div>` : ''}
+        ${its.length > 1 ? `<div class="vd-f-strip">${[...waiting(o), ...its.filter(isSent)].map(i => `<button type="button" class="vd-f-th ${i.id === it?.id ? 'is-on' : ''} ${isSent(i) ? 'is-sent' : ''}" ${isSent(i) ? 'title="Už odesláno"' : ''} data-act="vd-pick" data-order="${esc(o.order)}" data-arg="${esc(i.id)}" aria-label="Portrét ${esc(D.codes?.[i.id] || '')} ${esc(i.size || '')}">${img(i.id, 'vd-mini')}</button>`).join('')}</div>` : ''}
       </div>
       <div class="vd-side" data-el="tuzka-varka">
-        ${m ? `<a class="vd-quote" href="#/inbox/${esc(m.id)}">${icon('chat', 16)}<span>„${esc((m.snippet || m.subject || '').slice(0, 220))}“</span></a>` : ''}
-        ${!o.clean && (o.reasons || []).length ? `<p class="muted tiny">${esc(o.reasons.join(' · '))}</p>` : ''}
-        ${t.text ? `<p class="vd-tz">${icon('spark', 16)}<span>${esc(t.text)}</span></p>` : ''}
-        ${t.kroky.length ? `<ul class="vd-steps">${t.kroky.map((p, k) => `<li><span class="grow"><b>${esc(KROK[p.typ] || p.typ)}</b>${p.popis ? `<span class="muted tiny"> ${esc(p.popis)}</span>` : ''}</span>
-          ${p.state === 'done' ? '<span class="vd-pill ok">Hotovo</span>' : `<button type="button" class="vd-r go" data-act="vd-step" data-arg="${esc(o.order)}:${k}" ${p.state === 'busy' ? 'disabled' : ''}>Provést</button>`}
-          ${p.error ? `<span class="tiny txt-bad">${esc(p.error)}</span>` : ''}</li>`).join('')}</ul>` : ''}
-        <textarea class="vd-note" rows="2" data-input="vd-note" data-arg="${esc(o.order)}" data-k="vd-note-${esc(o.order)}" maxlength="600" placeholder="Napište Tužce, co s tímhle portrétem…">${esc(t.note)}</textarea>
-        <div class="vd-acts"><button type="button" class="vd-r go" data-act="vd-tz" data-arg="${esc(o.order)}" ${t.busy ? 'disabled aria-busy="true"' : ''}>${icon('spark', 16)}${t.busy ? 'Tužka přemýšlí…' : t.kroky.length || t.text ? 'Přepracovat' : 'Zeptat se Tužky'}</button>
-          ${m ? `<a class="vd-r" href="#/inbox/${esc(m.id)}">${icon('mail', 16)}Odpověď</a>` : ''}
-          <a class="vd-r" href="#/objednavky/${esc(String(o.name || '').replace('#', ''))}">${icon('box', 16)}Objednávka</a></div>
+        ${why(o).length && !o.clean ? `<ul class="vd-why">${why(o).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        ${m ? `<section class="vd-box"><h3>${icon('chat', 16)}Zákazník píše</h3><div class="vd-text" tabindex="0" data-scroll="vd-m-${esc(o.order)}">${rich(mail(m))}</div></section>` : ''}
+        ${t.text || t.busy ? `<section class="vd-box is-tz" aria-live="polite"><h3>${icon('spark', 16)}Tužka</h3>${t.busy ? '<p class="muted small vd-think">Dívá se na objednávku…</p>' : `<div class="vd-text" tabindex="0" data-scroll="vd-t-${esc(o.order)}-${t.text.length}">${rich(t.text)}</div>`}</section>` : ''}
+        ${t.kroky.length ? `<ul class="vd-steps">${t.kroky.map((p, k) => `<li><div class="grow"><b>${esc(KROK[p.typ] || p.typ)}</b>${p.popis ? `<div class="vd-text small muted" data-scroll="vd-s-${esc(o.order)}-${k}">${rich(p.popis)}</div>` : ''}${p.error ? `<p class="small txt-bad">${esc(p.error)}</p>` : ''}</div>
+          ${p.state === 'done' ? '<span class="vd-pill ok">Hotovo</span>' : `<button type="button" class="vd-r go" data-act="vd-step" data-arg="${esc(o.order)}:${k}" ${p.state === 'busy' ? 'disabled aria-busy="true"' : ''}>${p.state === 'busy' ? 'Provádím…' : 'Provést'}</button>`}</li>`).join('')}</ul>` : ''}
+        <div class="vd-ask"><textarea class="vd-note" rows="2" data-input="vd-note" data-arg="${esc(o.order)}" data-k="vd-note-${esc(o.order)}" maxlength="600" aria-label="Napište Tužce" placeholder="Napište Tužce, co s objednávkou…">${esc(t.note)}</textarea>
+          <button type="button" class="vd-r ${t.kroky.some(p => p.state !== 'done') ? '' : 'go'}" data-act="vd-tz" data-arg="${esc(o.order)}" ${t.busy ? 'disabled aria-busy="true"' : ''}>${icon('spark', 16)}${t.busy ? 'Přemýšlí…' : t.kroky.length || t.text ? 'Zeptat se znovu' : 'Zeptat se Tužky'}</button></div>
+        <nav class="vd-links">${m ? `<a href="#/inbox/${esc(m.id)}">${icon('mail', 16)}Odpovědět zákazníkovi</a>` : ''}
+          <a href="#/objednavky/${esc(String(o.name || '').replace('#', ''))}">${icon('box', 16)}Otevřít objednávku</a></nav>
       </div>
     </div></section>`;
 }
@@ -229,16 +246,17 @@ export const act = {
   },
   'vd-zoom': el => zoom(el.dataset.arg),
   'vd-tz': async el => {
+    const FORM = 'Odpověz pro telefon: první řádek je výsledek (nejvýš 12 slov), pak nejvýš 3 krátké odrážky začínající „- “. Bez interních kódů, stavů a bez opakování toho, co je v kroku.';
     const o = (D.d?.orders || []).find(x => x.order === el.dataset.arg); if (!o) return;
     const t = D.tz[o.order]; if (t.busy) return; t.busy = true; set({});
-    const mails = (o.mails || []).map(m => `„${(m.snippet || m.subject || '').slice(0, 300)}“ (${m.status})`).join(' ');
-    const it = (o.items || []).find(i => i.id === D.pick) || (o.items || [])[0], code = it && D.codes?.[it.id];
+    const mails = (o.mails || []).map(m => `„${D.mail?.[m.id] || m.snippet || m.subject || ''}“ (${m.status})`).join(' ');
+    const it = (o.items || []).find(i => i.id === D.pick) || waiting(o)[0] || (o.items || [])[0], code = it && D.codes?.[it.id];
     const ask = (o.clean ? `Večerní várka: objednávka ${o.name} (shopify id ${o.order}) je čistá a jde do tisku.` : `Večerní várka: objednávka ${o.name} (shopify id ${o.order}) nejde automaticky do tisku. Důvody: ${(o.reasons || []).join(', ')}${o.hold ? '; hold ' + o.hold : ''}.`)
       + (it ? ` Právě se díváme na portrét ${code ? 'kód ' + code + ', ' : ''}položka ${it.id}, ${it.size || ''}.` : '')
-      + (mails ? ` Zákazník psal: ${mails}.` : '') + (o.clean ? ' Odpověz na poznámku a navrhni kroky, pokud je potřeba něco změnit. Odpověz dvěma větami.' : ' Podívej se na objednávku a navrhni nejmenší kroky, aby šla správně do tisku (nebo proč ne). Odpověz dvěma větami.')
+      + (mails ? ` Zákazník psal: ${mails}.` : '') + (o.clean ? ' Odpověz na poznámku a navrhni kroky, pokud je potřeba něco změnit. ' + FORM + '' : ' Podívej se na objednávku a navrhni nejmenší kroky, aby šla správně do tisku (nebo proč ne). ' + FORM + '')
       + (t.note.trim() ? ` Poznámka od Jakuba, drž se jí: ${t.note.trim()}` : '');
     try { const r = await data.askServer([{ role: 'user', content: ask }]);
-      t.text = String(r?.text || '').replace(/Návrh kroku:[\s\S]*/i, '').trim().slice(0, 400);
+      t.text = String(r?.text || '').replace(/Návrh kroku:[\s\S]*/i, '').trim();
       t.kroky = (r?.proposals || []).filter(p => p.typ !== 'support_approve').map(p => ({ ...p, state: '' })); }
     catch (e) { toast(e.message || 'Tužka teď neodpověděla.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
     finally { t.busy = false; set({}); }
@@ -254,7 +272,7 @@ export const act = {
   'vd-send': async () => {
     const c = chosen(); if (!c.n || D.busy) return;
     if (!(await confirm({ title: `Odeslat ${count(c.n, 'objednávku', 'objednávky', 'objednávek')}?`, ok: 'Odeslat várku', el: 'potvrdit-varku',
-      body: `<p>${count(c.items, 'portrét', 'portréty', 'portrétů')} → KvikTisk, po jedné objednávce každé 3${NB}min (asi ${c.n * 3}${NB}min). Nejde vrátit.</p>`
+      body: `<p>${count(c.items, 'portrét', 'portréty', 'portrétů')} půjde do tisku v MGE. Nejde vrátit.</p>`
         + c.os.filter(o => !o.clean && D.force[o.order] && dropTxt(o)).map(o => `<p class="muted">${esc(o.name)}: vynechá se ${esc(dropTxt(o))}</p>`).join('') }))) return;
     D.busy = true; set({});
     try {
