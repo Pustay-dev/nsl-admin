@@ -60,12 +60,14 @@ let URG = [{ id: 1, order_name: '#1201', note: 'Zákaznice volala, potřebuje do
   { id: 2, order_name: '#1188', note: 'Nová adresa poslána tiskárně.', done: true, created_by: 'vojta@ukazka', created_at: new Date(Date.now() - 2 * 864e5).toISOString(), updated_by: 'vojta@ukazka', updated_at: new Date().toISOString(), done_by: 'vojta@ukazka', done_at: new Date().toISOString() }];
 export const urgentList = () => wait(URG.map(u => ({ ...u })));
 const HORI = { 'm:m2': { who: ['pustay.claude@gmail.com'], reply: 'Ukázka: správný obrázek je v galerii objednávky. Doporučuji dotisk zdarma a tuto odpověď zákazníkovi.', replied_at: new Date().toISOString() } };
+const HORI_DONE = new Set();
+export const horiDone = (key, done = true) => { done ? HORI_DONE.add(key) : HORI_DONE.delete(key); return wait({ key, done }); };
 export const horiTags = () => wait(structuredClone(HORI));
 export const horiTag = (key, who) => { HORI[key] = { ...HORI[key], who }; return wait({ key, who }); };
 export const urgentMails = () => wait([
-  { id: 'm1', at: new Date(Date.now() - 26 * 36e5).toISOString(), name: 'Petra Vzorová', email: 'petra@example.com', subject: 'Balík nedorazil', order_name: '#1199', todo: 'Ověřit u GLS, kde je zásilka; zákaznice chce peníze zpět.' },
-  { id: 'm2', at: new Date(Date.now() - 2 * 36e5).toISOString(), name: 'Karel Ukázka', email: 'karel@example.com', subject: 'Špatný portrét', order_name: null, todo: 'Přišel jiný obrázek, poslat správný.' },
-]);
+  { id: 'm1', at: new Date(Date.now() - 26 * 36e5).toISOString(), name: 'Petra Vzorová', email: 'petra@example.com', subject: 'Balík nedorazil', order_name: '#1199', todo: 'Chce peníze zpět nebo storno', summary: 'Zákaznice píše, že balík nedorazil a chce vrátit peníze. Stav u GLS je potřeba ověřit, peníze zatím nevracet.' },
+  { id: 'm2', at: new Date(Date.now() - 2 * 36e5).toISOString(), name: 'Karel Ukázka', email: 'karel@example.com', subject: 'Špatný portrét', order_name: null, todo: 'Špatný nebo poškozený portrét', summary: 'Zákazník dostal jiný obrázek, než objednal. Navrhuji poslat správný zdarma.' },
+].filter(m => !HORI_DONE.has('m:' + m.id)));
 export const urgentSave = async (id, order, note, done, del = false) => {
   const now = new Date().toISOString(), me = 'ukazka@studio';
   if (id == null) { const n = String(order).replace(/\s+/g, ''); const u = { id: Date.now(), order_name: /^\d+$/.test(n) ? '#' + n : n, note: note || '', done: false, created_by: me, created_at: now, updated_by: me, updated_at: now, done_by: null, done_at: null }; URG.unshift(u); return u; }

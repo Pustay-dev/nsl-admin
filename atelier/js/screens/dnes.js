@@ -26,7 +26,7 @@ function tagger(key, tags, team) {
   return `<div class="hori-tag">
     ${(open ? team : picked).map(chip).join('')}
     ${WRITES && data.horiTag ? `<button type="button" class="hori-chip is-add" data-act="hori-open" data-arg="${esc(key)}" aria-expanded="${open}">${open ? 'Hotovo' : icon('plus', 14) + (picked.length ? '' : 'Označit')}</button>` : ''}
-    ${t.reply ? `<p class="hori-reply">${icon('spark', 14)}<span>${esc(t.reply)}</span></p>` : who.includes(CLAUDE) ? '<p class="hori-wait muted small">Pro Clauda. Automatické zpracování ještě není zapnuté.</p>' : ''}
+    ${t.reply ? `<p class="hori-reply">${icon('spark', 14)}<span><b>Claude: zkontrolovat</b>\n${esc(t.reply)}</span></p>` : who.includes(CLAUDE) ? '<p class="hori-wait muted small">Pro Clauda. Automatické zpracování ještě není zapnuté.</p>' : ''}
   </div>`;
 }
 function urgentCard() {
@@ -36,7 +36,8 @@ function urgentCard() {
   const list = ((data.urgentList ? use('gls-urgent', () => data.urgentList()).data : null) || []).filter(u => !u.done);
   if (!data.urgentList && !mails.length) return '';
   const n = mails.length + list.length;
-  const mail = m => `<li><a class="hori-main" href="#/inbox/${esc(m.id)}" data-el="hori-mail-${esc(m.id)}"><b>${esc(m.todo)}</b>
+  const mail = m => `<li><label class="check" title="Vyřešeno"><input type="checkbox" data-change="hori-mail-done" data-arg="${esc(m.id)}" data-k="horim-${esc(m.id)}"><span class="box">${icon('check', 14)}</span><span class="sr">Vyřešeno</span></label>
+      <a class="hori-main" href="#/inbox/${esc(m.id)}" data-el="hori-mail-${esc(m.id)}"><b>${esc(m.todo)}</b>${m.summary ? `<span class="hori-sum">${esc(m.summary)}</span>` : ''}
       <span class="muted small">${[m.order_name, m.name || m.email, ago(Date.parse(m.at))].filter(Boolean).map(esc).join(' · ')}</span></a>${tagger('m:' + m.id, tags, team)}</li>`;
   const item = u => `<li><label class="check"><input type="checkbox" data-change="hori-done" data-arg="${u.id}" data-k="hori-${u.id}"><span class="box">${icon('check', 14)}</span><span class="sr">Hotovo</span></label>
       <span class="hori-main"><b>${esc(u.note || 'Urgentní objednávka')}</b><span class="muted small">${esc(u.order_name)}</span></span>${tagger('u:' + u.id, tags, team)}</li>`;
@@ -211,6 +212,12 @@ export default {
       reload('hori-tags');
     },
     'work-toggle': () => { ui.f.workOpen = !ui.f.workOpen; set({}); },
+    'hori-mail-done': async el => {
+      if (!WRITES || !data.horiDone) return;
+      try { await data.horiDone('m:' + el.dataset.arg); toast('Vyřešeno', { ico: 'check' }); }
+      catch (e) { toast(e?.message || 'Uložení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
+      reload('gls-mails');
+    },
     'hori-done': el => horiSave([el.dataset.arg, null, null, true], 'Hotovo'),
     'hori-add': async form => {
       const order = form.order.value.trim(), note = form.note.value.trim();
