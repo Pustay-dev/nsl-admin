@@ -17,6 +17,18 @@ export function track(screen) {
   if (screen === last && now - lastAt < 10 * 60e3) return; // stejná stránka se počítá jednou za 10 minut
   last = screen; lastAt = now;
   data.usageLog(screen, device(), PREVIEW).catch(() => { /* měření nesmí nikdy rozbít práci v adminu */ });
+  wait = { screen, t0: performance.now() };
+}
+
+// Jak dlouho člověk čekal, než stránka ukázala data (zmizely šedé zástupné bloky). Jednou na návštěvu stránky.
+let wait = null;
+export function settled(screen) {
+  if (!wait || wait.screen !== screen || !data.usageTiming) return;
+  requestAnimationFrame(() => {
+    if (!wait || wait.screen !== screen || document.querySelector('#app .skeleton')) return;
+    const ms = Math.round(performance.now() - wait.t0); wait = null;
+    data.usageTiming(screen, ms, device(), PREVIEW).catch(() => {});
+  });
 }
 
 const m = { text: '', busy: false, screen: '' };
