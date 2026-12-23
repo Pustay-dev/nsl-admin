@@ -586,6 +586,11 @@ export const urgentMails = () => rpc('admin_urgent_mails');
 export const horiDone = (key, done = true) => rpc('admin_hori_done', { p_key: key, p_done: done });
 export const horiTags = () => rpc('admin_hori_tags');
 export const horiTag = (key, who) => rpc('admin_hori_tag', { p_key: key, p_who: who });
+export async function horiRun(key) {
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch(SUPABASE_URL + '/functions/v1/hori-claude', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ action: 'fire', key }) });
+  return r.ok ? r.json() : { started: false };
+}
 export const urgentSave = (id, order, note, done, del = false) => rpc('admin_urgent_save', { p_id: id ?? null, p_order_name: order ?? null, p_note: note ?? null, p_done: done ?? null, p_delete: del });
 export const orderRecipient = order => rpc('admin_order_recipient', { p_order: String(order) });
 

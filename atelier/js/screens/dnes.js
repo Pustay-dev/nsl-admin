@@ -41,7 +41,7 @@ function horiRow({ key, check, title, meta, summary, link, mailId }, tags, team)
       ${c ? `<div class="hori-claude"><b>${esc(c.todo)}</b>${c.why ? `<p>${esc(c.why)}</p>` : ''}${c.reply ? `<p class="hori-quote">${esc(c.reply)}</p>` : ''}
           ${c.reply && mailId && WRITES ? `<button type="button" class="btn btn-primary" data-act="hori-use" data-arg="${esc(mailId)}" data-key="${esc(key)}">Použít odpověď${icon('arrowR', 16)}</button>` : ''}</div>`
         : summary ? `<p class="hori-sum">${esc(summary)}</p>` : ''}
-      ${!c && forClaude ? '<p class="muted small hori-wait">Claude to zpracuje při nejbližším běhu, každé 2 hodiny od 8 do 21.</p>' : ''}
+      ${!c && forClaude ? '<p class="muted small hori-wait">Claude to zpracuje, návrh se objeví tady.</p>' : ''}
       ${tagger(key, t, team)}
       ${link ? `<a class="btn btn-sm btn-quiet hori-link" href="${link.href}">${esc(link.label)}${icon('arrowR', 16)}</a>` : ''}
     </div>` : ''}</li>`;
@@ -232,7 +232,11 @@ export default {
       if (!WRITES || !data.horiTag) return;
       const key = el.dataset.arg, id = el.dataset.who;
       const cur = (await data.horiTags())[key]?.who || [];
-      try { await data.horiTag(key, cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]); }
+      try {
+        await data.horiTag(key, cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]);
+        // Označený Claude začne hned; když se spuštění nepovede, vezme si položku pravidelný běh.
+        if (id === CLAUDE && !cur.includes(id) && data.horiRun) data.horiRun(key).then(r => { if (r?.started) toast('Claude na tom pracuje', { ico: 'check' }); }, () => {});
+      }
       catch (e) { toast(e?.message || 'Uložení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
       reload('hori-tags');
     },
