@@ -140,11 +140,22 @@ function list(all, cur) {
     : empty({ art: q ? artSearch() : artInbox(), title: q ? 'Nic nenalezeno' : v === 'open' ? 'Všechno je vyřízené' : 'Žádné zprávy', text: q ? 'Zkuste jiné jméno, e-mail nebo číslo objednávky.' : v === 'open' ? 'Nové zprávy zákazníků se tu objeví i s konceptem odpovědi.' : '' })) };
 }
 
+// Den nad zprávami („Dnes“, „Včera“, „úterý 22. 12.“), aby bylo jasné, kdo kdy psal.
+const denKey = d => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' });
+function den(t) {
+  if (!t) return '';
+  const d = new Date(t); if (isNaN(d)) return '';
+  const k = denKey(d), now = new Date();
+  if (k === denKey(now)) return 'Dnes';
+  if (k === denKey(new Date(now - 864e5))) return 'Včera';
+  return d.toLocaleDateString('cs-CZ', { timeZone: 'Europe/Prague', weekday: 'long', day: 'numeric', month: 'numeric' });
+}
+
 function draftHtml(k, last) {
   const tone = { pending: 'warn', needs_review: 'bad', failed: 'bad', sent: 'ok', approved: 'info', sending: 'info', rejected: 'neutral' }[k.stav] || 'neutral';
   const who = k.stav === 'sent' ? (k.auto ? 'Tužka odeslala samostatně' : `Odesláno${k.schvalil ? ', schválil ' + osoba(k.schvalil) : ''}`) : 'Koncept od Tužky';
   return `<li class="msg team ${k.stav === 'rejected' ? 'is-off' : ''}"><div class="bubble">${rich(k.text || '')}</div>
-      <div class="msg-meta">${who} · ${tShort(k.odeslano || k.vytvoreno)}${k.upraveno_clovekem ? ' · upraveno člověkem' : ''} <span class="badge ${tone}">${esc(DRAFT[k.stav] || k.stav)}</span></div>
+      <div class="msg-meta"><b class="msg-who">${who}</b> · ${tShort(k.odeslano || k.vytvoreno)}${k.upraveno_clovekem ? ' · upraveno člověkem' : ''} <span class="badge ${tone}">${esc(DRAFT[k.stav] || k.stav)}</span></div>
       ${(k.akce || []).length ? `<div class="chips">${k.akce.map(a => `<span class="badge ${a.stav === 'done' ? 'ok' : a.stav === 'failed' || a.stav === 'needs_review' ? 'bad' : 'warn'}">${esc(AKCE[a.druh] || a.druh)}${akceCastka(a)} · ${esc(AKCE_STAV[a.stav] || a.stav)}</span>`).join('')}</div>` : ''}</li>`;
 }
 
@@ -271,9 +282,10 @@ function conversation(id, all) {
   const e = live ? (ed()[live.id] ||= (k => ({ subject: k?.subject ?? brandSubject(live.predmet || liveMsg.predmet, liveMsg.objednavka || c.objednavky[0]), body: k?.body ?? (live.text || ''), restored: !!k, actions: [], files: [...(live.soubory_odpovedi || [])] }))(kept(live.id))) : null;
   const openIds = c.open.map(m => m.id), others = live ? openIds.filter(x => x !== liveMsg.id && (c.msgs.find(m => m.id === x)?.stav !== 'drafting')) : [];
   const subjects = new Set(), note = noteBox(c, ms);
-  const timeline = ms.map(m => { const subj = (m.predmet || '').replace(/^(re|fwd?|aw):\s*/i, '').trim(), showSubj = ms.length > 1 && !subjects.has(subj); subjects.add(subj);
-    return `${showSubj ? `<li class="conv-sep muted tiny"><span>${esc(m.predmet || '(bez předmětu)')}${m.objednavka ? ' · ' + esc(m.objednavka) : ''}</span></li>` : ''}
-      ${INTERNI.test(m.text_zakaznika || '') ? `<li class="conv-int" data-el="interni-zaznam"><details ${note ? '' : 'open'}><summary>${icon('pencil', 14)}Interní záznam · ${tShort(m.kdy)}</summary><p>${br(m.text_zakaznika.replace(INTERNI, ''))}</p></details>${files(m.prilohy, null, c.key)}</li>` : `<li class="msg"><div class="bubble">${br(m.text_zakaznika || '(prázdná zpráva)')}</div>${files(m.prilohy, null, c.key)}<div class="msg-meta">${esc(m.od || 'Zákazník')} · ${tShort(m.kdy)}${(m.prilohy || []).length ? ' · ' + count(m.prilohy.length, 'příloha', 'přílohy', 'příloh') : ''}${ms.length > 1 ? ' ' + msgBadge(m.stav) : ''}</div>${refLine(all, m.id)}</li>`}
+  let lastDay = '';
+  const timeline = ms.map(m => { const dk = den(m.kdy), dayLi = dk && dk !== lastDay ? `<li class="conv-day" data-el="den"><span>${esc(dk)}</span></li>` : ''; lastDay = dk || lastDay; const subj = (m.predmet || '').replace(/^(re|fwd?|aw):\s*/i, '').trim(), showSubj = ms.length > 1 && !subjects.has(subj); subjects.add(subj);
+    return `${dayLi}${showSubj ? `<li class="conv-sep muted tiny"><span>${esc(m.predmet || '(bez předmětu)')}${m.objednavka ? ' · ' + esc(m.objednavka) : ''}</span></li>` : ''}
+      ${INTERNI.test(m.text_zakaznika || '') ? `<li class="conv-int" data-el="interni-zaznam"><details ${note ? '' : 'open'}><summary>${icon('pencil', 14)}Interní záznam · ${tShort(m.kdy)}</summary><p>${br(m.text_zakaznika.replace(INTERNI, ''))}</p></details>${files(m.prilohy, null, c.key)}</li>` : `<li class="msg"><div class="bubble">${br(m.text_zakaznika || '(prázdná zpráva)')}</div>${files(m.prilohy, null, c.key)}<div class="msg-meta"><span class="msg-av" aria-hidden="true">${esc(((m.od || 'Z').trim()[0] || 'Z').toUpperCase())}</span><b class="msg-who">${esc(m.od || 'Zákazník')}</b> · ${tShort(m.kdy)}${(m.prilohy || []).length ? ' · ' + count(m.prilohy.length, 'příloha', 'přílohy', 'příloh') : ''}${ms.length > 1 ? ' ' + msgBadge(m.stav) : ''}</div>${refLine(all, m.id)}</li>`}
       ${(m.koncepty || []).map((k, i, ks) => k === live ? '' : draftHtml(k, m === last && i === ks.length - 1)).join('')}`; }).join('');
   return `<div class="conv-wrap">
   <div class="conv" data-el="konverzace" data-scroll="conv-${esc(c.key)}">

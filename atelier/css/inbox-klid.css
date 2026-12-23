@@ -168,3 +168,33 @@ body:has(.page.inbox) .profit-pill { display: none; } /* podíl patří do Finan
 .page.inbox .conv-side .composer-foot:has(.tz-bar .input) { flex-wrap: wrap; }
 .page.inbox .conv-side .composer-foot .tz-bar:has(.input) { flex: 1 1 calc(100% - 60px); }
 .page.inbox .conv-side .composer-foot:has(.tz-bar .input) > .btn-primary { flex: 1 1 100%; }
+
+/* ---------- měkčí zprávy (Jakub 23. 12.): kdo a kdy stojí NAD bublinou, dny oddělené, naše odpovědi teplé ---------- */
+.inbox .conv .msgs { gap: 22px; }
+.inbox .msg-meta { order: -1; margin: 0 0 6px; padding: 0 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 5px; font-size: 12.5px; }
+.inbox .msg.team .msg-meta { justify-content: flex-end; }
+.inbox .msg-who { color: var(--ink); font-weight: 650; }
+.inbox .msg-av { width: 22px; height: 22px; margin-right: 3px; border-radius: 50%; display: grid; place-items: center; background: var(--flat-2); color: var(--ink-2); font-size: 11px; font-weight: 700; }
+.inbox .msg-meta.in-ref { order: 0; margin: 6px 0 0; }
+.inbox .bubble { border-radius: 22px 22px 22px 8px; padding: 13px 17px; line-height: 1.5; }
+.inbox .msg.team .bubble { border-radius: 22px 22px 8px 22px; background: color-mix(in srgb, var(--brand, #EA653F) 13%, var(--sheet)); }
+.inbox .msg.team.is-off .bubble { background: var(--flat); }
+.inbox .conv-day { align-self: center; list-style: none; margin: 4px 0 -6px; }
+.inbox .conv-day span { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--flat); color: var(--ink-3); font-size: 12px; font-weight: 600; }
+.inbox .conv-day::first-letter { text-transform: uppercase; }
+.inbox .conv-sep { margin-top: -8px; }
+
+/* ---------- levé menu: kulatější, víc vzduchu, méně používané stránky schované pod „Další“ ---------- */
+.rail .nav-item { border-radius: 12px; min-height: 40px; }
+.rail .nav-more .nav-fold-btn { margin-top: 6px; }
+.rail .brand-rail { padding-bottom: 2px; }
+
+/* připomínka z menu + pruh zkušební verze */
+.rail .nav-foot { margin-top: auto; padding-top: 10px; }
+.rail .nav-napad { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; color: var(--ink-3); font: inherit; }
+.rail .nav-napad:hover { color: var(--ink); }
+.dialog.napad { width: min(460px, calc(100vw - 32px)); }
+.dialog.napad .napad-text { width: 100%; min-height: 110px; resize: vertical; border-radius: 16px; padding: 12px 14px; font-size: 16px; }
+.nahled-pruh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 14px; padding: 10px 14px; border-radius: 14px; background: color-mix(in srgb, var(--brand, #EA653F) 14%, transparent); color: var(--ink); font-size: 13.5px; }
+.nahled-pruh .link { margin-left: auto; }
+.rail .nav-foot { position: sticky; bottom: 0; background: var(--paper); padding-bottom: 6px; }
