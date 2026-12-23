@@ -1,0 +1,170 @@
+/* Klidný Inbox (Jakub 23. 12.: „jednoduchý, hravý, čistý jako Apple“). Načítá se poslední.
+   Pravidla: oranžová = hlavní akce a nepřečtené, nic jiného. Plochy oddělují odstíny a vzduch, ne rámečky.
+   Pohyb jen v reakci na ruku (hover, stisk, odesílání), aby se při překreslení nic nepřehrávalo znovu. */
+.page.inbox { --spring: cubic-bezier(.34, 1.4, .5, 1); --flat: color-mix(in srgb, var(--ink) 5%, transparent); --flat-2: color-mix(in srgb, var(--ink) 9%, transparent); }
+[data-theme="dark"] .page.inbox { --ink-3: #A0A0A8; } /* malý šedý text: kontrast 6,6 : 1 */
+
+/* hlavička stránky */
+.inbox .in-head h1 { font-size: 30px; }
+.inbox .in-head .actions { gap: 4px; }
+.inbox .in-head .btn:not(.btn-primary) { border-color: transparent; background: transparent; color: var(--ink-2); }
+.inbox .in-head .btn:not(.btn-primary):hover { background: var(--flat); color: var(--ink); }
+.inbox [data-act="in-reload"] .i { transition: transform 500ms var(--spring); }
+.inbox [data-act="in-reload"]:hover .i { transform: rotate(60deg); }
+.inbox [data-act="in-reload"][aria-busy="true"] .i { animation: ik-spin 800ms linear infinite; }
+body:has(.page.inbox) .profit-pill { display: none; } /* podíl patří do Financí */
+
+/* tlačítka: odpověď hned na stisk */
+.inbox .btn, .inbox .chip, .inbox .thread, .inbox .cust-act { transition: background var(--t) var(--ease), color var(--t) var(--ease), transform 220ms var(--spring); }
+.inbox .btn:active, .inbox .chip:active { transform: scale(.96); }
+.inbox .conv-acts .btn-quiet { color: var(--ink-2); }
+
+/* seznam */
+.inbox .seg { background: var(--flat); border-radius: 12px; }
+.inbox .seg button { font-weight: 600; }
+.page.inbox .seg button[aria-pressed="true"] { background: var(--sheet); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+[data-theme="dark"] .page.inbox .seg button[aria-pressed="true"] { background: var(--line-2); box-shadow: none; }
+.inbox .seg-new { display: none; } /* nepřečtené ukazuje tečka u konverzace */
+.in-find { display: flex; align-items: center; gap: 4px; flex: none; }
+.in-find .search { flex: 1 1 auto; }
+.inbox .in-find .search .input { border-color: transparent; background: var(--flat); }
+.inbox .in-find .search .input:hover { background: var(--flat-2); }
+.inbox .in-find .search kbd { border: 0; background: none; box-shadow: none; }
+.in-tagbtn { flex: none; }
+.in-tagbtn.is-on, .in-tagbtn[aria-expanded="true"] { background: var(--flat-2); color: var(--ink); }
+.inbox .in-tags { margin: 0; }
+.inbox .in-tags .chip { border-color: transparent; background: var(--flat); }
+.inbox .in-tags .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.inbox .threads { display: flex; flex-direction: column; gap: 2px; padding-top: 2px; }
+.inbox .thread.th2 { align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: transparent; box-shadow: none; }
+.inbox .thread.th2:hover { background: var(--flat); }
+.inbox .thread.th2:active { transform: scale(.985); }
+.inbox .thread.th2.is-active { background: var(--flat-2); }
+.inbox .th2 .th-emo { flex: none; width: 40px; height: 40px; border: 0; background: var(--flat); color: var(--ink-2); transition: transform 260ms var(--spring); }
+.inbox .th2 .th-emo.is-angry { background: var(--bad-soft); color: var(--bad); }
+.inbox .thread.th2:hover .th-emo { transform: scale(1.08) rotate(-6deg); }
+.page.inbox .th2 .th-main { display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
+.th-top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.inbox .th2 .th-name { flex: 1 1 auto; min-width: 0; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--ink); }
+.inbox .thread.is-read .th-name { font-weight: 600; }
+.inbox .thread.is-unread .th-name { font-weight: 750; }
+.th-time { flex: none; font-size: 12px; color: var(--ink-3); }
+.page.inbox .th2 .th-subj, .page.inbox .thread.is-read .th-subj, .page.inbox .thread.is-unread .th-subj { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--ink-3); }
+.inbox .th2 .th-ords { display: inline; flex: none; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.inbox .th2 .th-n { min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; background: var(--flat-2); }
+.inbox .th2 .th-new { position: static; flex: none; margin-left: auto; width: 9px; height: 9px; border: 0; background: var(--brand); }
+
+/* konverzace */
+.inbox .conv-head { border-bottom: 0; }
+.inbox .conv-head h2 { font-size: 20px; letter-spacing: -.02em; }
+.inbox .conv-meta { color: var(--ink-3); }
+.inbox .conv-meta .link { color: var(--ink-2); font-weight: 600; text-decoration: none; }
+.inbox .conv-meta .link:hover { color: var(--ink); text-decoration: underline; }
+.inbox .cust-mail:hover { color: var(--ink); }
+.inbox .conv .msgs { background: none; }
+.inbox .bubble { box-shadow: none; background: var(--flat); padding: 12px 16px; font-size: 15px; border-radius: 20px 20px 20px 6px; }
+.inbox .msg.team .bubble { background: var(--flat-2); border-radius: 20px 20px 6px 20px; }
+.inbox .conv-sep { background: none; }
+/* stav u zprávy = obyčejný text; barva jen když je potřeba zásah */
+.inbox .msg-meta .badge { height: auto; padding: 0; margin-left: 0; background: none; color: inherit; font-weight: 500; }
+.inbox .msg-meta .badge::before { content: "·";  }
+.inbox .msg-meta .badge.bad { color: var(--bad); font-weight: 650; }
+.inbox .msg.team .msg-meta .badge.ok { display: none; } /* „Odesláno“ už stojí před časem */
+.inbox .conv-note { background: none; margin: 0 var(--s-5); padding: 0 0 0 14px; border-radius: 0; position: relative; color: var(--warn); }
+.inbox .conv-note::before { content: ""; position: absolute; left: 0; top: 3px; bottom: 3px; width: 3px; border-radius: 3px; background: var(--warn-dot); }
+.inbox .conv-note > svg { display: none; }
+.inbox .conv-note p { color: var(--ink-2); max-width: 68ch; font-size: 14px; line-height: 1.5; }
+.inbox .conv-note p b { color: var(--ink); }
+.conv-int { color: var(--ink-3); font-size: 13px; }
+.conv-int summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; list-style: none; border-radius: 8px; }
+.conv-int summary::-webkit-details-marker { display: none; }
+.conv-int summary::after { content: ""; width: 6px; height: 6px; margin-left: 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform 200ms var(--ease); }
+.conv-int details[open] summary::after { transform: translateY(1px) rotate(-135deg); }
+.conv-int summary:hover { color: var(--ink); }
+.conv-int p { max-width: 62ch; padding: 2px 0 0 20px; line-height: 1.5; color: var(--ink-2); }
+
+/* zákazník */
+.inbox .cust-quick .chip { height: 32px; padding: 0 12px; border-color: transparent; background: var(--flat); color: var(--ink-2); font-size: 13px; }
+.inbox .cust-quick .chip:hover { background: var(--flat-2); color: var(--ink); }
+.inbox .cust-quick .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.inbox .cust-ord.is-here { box-shadow: none; padding-left: 0; }
+.inbox .cust-ord .link { color: var(--ink); text-decoration: none; }
+.inbox .cust-acts .cust-act, .inbox .cust-acts .cust-act.is-main { border-color: transparent; background: var(--flat); color: var(--ink-2); }
+.inbox .cust-acts .cust-act:hover, .inbox .cust-acts .cust-act.is-main:hover { background: var(--flat-2); color: var(--ink); filter: none; }
+.inbox .cust-pvw .cust-pv .cust-th { transition: transform 260ms var(--spring), box-shadow 260ms var(--ease); }
+.inbox .cust-pvw .cust-pv:hover .cust-th { transform: translateY(-4px) rotate(-2deg) scale(1.03); }
+
+/* odpověď = jeden dopis: předmět, text, nástroje, odeslat */
+.inbox .subj-row .input { height: 44px; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; font-weight: 650; text-overflow: ellipsis; box-shadow: none; }
+.inbox .subj-row .input:focus-visible { border-color: var(--ink-3); box-shadow: none; }
+.inbox form.composer .rt-ed { border: 0; padding: 14px 0; background: none; font-size: 15px; line-height: 1.6; resize: none; }
+.inbox form.composer .rt-ed:focus, .inbox form.composer .rt-ed:focus-visible { box-shadow: none; }
+.inbox .composer .rt-bar { order: 1; opacity: .7; margin: 0 0 0 -8px; transition: opacity 180ms var(--ease); }
+.inbox .composer:focus-within .rt-bar, .inbox .composer:hover .rt-bar { opacity: 1; }
+.inbox .composer .att-pick, .inbox .composer .tz-plan, .inbox .composer .rv-checks { order: 2; }
+.inbox .composer .composer-foot { order: 3; }
+.inbox .composer .rt-dot { width: 12px; height: 12px; }
+.inbox .composer-foot .btn { height: 44px; border-radius: 14px; }
+.inbox .composer-foot .btn-icon { width: 44px; }
+.inbox .composer-foot .btn:not(.btn-primary) { border-color: transparent; background: var(--flat); }
+.inbox .composer-foot .btn:not(.btn-primary):hover { background: var(--flat-2); }
+.inbox .composer-foot .btn-primary { font-size: 15px; font-weight: 700; box-shadow: none; }
+.inbox .composer-foot .btn-primary .i { transition: transform 320ms var(--spring); }
+.inbox .composer-foot .btn-primary:not([disabled]):hover .i { transform: translate(3px, -3px) rotate(8deg); }
+.inbox .composer-foot .btn-primary[aria-busy="true"] .i { animation: ik-fly 900ms var(--ease) infinite; }
+.inbox [data-act="in-tz"]:hover .i { transform: rotate(18deg) scale(1.12); }
+.inbox [data-act="in-tz"] .i { transition: transform 260ms var(--spring); }
+
+@media (min-width: 641px) {
+  .inbox .inbox-card { background: none; box-shadow: none; border-radius: 0; overflow: visible; height: calc(100vh - 108px); }
+  .inbox .inbox-list { border-right: 0; padding: 0 var(--s-5) 0 0; }
+  .inbox .threads { margin: 0; padding-left: 0; padding-right: 0; }
+  .inbox .inbox-conv { background: var(--sheet); border-radius: 24px; overflow: hidden; }
+  .inbox .conv-side { min-width: 0; }
+  .inbox .conv-head { padding: 22px 28px 14px; }
+  .inbox .conv-note { margin: 0 28px 4px; }
+  .inbox .conv .adr-todo { margin: 8px 28px 0; }
+  .inbox .conv .msgs { padding: 14px 28px 24px; }
+  .inbox .conv-side { border-left: 0; background: none; padding: 12px 12px 12px 0; gap: 8px; }
+  .inbox .conv-side .cust-card { border-bottom: 0; padding: 6px 12px 8px; }
+  .inbox .cust-head { padding: 4px 0 6px; }
+  .inbox .conv-side .composer { background: var(--mist); border-radius: 18px; padding: 4px 18px 0; }
+  .inbox .conv-side .composer:not(form) { flex: 0 0 auto; padding-top: 0; }
+  .inbox .conv-side .composer-foot { background: var(--mist); padding: 8px 0 14px; }
+}
+[data-theme="light"] .inbox .composer, :root:not([data-theme="dark"]) .inbox .conv-side .cust-head { background: transparent; }
+@media (max-width: 640px) {
+  .inbox .thread.th2 { padding: 12px 8px; }
+  .page.inbox .search kbd { display: none; }
+  .page.inbox .in-find .btn { width: 44px; height: 44px; }
+  .inbox .conv-note { margin: 4px var(--s-4) 0; }
+  .page.inbox .conv-side { border-top: 1px solid var(--line); }
+  .page.inbox .conv-side .composer-foot { border-top: 0; z-index: 5; }
+  .page.inbox .cust-head { position: static; }
+  .page.inbox form.composer .rt-ed { flex: none !important; height: auto; max-height: none; overflow: visible; padding-bottom: 8px; } /* celý dopis bez vnitřního posuvníku */
+}
+
+/* užší okno: dopis dostane místo, vedlejší tlačítko jen ikonu, ať je „Schválit a odeslat“ celé */
+@container page (min-width: 761px) and (max-width: 1250px) {
+  .inbox .conv-wrap { grid-template-columns: minmax(0, 1fr) minmax(340px, 44%); }
+  .inbox .composer-foot [data-act="in-tz"] { width: 44px; padding: 0; gap: 0; font-size: 0; }
+  .inbox .conv-side .composer .rt-ed { flex-basis: 120px !important; min-height: 120px; }
+}
+@container page (min-width: 1251px) { .inbox .conv-wrap { grid-template-columns: minmax(0, 1fr) minmax(440px, 47%); } }
+
+@keyframes ik-spin { to { rotate: 360deg; } }
+@keyframes ik-fly { 0% { transform: none; opacity: 1; } 55% { transform: translate(14px, -14px); opacity: 0; } 56% { transform: translate(-10px, 10px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .page.inbox *, .page.inbox *::after { transition: none !important; animation: none !important; } }
+
+/* levé menu: aktivní stránka klidně, bez pruhu; počty bez plné oranžové; tenký posuvník */
+.rail { scrollbar-width: thin; scrollbar-color: transparent transparent; border-right-color: transparent; }
+.rail:hover { scrollbar-color: var(--line-2) transparent; }
+.rail .nav-item[aria-current="page"] { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.rail .nav-item[aria-current="page"]::before { display: none; }
+.rail .nav-item[aria-current="page"] .nav-count, .rail .nav-count { background: none; box-shadow: none; color: var(--ink-3); }
+.rail .nav-item[aria-current="page"] .nav-count { color: var(--ink); }
+.rail .search-btn { border-color: transparent; background: color-mix(in srgb, var(--ink) 5%, transparent); }
+/* pokyn pro Tužku má vlastní řádek, odeslat zůstane celé pod ním */
+.page.inbox .conv-side .composer-foot:has(.tz-bar .input) { flex-wrap: wrap; }
+.page.inbox .conv-side .composer-foot .tz-bar:has(.input) { flex: 1 1 calc(100% - 60px); }
+.page.inbox .conv-side .composer-foot:has(.tz-bar .input) > .btn-primary { flex: 1 1 100%; }
