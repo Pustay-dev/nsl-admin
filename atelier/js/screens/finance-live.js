@@ -1,5 +1,6 @@
-// Finance (live): revenue and every cost per day from admin_finance_summary_v2 → contribution profit.
-// Revenue = Shopify transactions minus refunds (the RPC already nets refunds); print = KvikTisk price list × pieces + delivery; AI = generations × calibrated
+// Finance (live): sales, refunds and every cost per day from admin_finance_summary_v3 → contribution profit.
+// Sales = that day's orders before refunds; refunds = money returned on that day, whatever day the order is from (Jakub 23. 12.).
+// revenue = sales − refunds, used only for the profit; anything labelled "Tržby" shows sales. Print = KvikTisk price list × pieces + delivery; AI = generations × calibrated
 // cost; ads = Meta API, or the manual checkpoint where Meta is missing; subscriptions + other = manual entries. Read only.
 import { ui, set, toast } from '../ui.js';
 import { esc, kc, num, pct, dateShort, weekday, ago, count, NB } from '../format.js';
@@ -45,6 +46,7 @@ const n = v => Number(v) || 0;
 
 const summary = () => use('finance', () => data.finance());
 const payoutsR = () => data.payouts ? use('finance-payouts', () => data.payouts()) : null;
+const minus = v => (v ? kc(-v) : '—'); // refunds are always shown as money out
 const vatNote = s => (s.vat_rate ? `bez DPH ${pct(s.vat_rate * 100)}<br>` : s.vat_rate === 0 ? `s${NB}DPH<br>` : '');
 
 function payoutsCard() {
@@ -61,7 +63,7 @@ function payoutsCard() {
 export function rowsOf(s, d) {
   const all = (s.days || []).map(x => {
     const revenue = n(x.revenue), ads = n(x.ads), ai = n(x.generation), prod = n(x.printing), other = n(x.subscriptions) + n(x.other) + n(x.fees), vat = n(x.vat);
-    return { gross: x.revenue_gross != null ? n(x.revenue_gross) : null, key: x.day, t: Date.parse(x.day + 'T12:00:00'), orders: n(x.orders), revenue, refunds: n(x.refunds), ads, ai, prod, other, vat,
+    return { key: x.day, t: Date.parse(x.day + 'T12:00:00'), orders: n(x.orders), revenue, sales: x.sales != null ? n(x.sales) : revenue + n(x.refunds), refunds: n(x.refunds), pending: n(x.refunds_pending), ads, ai, prod, other, vat,
       adsMissing: x.ads == null && x.day < todayKey() && x.day >= (s.meta_ads_from || s.settings?.ads_start_date || '9999'), adsPending: x.ads == null && x.day >= todayKey(), adsSrc: x.ads_source,
       margin: revenue - ads - ai - prod - other - vat };
   });
@@ -74,8 +76,8 @@ function sources(s, rows) {
   const line = (ok, name, note) => `<li class="list-row"><span class="dot ${ok ? '' : ok === null ? 'warn' : 'bad'}"></span><span class="grow"><b>${name}</b><span class="muted small block">${note}</span></span></li>`;
   return `<section class="card" aria-labelledby="h-src" data-el="zdroje-financi"><div class="card-head"><h2 id="h-src">Odkud čísla jsou</h2><span class="meta">obnova 1× za minutu</span></div><ul class="list">
     ${s.revenue_source === 'shopify_report'
-      ? line(!s.sales_error, 'Tržby: report Shopify', `${s.sales_error ? 'Poslední synchronizace selhala (' + esc(s.sales_error) + '), ukazuji předchozí data. ' : ''}Čisté tržby podle dne objednávky, po slevách a vratkách, <b>${s.vat_rate ? 'bez DPH ' + pct(s.vat_rate * 100) : 's DPH'}</b>. Synchronizace ${ago(T(s.sales_last_success))}.`)
-      : line(s.vat_rate != null ? null : !s.payments_error, 'Tržby: Shopify platby', `${s.sales_error ? 'Report Shopify zatím nejde (' + esc(s.sales_error) + '), proto platby. ' : ''}${s.payments_error ? 'Synchronizace hlásí chybu: ' + esc(s.payments_error) : `Poslední synchronizace ${ago(T(s.payments_last_success))}. Odečtené vratky${s.vat_rate ? ', bez DPH' : ''}.`}`)}
+      ? line(!s.sales_error, 'Tržby: report Shopify', `${s.sales_error ? 'Poslední synchronizace selhala (' + esc(s.sales_error) + '), ukazuji předchozí data. ' : ''}Tržby podle dne objednávky, po slevách a před vratkami, <b>${s.vat_rate ? 'bez DPH ' + pct(s.vat_rate * 100) : 's DPH'}</b>. Vratky v den, kdy se peníze vracely, i když je objednávka starší. Zrušené nezaplacené objednávky se nepočítají. Synchronizace ${ago(T(s.sales_last_success))}.`)
+      : line(s.vat_rate != null ? null : !s.payments_error, 'Tržby: Shopify platby', `${s.sales_error ? 'Report Shopify zatím nejde (' + esc(s.sales_error) + '), proto platby. ' : ''}${s.payments_error ? 'Synchronizace hlásí chybu: ' + esc(s.payments_error) : `Poslední synchronizace ${ago(T(s.payments_last_success))}. Vratky zvlášť podle dne vrácení${s.vat_rate ? ', bez DPH' : ''}.`}`)}
     ${s.vat_rate != null ? line(s.fees_error ? false : true, 'Poplatky Shopify Payments', s.fees_error ? 'Poplatky se nepodařilo načíst (' + esc(s.fees_error) + '), zisk je nadsazený.' : 'Odečtené podle dne transakce (ve sloupci Ostatní).') : ''}
     ${line(miss ? false : manual ? null : true, 'Reklama: Meta', `${s.meta_synced_at ? 'Data z API naposledy ' + ago(T(s.meta_synced_at)) + '.' : 'API zatím nic nedodalo.'}${manual ? ` ${count(manual, 'den', 'dny', 'dní')} z${NB}ručního zápisu.` : ''}${miss ? ` <b class="bad-t">${count(miss, 'den', 'dny', 'dní')} bez útraty</b>, zisk je proto nadsazený.` : ''} TikTok zatím není napojený.`)}
     ${line(true, 'Tisk a doprava: ceník KvikTisku', `Odhad podle ceníku × kusy + doprava ${kc(n(s.settings?.delivery_czk))} na objednávku. Faktury se zatím nepárují.`)}
@@ -100,15 +102,16 @@ export default {
     const pv = k => prevRows ? sum(prevRows, k) : null;
     const delta = (cur, prev, good = 1) => { if (prev == null || !prevRows?.length) return ''; if (!prev) return ''; const ch = ((cur - prev) / Math.abs(prev)) * 100, up = ch >= 0, flat = Math.abs(ch) < 0.5;
       return ` <span class="fin-delta ${flat ? 'muted' : (up ? 1 : -1) * good > 0 ? 'ok-t' : 'bad-t'}" title="Předchozí období: ${kc(prev)}">${flat ? '=' : up ? '↑' : '↓'}${NB}${pct(Math.abs(ch))}</span>`; };
-    const t = { gross: rows.reduce((a, r) => a + (r.gross ?? r.revenue), 0), orders: sum(rows, 'orders'), revenue: sum(rows, 'revenue'), refunds: sum(rows, 'refunds'), ads: sum(rows, 'ads'), ai: sum(rows, 'ai'), prod: sum(rows, 'prod'), other: sum(rows, 'other'), vat: sum(rows, 'vat'), margin: sum(rows, 'margin') };
-    const miss = rows.filter(x => x.adsMissing).length, mPct = t.revenue ? (t.margin / t.revenue) * 100 : 0;
-    const cac = t.orders ? t.ads / t.orders : 0, aov = t.orders ? t.revenue / t.orders : 0;
+    const t = { orders: sum(rows, 'orders'), sales: sum(rows, 'sales'), refunds: sum(rows, 'refunds'), pending: sum(rows, 'pending'), ads: sum(rows, 'ads'), ai: sum(rows, 'ai'), prod: sum(rows, 'prod'), other: sum(rows, 'other'), vat: sum(rows, 'vat'), margin: sum(rows, 'margin') };
+    const miss = rows.filter(x => x.adsMissing).length, mPct = t.sales ? (t.margin / t.sales) * 100 : 0;
+    const cac = t.orders ? t.ads / t.orders : 0, aov = t.orders ? t.sales / t.orders : 0;
     const label = rg.label;
     const tile = (el, lab, value, sub, cls = '', dl = '') => `<div class="card kpi fin-kpi ${cls}" data-el="${el}"><span class="kpi-label">${lab}${dl}</span><span class="kpi-value">${flap(el, value)}</span><span class="kpi-sub">${sub}</span></div>`;
-    const lede = `Za ${label} zůstalo po reklamě, AI, výrobě, ${t.vat ? 'DPH ' : ''}a ostatních výdajích <b>${kc(t.margin)}</b> (${pct(mPct)} z tržeb).${miss ? ` <span class="warn-t">Chybí útrata za reklamu za ${count(miss, 'den', 'dny', 'dní')}, skutečný zisk je nižší.</span>` : ''}`;
+    const lede = `Za ${label} zůstalo po vratkách, reklamě, AI, výrobě${t.vat ? ', DPH' : ''} a ostatních výdajích <b>${kc(t.margin)}</b> (${pct(mPct)} z tržeb).${miss ? ` <span class="warn-t">Chybí útrata za reklamu za ${count(miss, 'den', 'dny', 'dní')}, skutečný zisk je nižší.</span>` : ''}`;
     return `<div class="page finance">${head(lede)}
       <div class="fin-kpis">
-        ${tile('fin-trzby', 'Tržby', kc(t.revenue), `${vatNote(s)}${num(t.orders)} objednávek · průměr ${kc(aov)}${t.refunds ? ` · vratky ${kc(t.refunds)}` : ''}`, '', delta(t.revenue, pv('revenue')))}
+        ${tile('fin-trzby', 'Tržby', kc(t.sales), `${vatNote(s)}${num(t.orders)} objednávek · průměr ${kc(aov)}`, '', delta(t.sales, pv('sales')))}
+        ${tile('fin-vratky', 'Vratky', minus(t.refunds), t.pending ? `<span class="warn-t">dalších ${kc(t.pending)} Shopify teprve vrací</span>` : `podle dne vrácení${t.sales ? ` · ${pct((t.refunds / t.sales) * 100)} z tržeb` : ''}`, '', delta(t.refunds, pv('refunds'), -1))}
         ${tile('fin-reklama', 'Reklama', kc(t.ads), miss ? `<span class="warn-t">${count(miss, 'den', 'dny', 'dní')} chybí</span>` : `${kc(cac)} na objednávku`, '', delta(t.ads, pv('ads'), -1))}
         ${tile('fin-ai', 'AI generování', kc(t.ai), `AIPA ${kc(t.orders ? t.ai / t.orders : 0)} na objednávku · odhad`, '', delta(t.ai, pv('ai'), -1))}
         ${tile('fin-vyroba', 'Tisk a doprava', kc(t.prod), 'ceník KvikTisku + doprava', '', delta(t.prod, pv('prod'), -1))}
@@ -116,9 +119,9 @@ export default {
       </div>
       <section class="card" aria-labelledby="h-chart"><div class="card-head"><h2 id="h-chart">Po dnech</h2><span class="meta">najetím zobrazíte detail dne</span></div>${chart(rows.map(x => ({ ...x, prod: x.prod + x.other + x.vat })), today)}</section>
       <section class="card" aria-labelledby="h-tab" data-el="tabulka-financi"><div class="card-head"><h2 id="h-tab">Přehled</h2><span class="meta">živě ze Shopify a databáze · dnešní řádek je průběžný</span></div>
-        <div class="table-wrap"><table class="table"><thead><tr><th>Den</th><th class="r">Obj.</th><th class="r">Tržby</th><th class="r">Reklama</th><th class="r">AI</th><th class="r hide-sm">Tisk</th><th class="r hide-sm">Ostatní</th>${t.vat ? '<th class="r hide-sm">DPH</th>' : ''}<th class="r">Zisk</th></tr></thead>
-        <tbody>${[...rows].reverse().map(x => `<tr ${x.key === today ? 'class="is-today"' : ''}><td>${x.key === today ? '<b>Dnes</b> <span class="badge lilac">zatím</span>' : `${esc(weekday(x.t).slice(0, 2))} ${dateShort(x.t)}`}</td><td class="r">${x.orders}</td><td class="r">${kc(x.revenue)}</td><td class="r ${x.adsMissing ? 'warn-t' : ''}" ${x.adsMissing ? 'title="Útrata za reklamu chybí (Meta)"' : x.adsSrc === 'manual_checkpoint' ? 'title="Z ručního zápisu"' : ''}>${x.adsMissing ? 'chybí' : x.adsPending ? '—' : kc(x.ads)}</td><td class="r">${kc(x.ai)}</td><td class="r hide-sm">${kc(x.prod)}</td><td class="r hide-sm">${kc(x.other)}</td>${t.vat ? `<td class="r hide-sm">${kc(x.vat)}</td>` : ''}<td class="r ${x.margin < 0 ? 'neg' : ''}">${kc(x.margin)}</td></tr>`).join('')}</tbody>
-        <tfoot><tr><td>Celkem</td><td class="r">${num(t.orders)}</td><td class="r">${kc(t.revenue)}</td><td class="r">${kc(t.ads)}</td><td class="r">${kc(t.ai)}</td><td class="r hide-sm">${kc(t.prod)}</td><td class="r hide-sm">${kc(t.other)}</td>${t.vat ? `<td class="r hide-sm">${kc(t.vat)}</td>` : ''}<td class="r">${kc(t.margin)}</td></tr></tfoot></table></div></section>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Den</th><th class="r">Obj.</th><th class="r">Tržby</th><th class="r">Vratky</th><th class="r">Reklama</th><th class="r hide-sm">AI</th><th class="r hide-sm">Tisk</th><th class="r hide-sm">Ostatní</th>${t.vat ? '<th class="r hide-sm">DPH</th>' : ''}<th class="r">Zisk</th></tr></thead>
+        <tbody>${[...rows].reverse().map(x => `<tr ${x.key === today ? 'class="is-today"' : ''}><td>${x.key === today ? '<b>Dnes</b> <span class="badge lilac">zatím</span>' : `${esc(weekday(x.t).slice(0, 2))} ${dateShort(x.t)}`}</td><td class="r">${x.orders}</td><td class="r">${kc(x.sales)}</td><td class="r ${x.refunds ? 'neg' : x.pending ? 'warn-t' : ''}" ${x.pending ? `title="Shopify teprve vrací ${kc(x.pending)}, zatím není odečteno"` : ''}>${x.refunds || !x.pending ? minus(x.refunds) : 'čeká'}</td><td class="r ${x.adsMissing ? 'warn-t' : ''}" ${x.adsMissing ? 'title="Útrata za reklamu chybí (Meta)"' : x.adsSrc === 'manual_checkpoint' ? 'title="Z ručního zápisu"' : ''}>${x.adsMissing ? 'chybí' : x.adsPending ? '—' : kc(x.ads)}</td><td class="r hide-sm">${kc(x.ai)}</td><td class="r hide-sm">${kc(x.prod)}</td><td class="r hide-sm">${kc(x.other)}</td>${t.vat ? `<td class="r hide-sm">${kc(x.vat)}</td>` : ''}<td class="r ${x.margin < 0 ? 'neg' : ''}">${kc(x.margin)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><td>Celkem</td><td class="r">${num(t.orders)}</td><td class="r">${kc(t.sales)}</td><td class="r ${t.refunds ? 'neg' : ''}">${minus(t.refunds)}</td><td class="r">${kc(t.ads)}</td><td class="r hide-sm">${kc(t.ai)}</td><td class="r hide-sm">${kc(t.prod)}</td><td class="r hide-sm">${kc(t.other)}</td>${t.vat ? `<td class="r hide-sm">${kc(t.vat)}</td>` : ''}<td class="r">${kc(t.margin)}</td></tr></tfoot></table></div></section>
       ${payoutsCard()}
       ${sources(s, rows)}
     </div>`;
@@ -131,7 +134,7 @@ export default {
     csv: () => {
       const s = summary().data; if (!s) return;
       const rg = rangeOf(s), rows = inRange(rowsOf(s, 0), rg.from, rg.to);
-      const csv = ['den;objednavky;trzby_po_vratkach;vratky;reklama;reklama_chybi;ai;tisk_doprava;ostatni;dph;zisk', ...rows.map(r => [r.key, r.orders, r.revenue, r.refunds, r.ads, r.adsMissing ? 1 : 0, r.ai, r.prod, r.other, r.vat, r.margin].map(v => String(v).replace('.', ',')).join(';'))].join('\n');
+      const csv = ['den;objednavky;trzby;vratky;trzby_po_vratkach;reklama;reklama_chybi;ai;tisk_doprava;ostatni;dph;zisk', ...rows.map(r => [r.key, r.orders, r.sales, -r.refunds || 0, r.revenue, r.ads, r.adsMissing ? 1 : 0, r.ai, r.prod, r.other, r.vat, r.margin].map(v => String(v).replace('.', ',')).join(';'))].join('\n');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
       a.download = `finance-${rg.from}_${rg.to}.csv`; document.body.appendChild(a); a.click(); a.remove();

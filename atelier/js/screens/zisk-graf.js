@@ -1,5 +1,5 @@
 // Dnes: graf denního zisku (Jakub 18. 12.). Jedna linka, výchozí od 1. 11., najetím/dotykem detail dne.
-// Zisk dne = stejný jako sloupec Zisk ve Financích (rowsOf.margin): tržby − reklama − AI − tisk a doprava − poplatky a ostatní − DPH.
+// Zisk dne = stejný jako sloupec Zisk ve Financích (rowsOf.margin): tržby − vratky toho dne − reklama − AI − tisk a doprava − poplatky a ostatní − DPH.
 // Výdaje z Kapitálu týmu nejsou po dnech, proto v grafu nejsou (jsou v Kapitálu projektu).
 import { ui, set } from '../ui.js';
 import { esc, kc, weekday, dateShort, NB } from '../format.js';
@@ -66,7 +66,7 @@ function hover(e) {
   cross.style.setProperty('left', p.x * 100 + '%');
   dot.style.setProperty('left', p.x * 100 + '%'); dot.style.setProperty('top', p.y * 100 + '%');
   dot.classList.toggle('neg', r.margin < 0);
-  tip.innerHTML = `<b>${esc(weekday(r.t))} ${dateShort(r.t)}${p.today ? ' (zatím)' : ''}</b><span class="zg-v ${r.margin < 0 ? 'neg' : ''}">${kc(r.margin)}</span><span class="muted tiny">tržby ${kc(r.revenue)} · ${r.orders}${NB}obj. · reklama ${kc(r.ads)}</span>`;
+  tip.innerHTML = `<b>${esc(weekday(r.t))} ${dateShort(r.t)}${p.today ? ' (zatím)' : ''}</b><span class="zg-v ${r.margin < 0 ? 'neg' : ''}">${kc(r.margin)}</span><span class="muted tiny">tržby ${kc(r.sales)} · ${r.orders}${NB}obj.${r.refunds ? ` · vratky ${kc(-r.refunds)}` : ''} · reklama ${kc(r.ads)}</span>`;
   // Bublina vpravo od bodu, u pravého kraje vlevo; nikdy nepřeteče přes kartu.
   const px = p.x * b.width, tw = tip.offsetWidth;
   let left = px + 14; if (left + tw > b.width) left = px - 14 - tw;

@@ -13,19 +13,21 @@ function totals(rows) {
 }
 
 export function chart(rows, today = store.todayKey()) {
-  const peak = Math.max(...rows.map(r => Math.max(r.revenue, r.ads + r.ai + r.prod))) || 1;
+  // Live rows have sales and refunds apart (finance-live.js); sample rows only revenue.
+  const salesOf = r => r.sales ?? r.revenue, back = r => r.refunds || 0, hasBack = rows.some(back);
+  const peak = Math.max(...rows.map(r => Math.max(salesOf(r), r.ads + r.ai + r.prod + back(r)))) || 1;
   const tick = [1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000].find(x => x * 4 >= peak) || Math.ceil(peak / 4 / 1e4) * 1e4;
   const max = tick * 4; // round gridlines: 5, 10, 15, 20 tis.
   const step = rows.length > 31 ? 7 : rows.length > 14 ? 5 : rows.length > 7 ? 2 : 1;
   return `<div class="chart" role="img" aria-label="Tržby a náklady po dnech" data-el="graf-financi">
     <div class="chart-grid" aria-hidden="true">${[1, .75, .5, .25].map(f => `<span data-css="bottom:${f * 100}%"><em>${String(max * f / 1000).replace('.', ',')}${NB}tis.</em></span>`).join('')}</div>
     <div class="chart-cols" data-css="--n:${rows.length}">${rows.map((r, i) => {
-      const cost = r.ads + r.ai + r.prod, tip = `${weekday(r.t)} ${dateShort(r.t)}${r.key === today ? ' (zatím)' : ''}\nTržby ${kc(r.revenue)} · ${r.orders} obj.\nReklama ${kc(r.ads)}\nAI ${kc(r.ai)}\nVýroba a doprava ${kc(r.prod)}\nMarže ${kc(r.margin)}`;
+      const cost = r.ads + r.ai + r.prod + back(r), tip = `${weekday(r.t)} ${dateShort(r.t)}${r.key === today ? ' (zatím)' : ''}\nTržby ${kc(salesOf(r))} · ${r.orders} obj.${back(r) ? `\nVratky ${kc(-back(r))}` : ''}\nReklama ${kc(r.ads)}\nAI ${kc(r.ai)}\nVýroba a doprava ${kc(r.prod)}\nMarže ${kc(r.margin)}`;
       return `<div class="col ${r.key === today ? 'is-today' : ''}" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(tip.replace(/\n/g, ', '))}">
-        <span class="bar rev" data-css="height:${(r.revenue / max) * 100}%"></span>
-        <span class="bar cost" data-css="height:${(cost / max) * 100}%"><i class="prod" data-css="flex:${r.prod}"></i><i class="ai" data-css="flex:${r.ai}"></i><i class="ads" data-css="flex:${r.ads}"></i></span>
+        <span class="bar rev" data-css="height:${(salesOf(r) / max) * 100}%"></span>
+        <span class="bar cost" data-css="height:${(cost / max) * 100}%"><i class="prod" data-css="flex:${r.prod}"></i><i class="ai" data-css="flex:${r.ai}"></i><i class="ads" data-css="flex:${r.ads}"></i>${back(r) ? `<i class="back" data-css="flex:${back(r)}"></i>` : ''}</span>
         <span class="x">${i % step === 0 || i === rows.length - 1 ? (r.key === today ? 'dnes' : new Date(r.t).getDate() + '.') : ''}</span></div>`; }).join('')}</div>
-    <div class="legend"><span><i class="sw rev"></i>Tržby</span><span><i class="sw ads"></i>Reklama</span><span><i class="sw ai"></i>AI</span><span><i class="sw prod"></i>Výroba a doprava</span></div>
+    <div class="legend"><span><i class="sw rev"></i>Tržby</span><span><i class="sw ads"></i>Reklama</span><span><i class="sw ai"></i>AI</span><span><i class="sw prod"></i>Výroba a doprava</span>${hasBack ? '<span><i class="sw back"></i>Vratky</span>' : ''}</div>
   </div>`;
 }
 

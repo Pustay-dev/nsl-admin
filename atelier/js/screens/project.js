@@ -1,4 +1,4 @@
-// Kapitál projektu + Výplaty (Dnes, pravý sloupec). Kapitál projektu = jeden pruh všech tržeb od startu: reklama, tisk a doprava,
+// Kapitál projektu + Výplaty (Dnes, pravý sloupec). Kapitál projektu = jeden pruh všech tržeb od startu (před vratkami): vratky, reklama, tisk a doprava,
 // AI, ostatní (poplatky, předplatná) a výdaje z Kapitálu týmu (členové i Firma); zbytek je zisk. Čísla jako Finance (rowsOf).
 // Výplaty: každý zapíše svou výplatu, historie je vidět všem. Do pruhu nevstupují, jen snižují, kolik má člen ještě k výběru.
 // Limit (součet výběrů ≤ poskytnutý kapitál + podíl) hlídá DB v admin_team_payout_record; podíl = (zisk − výdaje) / 4 z private.team_share().
@@ -26,7 +26,8 @@ export function projectCard() {
   const rows = rowsOf(fin.data, 0), sum = k => rows.reduce((a, x) => a + x[k], 0);
   const cap = data.capitalEntries ? use('capital', () => data.capitalEntries()) : null;
   const team = cap?.status === 'ok' ? (cap.data?.members || []).reduce((a, m) => a + Number(m.expense || 0), 0) : 0;
-  const revenue = sum('revenue'), parts = [
+  const revenue = sum('sales'), parts = [
+    { k: 'refunds', label: 'Vratky', v: sum('refunds') },
     { k: 'ads', label: 'Reklama', v: sum('ads') },
     { k: 'prod', label: 'Tisk a doprava', v: sum('prod') },
     { k: 'ai', label: 'AI', v: sum('ai') },

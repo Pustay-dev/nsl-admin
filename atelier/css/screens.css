@@ -100,7 +100,7 @@ tr.flash td { animation: flash 1.6s var(--ease); }
 .cap-tag { height: 18px; padding: 0 6px; margin-left: 4px; font-size: 11px; }
 .proj-bar { display: flex; height: 14px; background: var(--mist-2); margin: var(--s-2) 0 var(--s-3); }
 .proj-bar span { border-radius: 0; flex: none; }
-.pj-ads { background: var(--info-dot) !important; } .pj-prod { background: var(--lilac-600) !important; } .pj-ai { background: var(--lilac-300) !important; }
+.pj-refunds { background: var(--bad-dot) !important; } .pj-ads { background: var(--info-dot) !important; } .pj-prod { background: var(--lilac-600) !important; } .pj-ai { background: var(--lilac-300) !important; }
 .pj-other { background: var(--line-2) !important; } .pj-vat { background: var(--ink-3) !important; } .pj-team { background: var(--warn-dot) !important; } .pj-profit { background: var(--ok-dot) !important; }
 .proj-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-13); }
 .proj-legend li { display: flex; align-items: center; gap: 6px; } .proj-legend b { margin-left: auto; } .proj-legend .tiny { min-width: 44px; text-align: right; }
@@ -352,15 +352,17 @@ tr.flash td { animation: flash 1.6s var(--ease); }
 }
 
 /* ================= Finance ================= */
-.fin-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--gap); }
+.fin-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--gap); }
 .fin-kpi { padding: var(--s-5); }
 .fin-kpi .kpi-value { margin-top: var(--s-2); font-size: clamp(22px, 2vw, 28px); }
 .fin-kpi .kpi-sub { white-space: normal; }
 .fin-kpi.is-accent { background: var(--lilac-600); color: #fff; }
 .fin-kpi.is-accent .kpi-label, .fin-kpi.is-accent .kpi-sub { color: rgb(255 255 255 / .82); }
-/* narrower: costs in a 2×2 block, the margin (the result) as a tall tile beside them */
-@container page (max-width: 1080px) { .fin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.15fr); } .fin-kpi.is-accent { grid-column: 3; grid-row: 1 / span 2; justify-content: center; } .fin-kpi.is-accent .kpi-value { font-size: clamp(30px, 3.4vw, 40px); } }
-@container page (max-width: 560px) { .fin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fin-kpi.is-accent { grid-column: 1 / -1; grid-row: auto; } }
+/* narrower: 3×2, on a phone 2×3 (sales and refunds side by side on top) */
+@container page (max-width: 1240px) { .fin-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container page (max-width: 560px) { .fin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* phone: day, orders, sales and refunds fit without scrolling the table */
+@container page (max-width: 560px) { .finance .table { font-size: var(--fs-13); } .finance .table :is(th, td) { padding-inline: 5px; } .finance .table .is-today .badge { display: none; } .finance .card-head { flex-wrap: wrap; } .finance .card-head .meta { white-space: normal; margin-left: 0; } }
 .chart { position: relative; padding: var(--s-2) 0 0 52px; }
 .chart-grid { position: absolute; left: 52px; right: 0; top: var(--s-2); height: 220px; pointer-events: none; }
 .chart-grid span { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--line); }
@@ -373,7 +375,7 @@ tr.flash td { animation: flash 1.6s var(--ease); }
 .bar.rev { background: var(--lilac-300); }
 .bar.cost { display: flex; flex-direction: column-reverse; overflow: hidden; }
 .bar.cost i { display: block; min-height: 0; }
-i.prod, .sw.prod { background: #CFC9DA; } i.ai, .sw.ai { background: #7FD3AE; } i.ads, .sw.ads { background: #F6B38E; } .sw.rev { background: var(--lilac-300); }
+i.prod, .sw.prod { background: #CFC9DA; } i.ai, .sw.ai { background: #7FD3AE; } i.ads, .sw.ads { background: #F6B38E; } i.back, .sw.back { background: var(--bad-dot); } .sw.rev { background: var(--lilac-300); }
 .col .x { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--ink-3); white-space: nowrap; }
 .col[data-tip]:hover::after, .col[data-tip]:focus-visible::after { bottom: auto; top: 0; transform: translate(-50%, -105%); }
 .legend { display: flex; gap: var(--s-5); flex-wrap: wrap; margin-top: 34px; font-size: var(--fs-13); color: var(--ink-2); }

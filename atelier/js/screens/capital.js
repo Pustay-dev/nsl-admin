@@ -51,7 +51,7 @@ export function capitalCard() {
   const d = r.data, members = (d.members || []).map(m => { const cap = m.capital != null ? Number(m.capital) : Number(m.total || 0), exp = Number(m.expense || 0); return { ...m, cap, exp }; });
   const capSum = members.reduce((a, m) => a + m.cap, 0), expSum = members.reduce((a, m) => a + m.exp, 0), total = capSum + expSum;
   // Bars are a share of all revenue since the start (same numbers as Finance); without finance data, of the team total.
-  const fin = data.finance ? use('finance', () => data.finance()) : null, revenue = fin?.status === 'ok' && fin.data ? rowsOf(fin.data, 0).reduce((a, x) => a + x.revenue, 0) : 0;
+  const fin = data.finance ? use('finance', () => data.finance()) : null, revenue = fin?.status === 'ok' && fin.data ? rowsOf(fin.data, 0).reduce((a, x) => a + x.sales, 0) : 0;
   const base = revenue > 0 ? Math.max(revenue, total) : total, w = v => base ? Math.min(100, (v / base) * 100).toFixed(2) : 0;
   const ed = ui.f.capEdit; // 'new' | id záznamu | undefined
   const entry = (m, x) => ed === x.id ? `<li class="cap-entry">${entryForm(d, x, !!m.company)}</li>` : `<li class="cap-entry">
