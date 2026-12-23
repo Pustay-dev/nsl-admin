@@ -130,3 +130,9 @@
 .conv-side .composer-foot > .btn-primary { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cust-mail { border: 0; background: none; padding: 0; font: inherit; text-align: left; cursor: copy; max-width: 100%; }
 .cust-mail:hover { color: var(--lilac-600); text-decoration: underline; }
+
+/* Team note about the order, above the messages. */
+.conv-note { display: flex; gap: 10px; align-items: flex-start; flex: none; margin: 8px var(--s-3) 0; padding: 10px 12px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); }
+.conv-note .ico, .conv-note svg { flex: none; margin-top: 1px; }
+.conv-note p { margin: 0; color: var(--ink); }
+.conv-note-err { margin: 8px var(--s-3) 0; }

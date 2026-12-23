@@ -16,6 +16,7 @@ export const styleRecent = days => wait(Object.fromEntries(STYLES.map(s => [s.id
 export const overview = () => wait(OVERVIEW);
 export const orders = () => wait(ORDERS);
 export const order = id => wait(orderDetail(String(id).replace(/[^0-9]/g, '')));
+export const orderNotes = () => wait(INBOX.filter(m => m.email || m.objednavka).slice(0, 1).map(m => ({ cislo: m.objednavka || '#1234', email: m.email || null, text: 'Převod 119,90 €, VS 120269999. Objednávka je zrušená, ale zákaznice poslala doklad o platbě. Nepsat, že platba nedorazila. Ověřit v bance.' })));
 export const inbox = () => wait(INBOX.map(({ text, odpoved, uvaha, ...m }) => m));
 export const message = id => wait(messageDetail(id));
 // QC queue in the shape of RPC admin_orders_with_fulfilment (one row per portrait). Read-only in mock mode.

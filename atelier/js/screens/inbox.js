@@ -224,6 +224,17 @@ function tzBar(c, liveId, lastId) {
   return `<div class="tz-bar grow" data-el="tuzka-odpoved">${t.ask ? `<input class="input grow" form="tz-none" data-autofocus data-input="tz-note" data-arg="${esc(c.key)}" data-k="tz-note-${esc(c.key)}" value="${esc(t.note)}" maxlength="600" placeholder="Co má Tužka změnit? (nepovinné)">` : ''}
     <button type="button" class="btn" data-act="in-tz" data-arg="${esc(c.key)}" data-ids="${esc(c.ids.join(','))}" data-live="${esc(liveId || '')}" data-last="${esc(lastId)}" ${t.busy ? 'disabled aria-busy="true"' : ''}>${icon('spark', 18)}${t.busy ? 'Píšu…' : t.ask ? 'Napsat znovu' : 'Přepsat'}</button></div>`;
 }
+// What the team knows about this order (by e-mail, or by the order number in the message or its subject).
+function noteBox(c, ms) {
+  if (!data.orderNotes) return '';
+  const r = use('order-notes', data.orderNotes);
+  if (r.status === 'error' && !r.data) return '<p class="muted small conv-note-err">Poznámky k objednávkám se nepodařilo načíst.</p>';
+  const mails = new Set([c.email, ...ms.map(m => m.email)].filter(Boolean).map(e => e.toLowerCase()));
+  const nums = new Set([...c.objednavky, ...ms.flatMap(m => String(m.predmet || '').match(/#\d{4,6}/g) || [])].map(digits));
+  return (r.data || []).filter(n => (n.email && mails.has(n.email)) || nums.has(digits(n.cislo)))
+    .map(n => `<div class="conv-note" role="note" data-el="poznamka-tymu">${icon('alert', 18)}<p class="small"><b>${esc(n.cislo)}</b> ${esc(n.text)}</p></div>`).join('');
+}
+
 // Run the checked steps in order; false = stop, nothing is sent.
 async function runPlan(key) {
   const t = (ui.f.inTz || {})[key]; if (!t) return true;
@@ -269,6 +280,7 @@ function conversation(id, all) {
         <div class="row conv-acts"><button type="button" class="btn btn-sm btn-quiet btn-icon" data-act="in-unread" data-arg="${esc(last.id)}" title="Označit jako nepřečtené" aria-label="Označit jako nepřečtené">${icon('mail', 16)}</button>
         ${WRITES && complete && data.supportSetStatus && openIds.some(x => ['new', 'awaiting_approval', 'needs_review'].includes(c.msgs.find(m => m.id === x)?.stav)) ? `<button type="button" class="btn btn-sm" data-act="in-answered" data-arg="${esc(openIds.join(','))}" data-el="oznacit-odpovezene">${icon('check', 16)}Vyřízeno bez odpovědi</button>` : ''}</div>
     </header>
+    ${noteBox(c, ms)}
     <ol class="msgs" aria-label="Zprávy" data-scroll="msgs-${esc(c.key)}">
       ${timeline}
       ${missing ? `<li class="conv-new" data-el="zprava-chybi"><span class="small">${res.some(r => r.status === 'loading') ? 'Načítám další zprávy konverzace…' : `${count(missing, 'zprávu', 'zprávy', 'zpráv')} se nepodařilo načíst. Odpovědět půjde, až budou načtené všechny.`}</span> <button type="button" class="btn btn-sm" data-act="in-reload">${icon('refresh', 16)}Obnovit</button></li>` : ''}

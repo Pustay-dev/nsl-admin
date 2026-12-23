@@ -284,6 +284,8 @@ const STEP = {
   mail_vyresit: p => ['admin_mail_outbox_resolve', { p_id: p.mail, p_action: p.akce, p_confirmation: p.potvrzeni || null }],
   naucit: p => ['admin_tuzka_lesson_add', { p_text: p.text, p_source: 'chat' }],
 };
+// Team notes about an order (private.support_order_notes), shown above the conversation in Inbox.
+export const orderNotes = () => rpc('admin_support_order_notes');
 // What the team taught Tužka (private.tuzka_lessons). Tužka reads the active ones before every answer and every draft.
 export const tuzkaLessons = () => rpc('admin_tuzka_lessons', { p_all: true });
 export const tuzkaLessonAdd = text => rpc('admin_tuzka_lesson_add', { p_text: text, p_source: 'atelier' });
