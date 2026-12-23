@@ -696,6 +696,8 @@ td.neg { color: var(--bad); }
 .vd-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .vd-steps li { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: none; border: 1px solid var(--line); }
 .vd-steps .grow { flex: 1 1 220px; min-width: 0; }
+.vd-new { display: grid; gap: 10px; justify-items: start; padding: 14px; border-radius: 18px; background: var(--warn-soft); font-size: 15px; line-height: 1.45; }
+.vd-new p { margin: 0; }
 .vd-ask { display: grid; gap: 8px; justify-items: start; }
 .vd-links { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .vd-links a { display: inline-flex; gap: 6px; align-items: center; min-height: 36px; font-size: 14px; color: var(--ink-2); text-decoration: none; }

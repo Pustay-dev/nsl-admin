@@ -14,7 +14,7 @@ import { dopad } from '../adresa-stav.js';
 export const KROK = { qc_approve: 'Schválit portrét do tisku', qc_reject: 'Vrátit portrét k úpravě', support_approve: 'Schválit a odeslat odpověď zákazníkovi',
   poslat_zpet: 'Poslat portrét zpět do výroby s komentářem', uvolnit_hold: 'Uvolnit pozastavení objednávky', zastavit_auto: 'Zastavit automatické odeslání do tisku',
   gls_priradit: 'Přiřadit GLS číslo k objednávce', mail_vyresit: 'Vyřešit mail do tiskárny', zmena_adresy: 'Zapsat novou adresu u nás a v Shopify', zmena_velikosti: 'Změnit velikost plátna',
-  nahradit_prilohou: 'Nahradit portrét obrázkem z mailu', vymenit_portret: 'Vyměnit portrét za jiný z galerie', naucit: 'Naučit Tužku' };
+  nahradit_prilohou: 'Nahradit portrét obrázkem z mailu', vymenit_portret: 'Vyměnit portrét za jiný z galerie', naucit: 'Naučit Tužku', nova_objednavka: 'Založit novou objednávku' };
 export const DANGER = new Set(['qc_reject', 'poslat_zpet', 'zastavit_auto']);
 // Naučeno (Jakub 18. 12.): rules the team taught Tužka, from the chat ("zapamatuj si…" → Naučit Tužku) or typed here.
 const L = { open: false, list: null, err: '', draft: '', busy: false, all: false };
