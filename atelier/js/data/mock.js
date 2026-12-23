@@ -59,6 +59,9 @@ export const styleImageUpload = async () => 'https://nfurbsycuufhfgfnaiej.supaba
 let URG = [{ id: 1, order_name: '#1201', note: 'Zákaznice volala, potřebuje do pátku. Ověřit u tiskárny.', done: false, created_by: 'jakub@ukazka', created_at: new Date(Date.now() - 864e5).toISOString(), updated_by: 'vojta@ukazka', updated_at: new Date().toISOString(), done_by: null, done_at: null },
   { id: 2, order_name: '#1188', note: 'Nová adresa poslána tiskárně.', done: true, created_by: 'vojta@ukazka', created_at: new Date(Date.now() - 2 * 864e5).toISOString(), updated_by: 'vojta@ukazka', updated_at: new Date().toISOString(), done_by: 'vojta@ukazka', done_at: new Date().toISOString() }];
 export const urgentList = () => wait(URG.map(u => ({ ...u })));
+const HORI = { 'm:m2': { who: ['pustay.claude@gmail.com'], reply: 'Ukázka: správný obrázek je v galerii objednávky. Doporučuji dotisk zdarma a tuto odpověď zákazníkovi.', replied_at: new Date().toISOString() } };
+export const horiTags = () => wait(structuredClone(HORI));
+export const horiTag = (key, who) => { HORI[key] = { ...HORI[key], who }; return wait({ key, who }); };
 export const urgentMails = () => wait([
   { id: 'm1', at: new Date(Date.now() - 26 * 36e5).toISOString(), name: 'Petra Vzorová', email: 'petra@example.com', subject: 'Balík nedorazil', order_name: '#1199', todo: 'Ověřit u GLS, kde je zásilka; zákaznice chce peníze zpět.' },
   { id: 'm2', at: new Date(Date.now() - 2 * 36e5).toISOString(), name: 'Karel Ukázka', email: 'karel@example.com', subject: 'Špatný portrét', order_name: null, todo: 'Přišel jiný obrázek, poslat správný.' },
@@ -147,7 +150,7 @@ export const chatUrl = async path => chatBlobs.get(path) || (/^mock\/\d+$/.test(
 export const chatUpload = async (thread, blob, ext) => { const path = `${thread}/${crypto.randomUUID()}.${ext}`; chatBlobs.set(path, URL.createObjectURL(blob)); return { path, mime: blob.type, bytes: blob.size }; };
 export const chatDictate = async () => { await new Promise(r => setTimeout(r, 900)); return 'Tohle je ukázkový přepis diktování.'; };
 export const chatTranscribe = async () => { throw new Error('Přepis hlasovek na serveru zatím není zapnutý.'); };
-export const profileGet = () => wait({ me: 'ukazka@studio', team: [] });
+export const profileGet = () => wait({ me: 'ukazka@studio', team: [{ email: 'ukazka@studio', name: 'Jakub' }, { email: 'vojta@studio', name: 'Vojta' }, { email: 'oliver@studio', name: 'Oliver' }, { email: 'pustay.claude@gmail.com', name: 'Claude' }] });
 export const profileSave = () => profileGet();
 // Mini zdarma (ukázka): kódy jen v prohlížeči, nic se v Shopify nevytváří.
 let MINI = [{ id: 'm1', code: 'VIDEO-7K2QHM4P', kind: 'video', note: '#1045', created_by: 'jakub@ukazka', created_at: new Date(Date.now() - 3600e3).toISOString(), status: 'active', ends_at: new Date(Date.now() + 10 * 864e5).toISOString() }];

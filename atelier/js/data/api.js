@@ -583,6 +583,8 @@ export const glsBoard = () => rpc('admin_gls_board');
 // Urgentní objednávky (Jakub 17. 12.): sdílený seznam Jakuba a Vojty v sekci GLS. Řádek = číslo, poznámka, hotovo.
 export const urgentList = () => rpc('admin_urgent_list');
 export const urgentMails = () => rpc('admin_urgent_mails');
+export const horiTags = () => rpc('admin_hori_tags');
+export const horiTag = (key, who) => rpc('admin_hori_tag', { p_key: key, p_who: who });
 export const urgentSave = (id, order, note, done, del = false) => rpc('admin_urgent_save', { p_id: id ?? null, p_order_name: order ?? null, p_note: note ?? null, p_done: done ?? null, p_delete: del });
 export const orderRecipient = order => rpc('admin_order_recipient', { p_order: String(order) });
 

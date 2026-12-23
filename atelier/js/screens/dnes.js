@@ -18,15 +18,28 @@ import { projectCard, payoutsCard, payoutAct } from './project.js';
 import { profitChart, profitAct } from './zisk-graf.js';
 
 // Hoří (Jakub 23. 12.): urgentní maily od Tužky a ručně zapsané urgentní objednávky, hned nahoře na Dnes.
+const CLAUDE = 'pustay.claude@gmail.com';
+function tagger(key, tags, team) {
+  const t = tags[key] || {}, who = t.who || [], open = ui.f.horiTag === key;
+  const picked = team.filter(m => who.includes(m.email));
+  const chip = m => `<button type="button" class="hori-chip ${m.email === CLAUDE ? 'is-claude' : ''}" data-act="hori-who" data-arg="${esc(key)}" data-who="${esc(m.email)}" aria-pressed="${who.includes(m.email)}">${m.email === CLAUDE ? icon('spark', 14) : ''}${esc(m.name)}</button>`;
+  return `<div class="hori-tag">
+    ${(open ? team : picked).map(chip).join('')}
+    ${WRITES && data.horiTag ? `<button type="button" class="hori-chip is-add" data-act="hori-open" data-arg="${esc(key)}" aria-expanded="${open}">${open ? 'Hotovo' : icon('plus', 14) + (picked.length ? '' : 'Označit')}</button>` : ''}
+    ${t.reply ? `<p class="hori-reply">${icon('spark', 14)}<span>${esc(t.reply)}</span></p>` : who.includes(CLAUDE) ? '<p class="hori-wait muted small">Pro Clauda. Automatické zpracování ještě není zapnuté.</p>' : ''}
+  </div>`;
+}
 function urgentCard() {
+  const tags = (data.horiTags ? use('hori-tags', () => data.horiTags()).data : null) || {};
+  const team = ((data.profileGet ? use('team', () => data.profileGet()).data : null)?.team || []).map(m => ({ email: m.email, name: m.email === CLAUDE ? 'Claude' : String(m.name || m.email).split(' ')[0] }));
   const mails = (data.urgentMails ? use('gls-mails', () => data.urgentMails()).data : null) || [];
   const list = ((data.urgentList ? use('gls-urgent', () => data.urgentList()).data : null) || []).filter(u => !u.done);
   if (!data.urgentList && !mails.length) return '';
   const n = mails.length + list.length;
   const mail = m => `<li><a class="hori-main" href="#/inbox/${esc(m.id)}" data-el="hori-mail-${esc(m.id)}"><b>${esc(m.todo)}</b>
-      <span class="muted small">${[m.order_name, m.name || m.email, ago(Date.parse(m.at))].filter(Boolean).map(esc).join(' · ')}</span></a></li>`;
+      <span class="muted small">${[m.order_name, m.name || m.email, ago(Date.parse(m.at))].filter(Boolean).map(esc).join(' · ')}</span></a>${tagger('m:' + m.id, tags, team)}</li>`;
   const item = u => `<li><label class="check"><input type="checkbox" data-change="hori-done" data-arg="${u.id}" data-k="hori-${u.id}"><span class="box">${icon('check', 14)}</span><span class="sr">Hotovo</span></label>
-      <span class="hori-main"><b>${esc(u.note || 'Urgentní objednávka')}</b><span class="muted small">${esc(u.order_name)}</span></span></li>`;
+      <span class="hori-main"><b>${esc(u.note || 'Urgentní objednávka')}</b><span class="muted small">${esc(u.order_name)}</span></span>${tagger('u:' + u.id, tags, team)}</li>`;
   return `<section class="card a-hori ${n ? 'is-hot' : ''}" data-el="hori" aria-labelledby="h-hori">
     <div class="card-head"><h2 id="h-hori">Hoří</h2><span class="meta">${n ? count(n, 'věc', 'věci', 'věcí') : 'nic nehoří'}</span></div>
     ${n ? `<ul class="hori">${mails.map(mail).join('')}${list.map(item).join('')}</ul>` : ''}
@@ -187,7 +200,16 @@ export default {
     </div>`;
   },
   act: {
-    'dnes-reload': () => { reload('overview'); reload('gls-mails'); reload('gls-urgent'); },
+    'dnes-reload': () => { reload('overview'); reload('gls-mails'); reload('gls-urgent'); reload('hori-tags'); },
+    'hori-open': el => { ui.f.horiTag = ui.f.horiTag === el.dataset.arg ? null : el.dataset.arg; set({}); },
+    'hori-who': async el => {
+      if (!WRITES || !data.horiTag) return;
+      const key = el.dataset.arg, id = el.dataset.who;
+      const cur = (await data.horiTags())[key]?.who || [];
+      try { await data.horiTag(key, cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]); }
+      catch (e) { toast(e?.message || 'Uložení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
+      reload('hori-tags');
+    },
     'work-toggle': () => { ui.f.workOpen = !ui.f.workOpen; set({}); },
     'hori-done': el => horiSave([el.dataset.arg, null, null, true], 'Hotovo'),
     'hori-add': async form => {
