@@ -1,0 +1,47 @@
+/* Klidný vzhled pro všechny stránky (Jakub 24. 12.: „očistit každou stránku jako Inbox“). Načítá se poslední.
+   Stejná pravidla jako Inbox: plochy odděluje odstín a vzduch, ne rámeček a stín; oranžová jen hlavní akce;
+   pohyb jen pod rukou (stisk, hover). Funkce se nemění, jen vzhled společných prvků. */
+.main, .layer, #layer { --flat: color-mix(in srgb, var(--ink) 5%, transparent); --flat-2: color-mix(in srgb, var(--ink) 9%, transparent); --spring: cubic-bezier(.34, 1.4, .5, 1); }
+[data-theme="dark"] .main { --ink-3: #A0A0A8; }
+
+/* hlavička stránky: nadpis, jedna věta, tiché vedlejší akce */
+.main .page-head h1 { letter-spacing: -.02em; }
+.main .page-head .btn:not(.btn-primary) { border-color: transparent; background: transparent; color: var(--ink-2); }
+.main .page-head .btn:not(.btn-primary):hover { background: var(--flat); color: var(--ink); }
+
+/* karty: bez stínu a rámečku, kulatější */
+.main .card { box-shadow: none; border: 0; border-radius: 22px; }
+[data-theme="light"] .main .card, :root:not([data-theme="dark"]) .main .card { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 5%, transparent); }
+
+/* tlačítka: vedlejší jako plocha, hlavní bez záře, stisk se zmáčkne */
+.main .btn { transition: background var(--t) var(--ease), color var(--t) var(--ease), transform 220ms var(--spring); }
+.main .btn:not(.btn-primary):not(.btn-quiet) { border-color: transparent; background: var(--flat); }
+.main .btn:not(.btn-primary):not(.btn-quiet):hover { background: var(--flat-2); }
+.main .btn-primary { box-shadow: none; }
+.main .btn:active:not(:disabled) { transform: scale(.97); }
+
+/* přepínače a filtry */
+.main .seg { background: var(--flat); border-radius: 12px; }
+.main .seg button { font-weight: 600; }
+.main .seg button[aria-pressed="true"] { box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+[data-theme="dark"] .main .seg button[aria-pressed="true"] { background: var(--line-2); box-shadow: none; }
+.main .chip { transition: background var(--t) var(--ease), color var(--t) var(--ease), transform 220ms var(--spring); }
+.main .chip:not([aria-pressed="true"]) { border-color: transparent; background: var(--flat); }
+.main .chip:not([aria-pressed="true"]):hover { background: var(--flat-2); }
+.main .chip:active { transform: scale(.96); }
+
+/* pole: bez rámečku, rámeček až při psaní */
+.main .input, .main .textarea, .main .select { border-color: transparent; background: var(--flat); }
+.main .input:hover, .main .textarea:hover, .main .select:hover { border-color: transparent; background: var(--flat-2); }
+.main .input:focus-visible, .main .textarea:focus-visible, .main .select:focus-visible { border-color: var(--lilac-600); background: var(--sheet); }
+
+/* tabulky: jemné linky, záhlaví bez čáry */
+.main .table th { border-bottom-color: transparent; }
+.main .table td { border-bottom-color: color-mix(in srgb, var(--ink) 6%, transparent); }
+.main .table tr:last-child td { border-bottom-color: transparent; }
+
+@media (prefers-reduced-motion: reduce) { .main .btn, .main .chip { transition: none; } .main .btn:active, .main .chip:active { transform: none; } }
+
+/* Peníze: stažení CSV je vedlejší akce, oranžová patří číslu marže */
+.main .btn.fin-csv { background: var(--flat); border-color: transparent; color: var(--ink); box-shadow: none; }
+.main .btn.fin-csv:hover { background: var(--flat-2); }

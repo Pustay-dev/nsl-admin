@@ -32,13 +32,13 @@ export function chart(rows, today = store.todayKey()) {
 }
 
 export default {
-  title: () => 'Finance',
+  title: () => 'Peníze',
   render() {
     const d = days(), rows = store.financeRows(d), t = totals(rows), today = store.todayKey();
     const mPct = t.revenue ? (t.margin / t.revenue) * 100 : 0, cac = t.orders ? t.ads / t.orders : 0, aov = t.orders ? t.revenue / t.orders : 0;
     const tile = (el, label, value, sub, cls = '') => `<div class="card kpi fin-kpi ${cls}" data-el="${el}"><span class="kpi-label">${label}</span><span class="kpi-value">${value}</span><span class="kpi-sub">${sub}</span></div>`;
     return `<div class="page finance">
-      <header class="page-head"><div class="titles"><h1>Finance</h1><p class="lede">Za posledních ${d} dní zůstalo po reklamě, AI a výrobě <b>${kc(t.margin)}</b> (${pct(mPct)} z tržeb).</p></div>
+      <header class="page-head"><div class="titles"><h1>Peníze</h1><p class="lede">Za posledních ${d} dní zůstalo po reklamě, AI a výrobě <b>${kc(t.margin)}</b> (${pct(mPct)} z tržeb).</p></div>
         <div class="actions"><div class="seg" role="group" aria-label="Období" data-el="filtr-obdobi-finance">${PERIODS.map(([k, l]) => `<button type="button" aria-pressed="${d === k}" data-act="days" data-arg="${k}">${l}</button>`).join('')}</div>
           <button type="button" class="btn btn-primary fin-csv" data-act="csv" data-el="stahnout-csv" aria-label="Stáhnout CSV">${icon('download', 18)}<span class="m-hide">Stáhnout CSV</span></button></div></header>
       <div class="fin-kpis">

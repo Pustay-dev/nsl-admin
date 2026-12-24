@@ -1,4 +1,4 @@
-// Kalendář provozu (Jakub 23. 12.): kdy jede tiskárna a dopravci. Jediná evidence = private.provoz_kalendar;
+// Kalendář (Jakub 23. 12.): kdy jede tiskárna a dopravci. Jediná evidence = private.provoz_kalendar;
 // stejná data čte Tužka před každou odpovědí. Co není zapsané, je „nevíme“, nic se tu nedopočítává.
 import { ui, set, toast, confirm } from '../ui.js';
 import { esc, dateShort } from '../format.js';
@@ -55,7 +55,7 @@ function service([kdo, zeme, name, ico], d) {
 }
 
 function render() {
-  const head = lede => `<header class="page-head"><div class="titles"><h1>Kalendář provozu</h1><p class="lede">${lede}</p></div>
+  const head = lede => `<header class="page-head"><div class="titles"><h1>Kalendář</h1><p class="lede">${lede}</p></div>
     <div class="actions"><button type="button" class="btn btn-icon" data-act="kal-reload" aria-label="Obnovit" title="Obnovit">${icon('refresh', 18)}</button></div></header>`;
   if (!data.provozKalendar) return `<div class="page">${head('Jen v živém adminu.')}</div>`;
   const r = load(), d = r.data;
@@ -89,7 +89,7 @@ function formHtml() {
 const fail = e => toast(ERR[e?.code] || e?.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 9000 });
 
 export default {
-  title: () => 'Kalendář provozu',
+  title: () => 'Kalendář',
   render,
   act: {
     'kal-reload': () => reload('provoz-kalendar'),

@@ -51,7 +51,7 @@ function themeCard(t) {
 }
 
 function render() {
-  const head = lede => `<header class="page-head"><div class="titles"><h1>Zálohy témat</h1><p class="lede">${lede}</p></div>
+  const head = lede => `<header class="page-head"><div class="titles"><h1>Zálohy webu</h1><p class="lede">${lede}</p></div>
     <div class="actions"><button type="button" class="btn btn-icon" data-act="zal-reload" aria-label="Obnovit" title="Obnovit">${icon('refresh', 18)}</button></div></header>`;
   if (!data.themeBackups) return `<div class="page">${head('Jen v živém adminu.')}</div>`;
   const r = use('theme-backups', () => data.themeBackups());
@@ -73,7 +73,7 @@ function render() {
 }
 
 export default {
-  title: () => 'Zálohy témat',
+  title: () => 'Zálohy webu',
   render,
   act: {
     'zal-reload': () => reload('theme-backups'),
