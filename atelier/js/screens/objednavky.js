@@ -178,7 +178,7 @@ export default {
         <td class="hide-md">${printer(o, now)}</td>
         <td class="hide-lg">${flags(o) || '<span class="muted dash">—</span>'}</td></tr>`; }).join('');
     return `<div class="page orders">
-      ${head(`<b>${count(open, 'otevřená objednávka', 'otevřené objednávky', 'otevřených objednávek')}</b>${qc ? `, z${NB}toho ${num(qc)} čeká na kontrolu` : ''}.<span class="m-hide"> Starší odeslané najdete hledáním (číslo, jméno, e-mail, telefon).</span>`,
+      ${head(`<b>${count(open, 'otevřená objednávka', 'otevřené objednávky', 'otevřených objednávek')}</b>${qc ? `, z${NB}toho ${num(qc)} čeká na kontrolu` : ''}.<span class="m-hide"> Starší najdete hledáním.</span>`,
         qc ? (WRITES ? `<a class="btn btn-primary" href="#/varka" data-el="akce-kontrola">${icon('stack', 18)}Zkontrolovat várku</a>` : `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/orders" target="_blank" rel="noopener" data-el="akce-kontrola">${icon('stack', 18)}Schvalovat v${NB}současném adminu</a>`) : '')}
       ${res.error ? `<div class="note warn">${icon('alert', 18)}<p><b>Obnovení se nepovedlo:</b> ${esc(res.error.message)}</p></div>` : ''}
       <section class="card" data-el="seznam-objednavek">

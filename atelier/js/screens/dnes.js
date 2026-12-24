@@ -187,7 +187,7 @@ function todoCard(o) {
     <div class="card-head"><h2 id="h-todo">K vyřízení</h2><span class="meta">${items.length ? count(items.length, 'věc', 'věci', 'věcí') : 'nic nečeká'}</span></div>
     ${items.length ? `<ol class="flow">${items.map((it, i) => `<li class="flow-li"><a class="flow-row" href="${it.href}" data-el="ukol-${i}">
         <span class="flow-ico ${it.sev}">${icon(it.ico, 18)}</span>
-        <span class="grow"><span class="flow-title">${esc(it.title)}</span><span class="flow-meta">${esc(it.sub)}</span></span></a>
+        <span class="grow"><span class="flow-title">${esc(it.title)}</span>${/^[A-Z0-9_]+$/.test(it.sub || '') ? '' : `<span class="flow-meta">${esc(it.sub)}</span>`}</span></a>
         ${it.ask ? `<button type="button" class="btn btn-sm btn-soft" data-act="discuss" data-arg="${esc(it.ask)}" title="Probrat s Tužkou">${icon('spark', 16)}Probrat</button>` : ''}
         <button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="todo-ignore" data-arg="${esc(ignKind(it))}" data-title="${esc(it.title)}" title="Skrýt, dokud se počet nezmění" aria-label="Skrýt: ${esc(it.title)}">${icon('x', 14)}</button></li>`).join('')}</ol>`
       : `<div class="empty compact">${artDone()}<h3>Hotovo</h3><p>Výroba i podpora běží bez zásahu.</p></div>`}

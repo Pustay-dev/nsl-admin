@@ -55,3 +55,8 @@
 .vysv summary:hover { color: var(--ink); }
 .vysv p { margin: 2px 0 0; max-width: 62ch; line-height: 1.5; }
 @media (max-width: 720px) { .vysv summary { min-height: 44px; } }
+
+/* Dnes: „Probrat“ je vedlejší akce u každého řádku, barvu nese jen ikona */
+.main .a-todo .btn-soft { background: var(--flat); color: var(--ink-2); }
+.main .a-todo .btn-soft:hover { background: var(--flat-2); color: var(--ink); }
+.main .a-todo .btn-soft .i { color: var(--brand); }
