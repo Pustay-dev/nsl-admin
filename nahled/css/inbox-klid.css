@@ -213,3 +213,23 @@ body:has(.page.inbox) .profit-pill { display: none; } /* podíl patří do Finan
 .page-tabs a b { font-size: 12px; font-weight: 700; color: var(--ink-3); }
 @media (max-width: 640px) { .page-tabs { display: flex; margin: 0 0 12px; } .page-tabs a { flex: 1; justify-content: center; padding: 0 8px; min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .page-tabs a { transition: none; } }
+
+/* závažnost P1–P5: barvu mají jen P1 a P2, zbytek je klidný text */
+.th-p { flex: none; font-size: 12px; font-weight: 650; line-height: 18px; color: var(--ink-3); }
+.th-p.p1, .th-p.p2 { padding: 0 6px; border-radius: 6px; }
+.th-p.p1 { background: var(--bad); color: var(--sheet); }
+.th-p.p2 { background: var(--bad-soft); color: var(--bad); }
+.conv-sev { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 0 var(--s-5) var(--s-3); }
+.conv-sev > .small { flex: 1 1 220px; min-width: 0; }
+.conv-sev b { font-weight: 600; color: var(--ink-2); }
+.sev-pick { flex: none; font-size: 13px; font-weight: 600; }
+.sev-pick .select { width: auto; height: 36px; min-height: 36px; padding: 0 30px 0 12px; border-color: transparent; background-color: var(--flat); font-size: 13px; font-weight: 600; }
+.sev-pick.p1 .select, .sev-pick.p2 .select { background-color: var(--bad-soft); color: var(--bad); }
+@media (min-width: 641px) { .conv-sev { padding: 0 28px var(--s-3); } }
+.sev .card + .card { margin-top: var(--gap); }
+.sev-rows { display: grid; gap: var(--s-4); margin: var(--s-4) 0 0; padding: 0; list-style: none; }
+.sev-rows li { display: flex; align-items: flex-start; gap: 12px; }
+.sev-rows .th-p { min-width: 32px; text-align: center; }
+.sev-rows .grow > span, .sev-n > span:last-child { display: block; }
+.sev-n { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .conv-sev { padding: 0 var(--s-4) var(--s-3); } .sev-pick .select { height: 44px; font-size: 16px; } }

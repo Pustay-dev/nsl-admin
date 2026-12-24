@@ -22,6 +22,7 @@ import { detail as custDetail } from './zakaznici-live.js';
 import * as PT from '../priloha-tisk.js';
 import * as PM from '../portret-menu.js';
 import * as PR from '../priradit.js';
+import * as ZV from '../zavaznost.js';
 
 const VIEWS = [['open', 'Nevyřízené'], ['answered', 'Odpovězené'], ['all', 'Vše']];
 // Topic filter (Jakub 17. 12.): Tužka's tagger sorts every incoming mail; a conversation matches when any of its mails does.
@@ -129,19 +130,21 @@ function list(all, cur) {
   cs = v === 'open' ? cs.filter(c => c.open.length) : v === 'answered' ? cs.filter(c => !c.open.length && c.msgs.some(m => m.stav === 'answered' || m.odesila)) : cs;
   const tagBase = cs;
   if (ui.f.inTag) cs = cs.filter(c => convTag(c, ui.f.inTag));
+  if (ui.f.inSev) cs = cs.filter(c => ZV.konv(c)?.zavaznost === ui.f.inSev);
   if (q) cs = cs.filter(c => norm(c.msgs.map(m => [m.predmet, m.od, m.uryvek, m.objednavka, m.email].join(' ')).join(' ')).includes(q));
-  cs = v === 'open' ? [...cs].sort((a, b) => T(a.oldestOpen) - T(b.oldestOpen)) : [...cs].sort((a, b) => T(b.last.kdy) - T(a.last.kdy)); // open: longest wait first
+  cs = v === 'open' ? [...cs].sort((a, b) => ZV.poradi(a) - ZV.poradi(b) || T(a.oldestOpen) - T(b.oldestOpen)) : [...cs].sort((a, b) => T(b.last.kdy) - T(a.last.kdy)); // open: nejzávažnější první, pak nejdéle čekající
   const tags = TAGS.map(([k, l]) => [k, l, k ? tagBase.filter(c => convTag(c, k)).length : tagBase.length]).filter(([k, , n]) => !k || n || ui.f.inTag === k);
   const tagOn = TAGS.find(t => t[0] && t[0] === ui.f.inTag), tagOpen = !!ui.f.inTagsOpen;
   const hasTags = all.some(m => m.tema);
-  const tagBtn = hasTags ? `<button type="button" class="btn btn-icon btn-quiet in-tagbtn${tagOn ? ' is-on' : ''}" data-act="in-tags-toggle" aria-expanded="${tagOpen}" title="Téma: ${tagOn ? esc(tagOn[1].replace(/^\S+\s/, '')) : 'vše'}" aria-label="Filtr podle tématu">${icon('menu', 18)}</button>` : '';
-  const tagHtml = !hasTags ? '' : tagOpen ? `<div class="chips in-tags" role="group" aria-label="Téma zprávy" data-el="filtr-tema">${tags.map(([k, l, n]) => `<button type="button" class="chip" aria-pressed="${(ui.f.inTag || '') === k}" data-act="in-tag" data-arg="${k}">${esc(l.replace(/^[^\p{L}]+/u, ''))} <span class="n">${n}</span></button>`).join('')}</div>`
-    : tagOn ? `<div class="chips in-tags"><button type="button" class="chip" data-act="in-tag" data-arg="" aria-label="Zrušit filtr">${esc(tagOn[1].replace(/^[^\p{L}]+/u, ''))} ${icon('x', 14)}</button></div>` : '';
+  const tagBtn = hasTags ? `<button type="button" class="btn btn-icon btn-quiet in-tagbtn${tagOn || ui.f.inSev ? ' is-on' : ''}" data-act="in-tags-toggle" aria-expanded="${tagOpen}" title="Filtr: ${[ui.f.inSev && 'P' + ui.f.inSev, tagOn && esc(tagOn[1].replace(/^\S+\s/, ''))].filter(Boolean).join(', ') || 'vše'}" aria-label="Filtr podle závažnosti a tématu">${icon('menu', 18)}</button>` : '';
+  const sevOn = ui.f.inSev && !tagOpen ? `<div class="chips in-tags"><button type="button" class="chip" data-act="in-sevf" data-arg="${ui.f.inSev}" aria-label="Zrušit filtr závažnosti">P${ui.f.inSev} ${ZV.P[ui.f.inSev][0]} ${icon('x', 14)}</button></div>` : '';
+  const tagHtml = sevOn + (!hasTags ? '' : tagOpen ? `${ZV.filtr(tagBase, ui.f.inSev)}<div class="chips in-tags" role="group" aria-label="Téma zprávy" data-el="filtr-tema">${tags.map(([k, l, n]) => `<button type="button" class="chip" aria-pressed="${(ui.f.inTag || '') === k}" data-act="in-tag" data-arg="${k}">${esc(l.replace(/^[^\p{L}]+/u, ''))} <span class="n">${n}</span></button>`).join('')}</div>`
+    : tagOn ? `<div class="chips in-tags"><button type="button" class="chip" data-act="in-tag" data-arg="" aria-label="Zrušit filtr">${esc(tagOn[1].replace(/^[^\p{L}]+/u, ''))} ${icon('x', 14)}</button></div>` : '');
   return { ms: cs, tagBtn, html: tagHtml + (cs.length ? `<ul class="threads" data-scroll="threads">${cs.map(c => { const m = c.last, open = c.open.length > 0, unread = convUnread(c), active = curC && curC.key === c.key, [l, tone] = c.odesila && !open ? ['Odesílá se', 'info'] : MSG[c.stav] || [c.stav, 'neutral'];
     const [emo, emoT] = convEmoji(c);
     return `<li><a class="thread th2 ${active ? 'is-active' : ''} ${unread ? 'is-unread' : 'is-read'}" href="#/inbox/${esc(c.last.id)}" data-el="zprava" ${active ? 'aria-current="true"' : ''} data-k="th-${esc(c.key)}" title="${esc(m.predmet || '')}">
       <span class="av th-emo${emo === '😠' ? ' is-angry' : ''}" title="${esc(emoT)}">${emojiIcon(emo, 18)}</span>
-      <span class="grow th-main"><span class="th-top"><b class="th-name">${esc(c.od || c.email || 'Neznámý odesílatel')}</b><time class="th-time">${tShort(m.kdy)}</time></span>
+      <span class="grow th-main"><span class="th-top"><b class="th-name">${esc(c.od || c.email || 'Neznámý odesílatel')}</b>${ZV.stitek(c)}<time class="th-time">${tShort(m.kdy)}</time></span>
         <span class="th-subj">${unread ? '<span class="sr">Nepřečtené: </span>' : ''}${c.objednavky.length ? `<span class="th-ords">${c.objednavky.slice(0, 2).map(esc).join(', ')}${c.objednavky.length > 2 ? ` +${c.objednavky.length - 2}` : ''}</span>` : ''}<span class="trunc${open && tone === 'bad' ? ' txt-bad' : ''}">${esc(l)}</span>${c.msgs.length > 1 ? `<span class="th-n" title="Zpráv v konverzaci">${c.msgs.length}</span>` : ''}${unread ? '<span class="th-new" aria-hidden="true"></span>' : ''}</span></span></a></li>`; }).join('')}</ul>`
     : empty({ art: q ? artSearch() : artInbox(), title: q ? 'Nic nenalezeno' : v === 'open' ? 'Všechno je vyřízené' : 'Žádné zprávy', text: q ? 'Zkuste jiné jméno, e-mail nebo číslo objednávky.' : v === 'open' ? 'Nové zprávy zákazníků se tu objeví i s konceptem odpovědi.' : '' })) };
 }
@@ -303,6 +306,7 @@ function conversation(id, all) {
         <div class="row conv-acts"><button type="button" class="btn btn-sm btn-quiet btn-icon" data-act="in-unread" data-arg="${esc(last.id)}" title="Označit jako nepřečtené" aria-label="Označit jako nepřečtené">${icon('mail', 16)}</button>
         ${WRITES && complete && data.supportSetStatus && openIds.some(x => ['new', 'awaiting_approval', 'needs_review'].includes(c.msgs.find(m => m.id === x)?.stav)) ? `<button type="button" class="btn btn-sm btn-quiet" data-act="in-answered" data-arg="${esc(openIds.join(','))}" data-el="oznacit-odpovezene">${icon('check', 16)}Vyřízeno bez odpovědi</button>` : ''}</div>
     </header>
+    ${ZV.radek(c)}
     ${note}
     ${c.objednavky.length ? adresaTodo(c.objednavky) : ''}
     <ol class="msgs" aria-label="Zprávy" data-scroll="msgs-${esc(c.key)}">
@@ -335,10 +339,11 @@ export default {
   render({ r }) {
     const res = use('inbox', data.inbox), all = res.data, cur = r.params[0];
     const head = lede => `<header class="page-head in-head"><div class="titles"><h1>Inbox</h1><p class="sr">${lede}</p></div>
-      <div class="actions">${WRITES ? '' : '<span class="muted small">Jen čtení</span>'}${(all || []).some(m => m.stav === 'awaiting_approval' && m.koncept?.stav === 'pending') ? `<button type="button" class="btn" data-act="ib-on" data-el="hromadna-kontrola">${icon('check', 18)}Hromadná kontrola</button>` : ''}<button type="button" class="btn btn-icon btn-quiet" data-act="in-reload" title="Obnovit" aria-label="Obnovit" ${res.busy ? 'disabled aria-busy="true"' : ''}>${icon('refresh', 18)}</button></div></header>`;
+      <div class="actions">${WRITES ? '' : '<span class="muted small">Jen čtení</span>'}${(all || []).some(m => m.stav === 'awaiting_approval' && m.koncept?.stav === 'pending') ? `<button type="button" class="btn" data-act="ib-on" data-el="hromadna-kontrola">${icon('check', 18)}Hromadná kontrola</button>` : ''}${data.supportSeverityStats ? `<button type="button" class="btn btn-icon btn-quiet" data-act="sev-on" title="Závažnost zpráv" aria-label="Přehled závažnosti zpráv">${icon('pulse', 18)}</button>` : ''}<button type="button" class="btn btn-icon btn-quiet" data-act="in-reload" title="Obnovit" aria-label="Obnovit" ${res.busy ? 'disabled aria-busy="true"' : ''}>${icon('refresh', 18)}</button></div></header>`;
     if (!all) return `<div class="page inbox">${head(res.status === 'error' ? 'Zprávy se nepodařilo načíst.' : 'Načítám zprávy…')}
       <section class="card">${res.status === 'error' ? empty({ art: artSearch(), title: 'Data nejsou k dispozici', text: res.error?.message || '', action: '<button type="button" class="btn" data-act="in-reload">Zkusit znovu</button>' }) : '<div class="skeleton sk-block"></div>'}</section></div>`;
     if (IB.isOn()) return IB.render(all);
+    if (ui.f.inSevOn && !cur) return ZV.prehled();
     // Wide screen (list + conversation + reply fit side by side) without a selected conversation: open the one waiting longest, so everything is there at first view.
     if (cur) ui.f.inNoAuto = false; // an explicit open re-enables auto-open
     const first = !cur && !ui.f.inNoAuto && innerWidth > 1240 ? list(all, null).ms[0]?.last.id : null, open = cur || first;
@@ -368,6 +373,14 @@ export default {
     ...Object.fromEntries(Object.entries(O.act).filter(([k]) => /^(o-print|o-addr|o-cancel|o-inv|discuss)/.test(k))),
     view: el => { ui.f.inbox = el.dataset.arg; set({}); },
     'in-tag': el => { ui.f.inTag = el.dataset.arg || ''; set({}); },
+    'in-sev': async el => {
+      const p = Number(el.value); el.disabled = true;
+      try { await data.supportSeverity(el.dataset.arg.split(','), p); toast(`Závažnost změněna na P${p}`, { ico: 'check' }); reload('inbox'); reload('sev-stats'); }
+      catch (err) { toast(err.message || 'Závažnost se nepodařilo změnit.', { tone: 'warn', ico: 'alert', ms: 7000 }); el.disabled = false; set({}); }
+    },
+    'in-sevf': el => { const p = Number(el.dataset.arg); ui.f.inSev = ui.f.inSev === p ? 0 : p; set({}); },
+    'sev-on': () => { ui.f.inSevOn = true; reload('sev-stats'); if (location.hash !== '#/inbox') location.hash = '#/inbox'; set({}); },
+    'sev-off': () => { ui.f.inSevOn = false; set({}); },
     'in-reload': () => { reload('inbox'); reload('message'); },
     'in-file': async el => {
       const e = ed()[el.dataset.draft]; if (!e) return;

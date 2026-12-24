@@ -17,7 +17,9 @@ export const overview = () => wait(OVERVIEW);
 export const orders = () => wait(ORDERS);
 export const order = id => wait(orderDetail(String(id).replace(/[^0-9]/g, '')));
 export const orderNotes = () => wait(INBOX.filter(m => m.email || m.objednavka).slice(0, 1).map(m => ({ cislo: m.objednavka || '#1234', email: m.email || null, text: 'Převod 119,90 €, VS 120269999. Objednávka je zrušená, ale zákaznice poslala doklad o platbě. Nepsat, že platba nedorazila. Ověřit v bance.' })));
-export const inbox = () => wait(INBOX.map(({ text, odpoved, uvaha, ...m }) => m));
+const SEV = [[3, 'chce opravit barvu očí', 'approve', 'mění se něco u objednávky'], [4, 'dotaz před objednávkou', 'bot', 'běžná věc bez zásahu'], [3, 'doplňuje telefon', 'approve', 'mění se něco u objednávky'], [2, 'poškozený rám, chce peníze zpět', 'human', 'vážná věc, rozhoduje člověk'], [4, 'ptá se na doručení', 'bot', 'běžná věc bez zásahu'], [5, 'reklamní nabídka', 'none', 'není na co odpovídat']];
+export const inbox = () => wait(INBOX.map(({ text, odpoved, uvaha, ...m }, i) => ({ ...m, tema: m.tema || 'other', zavaznost: SEV[i]?.[0] || null, zavaznostProc: SEV[i]?.[1], resi: SEV[i]?.[2], resiProc: SEV[i]?.[3] })));
+export const supportSeverityStats = () => wait({ days: 7, levels: [[1, 1, 0, 2.1], [2, 14, 9, 5.4], [3, 31, 28, 7], [4, 52, 60, 6.5], [5, 24, 18, null]].map(([p, n, prev, median_h]) => ({ p, n, prev, median_h })), handlers: { human: 15, approve: 55, bot: 38, none: 14 }, bot_checked: 30, bot_same: 12, corrected: 0 });
 export const message = id => wait(messageDetail(id));
 // QC queue in the shape of RPC admin_orders_with_fulfilment (one row per portrait). Read-only in mock mode.
 const MAT = ['canvas', 'poster', 'canvas'], SIZE = ['30x40', '40x60', '20x30'];

@@ -246,7 +246,7 @@ export async function inbox() {
   // failed/needs_review and the message is back among the open ones (Jakub 8. 12.).
   const sending = x => x.status === 'awaiting_approval' && ['approved', 'sending'].includes(x.draft_status);
   return (r?.rows || []).filter(x => x.src === 'support').map(x => ({ id: x.id, kdy: x.at, predmet: x.subject, uryvek: x.snippet, stav: sending(x) ? 'answered' : x.status, odesila: sending(x), objednavka: x.order_name, email: (x.email || '').toLowerCase() || null, session: x.session_id || null,
-    od: x.name || (x.email || '').split('@')[0], tema: x.topic || null, nalada: x.mood || null, reference: !!x.reference, citace: x.quote || null, svoleni: x.consent || null, koncept: x.draft_status ? { stav: x.draft_status, kategorie: null, jistota: null, auto: false, akce: x.actions ? Array(x.actions).fill('akce') : [] } : null }));
+    od: x.name || (x.email || '').split('@')[0], tema: x.topic || null, nalada: x.mood || null, reference: !!x.reference, citace: x.quote || null, svoleni: x.consent || null, zavaznost: x.severity || null, zavaznostProc: x.severity_reason || null, zavaznostKdo: x.severity_by || null, resi: x.handler || null, resiProc: x.handler_why || null, koncept: x.draft_status ? { stav: x.draft_status, kategorie: null, jistota: null, auto: false, akce: x.actions ? Array(x.actions).fill('akce') : [] } : null }));
 }
 export async function message(id) {
   const r = await rpc('admin_support_get', { p_id: id }), m = r.message, d = r.draft;
@@ -276,6 +276,8 @@ export async function tuzkaDraft(id, subject, hint) {
   const r = await askServer([{ role: 'user', content: ask }]);
   return String(r?.text || '').trim();
 }
+export const supportSeverity = (ids, p) => rpc('admin_support_severity_set', { p_message_ids: ids, p_severity: p });
+export const supportSeverityStats = days => rpc('admin_support_severity_stats', { p_days: days });
 export const supportSetStatus = (id, status) => rpc('admin_support_set_status', { p_message_id: id, p_status: status });
 export const supportApprove = (draftId, subject, body, actionIds = []) => rpc('admin_support_approve', { p_draft_id: draftId, p_subject: subject, p_body: body, p_actions: actionIds });
 // Steps Tužka can propose. Each maps to one guarded RPC; the database re-checks state, locks and revision.
