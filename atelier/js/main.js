@@ -54,31 +54,38 @@ const liveInbox = () => { const n = waitingCount(); if (n != null) return n; con
 const HOME = { id: 'dnes', label: 'Dnes', icon: 'sun', key: 'd' };
 // Menu podle skutečného používání (23. 12., měřeno z volání serveru za 2 dny): nahoře jen stránky, které tým otevírá denně.
 // Zbytek je pod „Další“ (sbalené). Pořadí hlídá denní úloha z tabulky private.admin_usage.
+// Menu 24. 12. (Jakub): krátké české názvy, pořadí podle práce (zpráva → kontrola → tisk → zásilka), skupiny vždy otevřené, jen málo používané pod „Další“.
 const NAV = [
-  { group: 'Hlavní', bare: true, items: [
-    { id: 'inbox', label: 'Inbox', icon: 'mail', key: 'i', count: () => (LIVE ? liveInbox() : store.unreadCount()) },
-    { id: 'tisk', label: 'Fulfilment 2.0', icon: 'printer', key: 'u', count: () => (LIVE ? (peek('mge-overview')?.counts?.needs_review || 0) : 0) },
-    { id: 'varka', label: 'Kontrola várky', icon: 'stack', key: 'v', count: () => (LIVE ? (peek('overview')?.vyroba?.awaiting_qc || 0) : data.items ? 0 : store.batchQueue().length) },
+  { group: 'Denně', items: [
+    { id: 'inbox', label: 'Zprávy', icon: 'mail', key: 'i', count: () => (LIVE ? liveInbox() : store.unreadCount()) },
+    { id: 'varka', label: 'Výroba', icon: 'printer', tabs: [
+      { id: 'varka', label: 'Kontrola', icon: 'check', key: 'v', count: () => (LIVE ? (peek('overview')?.vyroba?.awaiting_qc || 0) : data.items ? 0 : store.batchQueue().length) },
+      { id: 'tisk', label: 'Tisk', icon: 'printer', key: 'u', count: () => (LIVE ? (peek('mge-overview')?.counts?.needs_review || 0) : 0) },
+      { id: 'gls', label: 'Zásilky', icon: 'truck', key: 'l' },
+    ] },
     { id: 'objednavky', label: 'Objednávky', icon: 'box', key: 'o' },
-    { id: 'gls', label: 'GLS', icon: 'truck', key: 'l' },
-    { id: 'finance', label: 'Finance', icon: 'coins', key: 'f' },
   ] },
-  { group: 'Tým', bare: true, items: [
+  { group: 'Tým', items: [
     { id: 'chat', label: 'Chat', icon: 'chat', key: 'c' },
-    { id: 'tuzka', label: 'Tužka', icon: 'spark', key: 't' },
+    { id: 'tuzka', label: 'Tužka', icon: 'pencil', key: 't' },
     { id: 'navrhy', label: 'Návrhy webu', icon: 'image', key: 'n', count: () => (LIVE && data.webProposals ? use('web-proposals', () => data.webProposals()).data?.pending || 0 : 0) },
   ] },
+  { group: 'Firma', items: [
+    { id: 'finance', label: 'Peníze', icon: 'coins', key: 'f' },
+    { id: 'kalendar', label: 'Kalendář', icon: 'calendar', key: 'j' },
+  ] },
   { group: 'Další', fold: true, closed: true, cls: 'nav-more', items: [
-    { id: 'kalendar', label: 'Kalendář provozu', icon: 'calendar', key: 'j' },
     { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' },
-    { id: 'zed', label: 'Zeď', icon: 'grid', key: 'w' },
-    { id: 'zpetna-vazba', label: 'Zpětná vazba', icon: 'star', key: 'r', count: () => (LIVE ? peek('feedback')?.counts?.pending || 0 : 0) },
-    { id: 'videa', label: 'Videa ke kontrole', icon: 'play', key: 'q', count: () => (LIVE ? peek('qr-videos')?.counts?.pending || 0 : 0) },
+    { id: 'zpetna-vazba', label: 'Ohlasy', icon: 'star', tabs: [
+      { id: 'zpetna-vazba', label: 'Recenze', icon: 'star', key: 'r', count: () => (LIVE ? peek('feedback')?.counts?.pending || 0 : 0) },
+      { id: 'videa', label: 'Videa', icon: 'play', key: 'q', count: () => (LIVE ? peek('qr-videos')?.counts?.pending || 0 : 0) },
+      { id: 'zed', label: 'Zeď', icon: 'grid', key: 'w' },
+    ] },
     { id: 'mini', label: 'Mini zdarma', icon: 'heart', key: 'm' },
     { id: 'provoz', label: 'Provoz', icon: 'pulse', key: 'p', dot: () => (data.health ? healthBad() : !LIVE && store.get().services.some(s => s.status !== 'ok')) },
     { id: 'styly', label: 'Styly', icon: 'palette', key: 's' },
-    { id: 'kukatko', label: 'Kukátko', icon: 'eye', key: 'k' },
-    { id: 'zalohy', label: 'Zálohy témat', icon: 'undo', key: 'b' },
+    { id: 'kukatko', label: 'Kukátko', icon: 'search', key: 'k' },
+    { id: 'zalohy', label: 'Zálohy webu', icon: 'undo', key: 'b' },
   ] },
 ];
 const foldKey = g => 'atelier.nav.' + g.group;
@@ -86,17 +93,22 @@ const folded = g => { try { const v = localStorage.getItem(foldKey(g)); return v
 const navGroup = (g, cur) => {
   if (g.bare) return `<div class="nav-group nav-bare">${g.items.map(n => navItem(n, cur)).join('')}</div>`;
   if (!g.fold) return `<div class="nav-group"><div class="nav-label">${g.group}</div>${g.items.map(n => navItem(n, cur)).join('')}</div>`;
-  const inside = g.items.some(n => n.id === cur), open = inside || !folded(g);
+  const inside = g.items.some(n => flat(n).some(t => t.id === cur)), open = inside || !folded(g);
   const sum = g.items.reduce((s, n) => s + (n.count?.() || 0), 0);
   return `<div class="nav-group nav-fold${g.cls ? ' ' + g.cls : ''}${open ? ' is-open' : ''}"><button type="button" class="nav-label nav-fold-btn" data-act="nav-fold" data-arg="${esc(g.group)}" aria-expanded="${open}" ${inside ? 'aria-disabled="true" title="Otevřená sekce je uvnitř"' : ''}>${icon('chevR', 14)}<span>${g.group}</span>${!open && sum ? `<span class="nav-count">${sum}</span>` : ''}</button>${g.items.map(n => navItem(n, cur)).join('')}</div>`;
 };
-const ALL = [HOME, ...NAV.flatMap(g => g.items)]; // HOME is not in the menu (logo opens it), but stays a screen + g d shortcut
+// Sloučené stránky (24. 12.): jedna položka menu, nahoře na stránce záložky. Adresy stránek zůstávají stejné.
+const flat = n => n.tabs || [n];
+const tabsOf = id => NAV.flatMap(g => g.items).find(n => n.tabs?.some(t => t.id === id))?.tabs || null;
+const tabStrip = id => { const ts = tabsOf(id); return ts ? `<nav class="page-tabs" aria-label="Části stránky" data-el="zalozky">${ts.map(t => { const c = t.count?.() || 0; return `<a href="#/${t.id}" ${t.id === id ? 'aria-current="page"' : ''}>${icon(t.icon, 16)}<span>${esc(t.label)}</span>${c ? `<b>${c}</b>` : ''}</a>`; }).join('')}</nav>` : ''; };
+const ALL = [HOME, ...NAV.flatMap(g => g.items.flatMap(flat))]; // HOME is not in the menu (logo opens it), but stays a screen + g d shortcut
 
 const route = () => routeOf(SCREENS);
 
 const navItem = (n, cur) => {
-  const c = n.count?.() || 0, dot = n.dot?.();
-  return `<a class="nav-item" href="#/${n.id}" data-el="nav-${n.id}" title="${esc(n.label)}" ${cur === n.id ? 'aria-current="page"' : ''}>${icon(n.icon)}<span>${esc(n.label)}</span>${c ? `<span class="nav-count" aria-label="${c} čeká">${c}</span>` : dot ? '<span class="nav-dot" aria-label="Pozor"></span>' : ''}</a>`;
+  if (n.hidden) return '';
+  const c = n.tabs ? n.tabs.reduce((x, t) => x + (t.count?.() || 0), 0) : n.count?.() || 0, dot = n.dot?.(), on = cur === n.id || !!n.tabs?.some(t => t.id === cur);
+  return `<a class="nav-item" href="#/${n.id}" data-el="nav-${n.id}" title="${esc(n.label)}" ${on ? 'aria-current="page"' : ''}>${icon(n.icon)}<span>${esc(n.label)}</span>${c ? `<span class="nav-count" aria-label="${c} čeká">${c}</span>` : dot ? '<span class="nav-dot" aria-label="Pozor"></span>' : ''}</a>`;
 };
 
 const dark = () => document.documentElement.dataset.theme === 'dark';
@@ -127,7 +139,7 @@ function shell(r, body) {
       <button type="button" class="btn btn-icon btn-quiet" data-act="palette" aria-label="Hledat a příkazy">${icon('search')}</button>
       ${accountIcon()}
       <button type="button" class="btn btn-icon btn-quiet" data-act="help" aria-label="Klávesové zkratky">${icon('keyboard')}</button></header>
-    <main class="main" id="main" data-el="obsah">${PREVIEW ? `<div class="nahled-pruh" data-el="zkusebni-verze">${icon('eye', 16)}<span><b>Zkušební verze.</b> Data jsou živá, změny se ukládají doopravdy.</span><a class="link" href="../atelier/">Zpět do běžného adminu</a></div>` : ''}${LIVE && !CONNECTED.includes(r.id) ? `<div class="demo-banner" data-el="ukazkova-data">${icon('eye', 18)}<span>Tahle obrazovka zatím ukazuje <b>ukázková data</b>. Na živá data je napojeno: ${ALL.filter(n => CONNECTED.includes(n.id)).map(n => esc(n.label)).join(', ')}.</span></div>` : ''}${body}</main>
+    <main class="main" id="main" data-el="obsah">${PREVIEW ? `<div class="nahled-pruh" data-el="zkusebni-verze">${icon('eye', 16)}<span><b>Zkušební verze.</b> Data jsou živá, změny se ukládají doopravdy.</span><a class="link" href="../atelier/">Zpět do běžného adminu</a></div>` : ''}${LIVE && !CONNECTED.includes(r.id) ? `<div class="demo-banner" data-el="ukazkova-data">${icon('eye', 18)}<span>Tahle obrazovka zatím ukazuje <b>ukázková data</b>. Na živá data je napojeno: ${ALL.filter(n => CONNECTED.includes(n.id)).map(n => esc(n.label)).join(', ')}.</span></div>` : ''}${tabStrip(r.id)}${body}</main>
     ${tabbarHtml(r, ALL)}
   </div>`;
 }

@@ -52,7 +52,7 @@ function syncFromProfile() {
 }
 
 const unread = () => (data.chatUnread && auth.step === 'ok' ? use('chat-unread', data.chatUnread).data || 0 : 0);
-const short = l => l.replace('Kontrola várky', 'Várka').replace('Fulfilment 2.0', 'Tisk').replace('Zpětná vazba', 'Recenze');
+const short = l => l.replace('Návrhy webu', 'Návrhy');
 const badge = c => (c ? `<b class="dk-n">${c > 99 ? '99+' : c}</b>` : '');
 const tone = id => TONES[[...id].reduce((s, ch) => s + ch.charCodeAt(0), 0) % TONES.length];
 

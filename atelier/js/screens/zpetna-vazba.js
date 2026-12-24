@@ -37,7 +37,7 @@ function row(x) {
 }
 
 function reviews(tabs) {
-  const head = lede => `<header class="page-head"><div class="titles"><h1>Zpětná vazba</h1><p class="lede">${lede}</p></div>
+  const head = lede => `<header class="page-head"><div class="titles"><h1>Recenze</h1><p class="lede">${lede}</p></div>
     <div class="actions">${tabs}<button type="button" class="btn" data-act="fb-reload">${icon('refresh', 18)}Obnovit</button></div></header>`;
   if (!data.feedback) return `<div class="page">${head('Co nám zákazníci píšou.')}${empty({ title: 'Zpětná vazba ukazuje jen živá data', text: 'Otevřete admin na admin.pustay.cz/atelier/ a přihlaste se.' })}</div>`;
   const r = use('feedback', () => data.feedback());
@@ -443,11 +443,11 @@ function wall() {
   const d = W.d, ok = d ? d.quotes.filter(x => x.consent === 'true' && !x.hidden).length : 0, vids = d ? d.media.filter(x => !x.hidden && x.kind === 'video').length : 0, pics = d ? d.media.filter(x => !x.hidden && x.kind === 'image').length : 0, wait = d ? d.quotes.filter(x => x.consent === 'waiting').length : 0;
   const lede = !data.feedbackWall ? 'Zeď ukazuje jen živá data.' : r.status === 'error' && !d ? (/PGRST202|Could not find/.test(String(r.error?.message) + r.error?.code) ? 'Ještě není zapnuté v databázi.' : 'Nepodařilo se načíst: ' + esc(r.error?.message || '')) : d
     ? `<b>${count(vids, 'video', 'videa', 'videí')}</b>, <b>${count(pics, 'fotka', 'fotky', 'fotek')}</b> a <b>${count(ok, 'pochvala', 'pochvaly', 'pochval')}</b> se svolením${wait ? ` · ${wait} čeká na svolení` : ''}.` : 'Načítám…';
-  return `<div class="page zv-page"><header class="page-head"><div class="titles"><h1>Zpětná vazba</h1><p class="lede">${lede}</p></div><div class="actions">${tabsHtml()}</div></header><div class="zv-host"></div></div>`;
+  return `<div class="page zv-page"><header class="page-head"><div class="titles"><h1>Recenze</h1><p class="lede">${lede}</p></div><div class="actions">${tabsHtml()}</div></header><div class="zv-host"></div></div>`;
 }
 
 export default {
-  title: () => 'Zpětná vazba',
+  title: () => 'Recenze',
   render: () => (st().tab === 'recenze' ? reviews(tabsHtml()) : wall()),
   after: () => {
     if (st().tab === 'recenze') { closeLb(); W.el?.querySelectorAll('video').forEach(v => v.pause()); return; }

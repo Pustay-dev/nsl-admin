@@ -107,7 +107,7 @@ function render() {
   const cfg = ov.data?.config, rows = ov.data?.orders || [], ready = rd.data || [];
   const mode = !cfg ? '' : !cfg.enabled ? '<span class="badge neutral">Vypnuto</span>' : cfg.dry_run ? '<span class="badge warn">Jen kontrola nanečisto</span>' : '<span class="badge ok">Ostrý provoz</span>';
   const review = rows.filter(x => x.status === 'needs_review'), atMge = rows.filter(x => x.status !== 'needs_review' && x.status !== 'cancelled');
-  const head = lede => `<header class="page-head"><div class="titles"><h1>Fulfilment 2.0</h1><p class="lede">${lede}</p></div>
+  const head = lede => `<header class="page-head"><div class="titles"><h1>Tisk</h1><p class="lede">${lede}</p></div>
     <div class="actions"><div class="seg" role="group" aria-label="Zobrazení">${[['ready', 'Připraveno', ready.length], ['tisk', 'U tiskárny', atMge.length], ['kontrola', 'Ke kontrole', review.length]]
       .map(([k, l, n]) => `<button type="button" aria-pressed="${f.v === k}" data-act="tisk-v" data-arg="${k}">${l} ${k === 'kontrola' && n ? `<span class="badge bad">${n}</span>` : `<span class="muted">${num(n)}</span>`}</button>`).join('')}</div>
       <button type="button" class="btn" data-act="tisk-sync" ${f.busy ? 'disabled' : ''} title="Stáhne stav a GLS čísla od tiskárny" aria-label="Obnovit stav">${icon('refresh', 18)}<span class="m-hide">Obnovit stav</span></button></div></header>`;
@@ -198,7 +198,7 @@ async function send(orders, label) {
 export const sendUrgent = (id, name) => offGuard() ? null : send([String(id)], 'Urgentní ' + name);
 
 const mod = {
-  title: () => 'Fulfilment 2.0',
+  title: () => 'Tisk',
   render,
   input: { 'tisk-q': el => { st().q = el.value; set({}); }, 'tisk-addq': el => { st().add = el.value; } },
   act: {

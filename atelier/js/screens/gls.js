@@ -85,7 +85,7 @@ export function printCell(u) {
   const hardR = (r.reasons || []).filter(x => !(r.soft || []).includes(x));
   // Odesílá se jen jako várka ve Fulfilment 2.0 (Jakub 18. 12.).
   return r.unsupported || hardR.length ? `<a class="badge bad tisk-link" href="#/tisk" title="${esc(r.unsupported ? 'Rozměr 90×135 nová tiskárna nemá' : hardR.join(', '))}">${icon('printer', 14)}Nejde do tisku</a>`
-    : `<a class="badge info tisk-link" href="#/tisk" title="Odešle se ve várce ve Fulfilment 2.0">${icon('printer', 14)}Ve várce · urgentní</a>`;
+    : `<a class="badge info tisk-link" href="#/tisk" title="Odešle se ve várce v Tisku">${icon('printer', 14)}Ve várce · urgentní</a>`;
 }
 
 const isProblem = u => !!(u.outcome || u.gls_number);
@@ -148,7 +148,7 @@ async function urgSave(run, ok) {
 
 function render() {
   const f0 = st(), un = (peek('gls-urgent') || []).filter(u => !u.done && isProblem(u)).length;
-  const head = lede => `<header class="page-head"><div class="titles"><h1>GLS</h1><p class="lede">${lede}</p></div>
+  const head = lede => `<header class="page-head"><div class="titles"><h1>Zásilky</h1><p class="lede">${lede}</p></div>
     <div class="actions"><div class="seg" role="group" aria-label="Zobrazení">${[['zasilky', 'Zásilky'], ['problemy', 'Problémy']].map(([k, l]) => `<button type="button" aria-pressed="${f0.v === k}" data-act="gls-v" data-arg="${k}" data-el="gls-${k}">${l}${k === 'problemy' && un ? ` <span class="badge bad">${un}</span>` : ''}</button>`).join('')}</div>
     <button type="button" class="btn" data-act="gls-reload">${icon('refresh', 18)}Obnovit</button></div></header>`;
   if (f0.v === 'problemy' && data.urgentList) return problemPage(head);
@@ -184,7 +184,7 @@ function render() {
 document.addEventListener('input', e => { const k = { 'urg-new-order': 'uo', 'urg-new-gls': 'ug', 'urg-new-note': 'un', 'urg-new-out': 'ux' }[e.target.dataset?.k]; if (k) st()[k] = e.target.value; });
 
 export default {
-  title: () => 'GLS',
+  title: () => 'Zásilky',
   render,
   input: { 'gls-q': el => { st().q = el.value; set({}); } },
   act: {
