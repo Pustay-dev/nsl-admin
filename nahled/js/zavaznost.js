@@ -1,6 +1,6 @@
 // Závažnost P1–P5 v Inboxu (Jakub 24. 12.). Stupeň dává třídění mailů, člověk ho může opravit.
 // Kdo zprávu řeší (bot / schválí člověk / člověk) určují pevná pravidla v databázi (private.support_handler).
-// „Tužka by zvládla sama“ se zatím jen měří, nic se samo neodesílá.
+// Samostatné odesílání řídí server (private.support_auto_send), tady se jen ukazuje jeho stav.
 import { esc, count, NB } from './format.js';
 import { icon } from './icons.js';
 import { WRITES } from './config.js';
@@ -41,6 +41,9 @@ export const filtr = (base, on) => {
 };
 
 // Přehled: kolik čeho přišlo za 7 dní a jak by si Tužka vedla bez kontroly.
+const samaText = a => !a?.on ? 'Zatím se jen měří. Tužka sama nic neodesílá.'
+  : a.sent >= a.max ? `Zkouška skončila: Tužka sama odpověděla na ${a.sent} poděkování a dál čeká na vás.`
+    : `Zkouška běží: Tužka sama odpovídá jen na poděkování, zatím ${a.sent} z ${a.max}. Do 10 minut můžete odpovědět dřív vy.`;
 export function prehled() {
   const r = use('sev-stats', () => data.supportSeverityStats(7)), s = r.data;
   const head = `<header class="page-head"><div class="titles"><h1>Závažnost zpráv</h1><p class="lede">Posledních 7${NB}dní, v${NB}závorce 7${NB}dní předtím.</p></div>
@@ -53,5 +56,5 @@ export function prehled() {
     <section class="card" data-el="zavaznost-bot"><h2>Co by Tužka zvládla sama</h2>
       <p>${count(bot, 'zpráva', 'zprávy', 'zpráv')} z${NB}${all} splňuje pravidla (P4 a P5, klidný zákazník, žádné peníze ani změna objednávky).</p>
       <p>${pc == null ? 'Zatím není co porovnat.' : `Z${NB}${s.bot_checked} odeslaných odpovědí jste <b>${s.bot_same} (${pc}${NB}%)</b> pustili beze změny. Ostatní jste před odesláním upravili.`}</p>
-      <p class="muted small">Zatím se jen měří. Tužka sama nic neodesílá.</p></section></div>`;
+      <p class="muted small">${samaText(s.auto)}</p></section></div>`;
 }
