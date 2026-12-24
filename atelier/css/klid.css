@@ -60,3 +60,15 @@
 .main .a-todo .btn-soft { background: var(--flat); color: var(--ink-2); }
 .main .a-todo .btn-soft:hover { background: var(--flat-2); color: var(--ink); }
 .main .a-todo .btn-soft .i { color: var(--brand); }
+
+/* ===== Rozložení (Jakub 24. 12.: „celý admin je špatně layoutovaný“) =====
+   Pravidla: každá stránka začíná na stejné levé hraně jako Zprávy a pruh záložek (dřív se na širokém monitoru
+   centrovala a obsah mezi stránkami skákal o 200 px); mezi bloky jeden odstup (--gap), po hlavičce o 8 px víc;
+   vlastní okraje bloků se neskládají s mezerou stránky. */
+@media (min-width: 900px) { .main .page { margin-inline: 0; } }
+.main .page:not(.inbox):not(.chat) > :not(.page-head):not(.vysv) { margin-block: 0; }
+.main .page > .vysv { margin: -14px 0 0; }
+/* záložky už říkají, kde jsem: odkaz „zpět na Dnes“ nad nadpisem je navíc a posouvá nadpis níž než jinde */
+.main:has(> .page-tabs) .page-head .eyebrow.back { display: none; }
+/* Peníze: 5 dlaždic v mřížce po 3 (po 2 na telefonu) nechávalo díru, marže ji vyplní */
+.fin-kpis > .is-accent:nth-child(5):last-child { grid-column: span 2; }
