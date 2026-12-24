@@ -45,3 +45,13 @@
 /* Peníze: stažení CSV je vedlejší akce, oranžová patří číslu marže */
 .main .btn.fin-csv { background: var(--flat); border-color: transparent; color: var(--ink); box-shadow: none; }
 .main .btn.fin-csv:hover { background: var(--flat-2); }
+
+/* schovaná vysvětlivka pod nadpisem (pravidlo: vysvětlivky schovat) */
+.vysv { margin: -6px 0 var(--s-4); font-size: var(--fs-13); color: var(--ink-2); }
+.vysv summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; list-style: none; color: var(--ink-3); border-radius: 8px; }
+.vysv summary::-webkit-details-marker { display: none; }
+.vysv summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+.vysv[open] summary::after { transform: translateY(1px) rotate(-135deg); }
+.vysv summary:hover { color: var(--ink); }
+.vysv p { margin: 2px 0 0; max-width: 62ch; line-height: 1.5; }
+@media (max-width: 720px) { .vysv summary { min-height: 44px; } }

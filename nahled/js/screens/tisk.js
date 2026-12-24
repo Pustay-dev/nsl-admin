@@ -116,11 +116,12 @@ function render() {
     const e = ov.error || rd.error, off = /PGRST202|Could not find/.test(String(e?.message) + e?.code);
     return `<div class="page">${head(ov.status === 'error' || rd.status === 'error' ? (off ? 'Napojení na tiskárnu ještě není zapnuté v databázi.' : 'Nepodařilo se načíst.') : 'Načítám…')}<section class="card">${e ? `<p class="muted">${esc(e.message || '')}</p>` : '<div class="skeleton sk-block"></div>'}</section></div>`;
   }
-  const lede = `${mode} ${cutoffLine()}<br><span class="muted tisk-explain">Tiskárna tiskne, lepí svůj štítek GLS a stav i GLS číslo se sem stahují samy. Po odeslání nejde měnit adresu ani obraz, jen zrušit, dokud to tiskárna dovolí.</span>`;
+  const lede = `${mode} ${cutoffLine()}`;
+  const explain = `<details class="vysv"><summary>Jak to funguje</summary><p>Tiskárna tiskne, lepí svůj štítek GLS a stav i GLS číslo se sem stahují samy. Po odeslání nejde měnit adresu ani obraz, jen zrušit, dokud to tiskárna dovolí.</p></details>`;
 
   if (f.v === 'tisk' || f.v === 'kontrola') {
     const list = f.v === 'kontrola' ? review : atMge;
-    return `<div class="page gls tisk">${head(lede)}<section class="card">
+    return `<div class="page gls tisk">${head(lede)}${explain}<section class="card">
       ${list.length ? `<div class="table-wrap"><table class="table gls-table"><thead><tr><th>Objednávka</th><th>Stav</th><th>GLS</th><th>Odesláno</th><th></th></tr></thead>
         <tbody>${list.map(queueRow).join('')}</tbody></table></div>` : `<p class="muted gls-none">${f.v === 'kontrola' ? 'Nic nečeká na kontrolu.' : 'Zatím nic neodešlo.'}</p>`}
       <p class="muted small gls-foot">${f.v === 'kontrola' ? '„Zkusit znovu“ pošle úplně stejná data se stejným klíčem, takže tiskárna objednávku podruhé nevytvoří. „Vrátit mezi připravené“ jen tehdy, když u tiskárny objednávka opravdu není.' : 'Stav se obnovuje sám každých ~15 minut, tlačítkem hned. Předané GLS se samo označí v Shopify jako odeslané.'}</p>
@@ -131,7 +132,7 @@ function render() {
   const shown = sortRows(ready.filter(x => matches(x, q)), f);
   const selected = ready.filter(x => f.sel[x.id]);
   const okAll = shown.filter(x => !x.unsupported && !hard(x).length && !noStreet(x));
-  return `<div class="page gls tisk">${head(lede)}<section class="card" data-el="tisk-pripraveno">
+  return `<div class="page gls tisk">${head(lede)}${explain}<section class="card" data-el="tisk-pripraveno">
     <div class="gls-tools">
       <button type="button" class="btn" data-act="tisk-all" ${okAll.length ? '' : 'disabled'}>${okAll.every(x => f.sel[x.id]) && okAll.length ? 'Odznačit vše' : `Vybrat vše<span class="m-hide"> připravené (${okAll.length})</span>`}</button>
       <form class="tisk-add" data-submit="tisk-add"><input class="input" data-input="tisk-addq" data-k="tisk-addq" value="${esc(f.add)}" placeholder="Číslo objednávky" inputmode="numeric" autocomplete="off" aria-label="Přidat objednávku číslem"><button type="button" class="btn" data-act="tisk-add" ${f.busy ? 'disabled' : ''}>${icon('plus', 18)}Přidat</button></form>

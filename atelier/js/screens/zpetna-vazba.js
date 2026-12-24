@@ -21,7 +21,7 @@ const STARS = [5, 4, 3, 2, 1];
 const st = () => (ui.f.fb ||= { status: 'all', stars: 0, q: '', tab: 'zed' });
 const stars = n => `<span class="fb-stars" aria-label="${n} z 5 hvězd">${'★'.repeat(n)}<span class="fb-off">${'★'.repeat(5 - n)}</span></span>`;
 const BADGE = { pending: ['warn', 'Ke kontrole'], approved: ['ok', 'Schváleno'], rejected: ['bad', 'Zamítnuto'] };
-const tabsHtml = () => `<div class="seg zv-tabs" role="tablist" aria-label="Zobrazení">${[['zed', 'Zeď'], ['recenze', 'Recenze z generátoru']].map(([k, l]) => `<button type="button" role="tab" aria-pressed="${st().tab === k}" data-act="fb-tab" data-arg="${k}">${l}</button>`).join('')}</div>`;
+const tabsHtml = () => `<div class="seg zv-tabs" role="tablist" aria-label="Zobrazení">${[['zed', 'Od zákazníků'], ['recenze', 'Z generátoru']].map(([k, l]) => `<button type="button" role="tab" aria-pressed="${st().tab === k}" data-act="fb-tab" data-arg="${k}">${l}</button>`).join('')}</div>`;
 
 function row(x) {
   const [tone, lab] = BADGE[x.status] || ['', x.status];
