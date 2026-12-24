@@ -1,7 +1,7 @@
 /* Klidný vzhled pro všechny stránky (Jakub 24. 12.: „očistit každou stránku jako Inbox“). Načítá se poslední.
    Stejná pravidla jako Inbox: plochy odděluje odstín a vzduch, ne rámeček a stín; oranžová jen hlavní akce;
    pohyb jen pod rukou (stisk, hover). Funkce se nemění, jen vzhled společných prvků. */
-.main, .layer, #layer { --flat: color-mix(in srgb, var(--ink) 5%, transparent); --flat-2: color-mix(in srgb, var(--ink) 9%, transparent); --spring: cubic-bezier(.34, 1.4, .5, 1); }
+.main, .layer, #layer { --flat: color-mix(in srgb, var(--ink) 5%, transparent); --flat-2: color-mix(in srgb, var(--ink) 9%, transparent); --spring: cubic-bezier(.2, .8, .2, 1); }
 [data-theme="dark"] .main { --ink-3: #A0A0A8; }
 
 /* hlavička stránky: nadpis, jedna věta, tiché vedlejší akce */
@@ -72,3 +72,12 @@
 .main:has(> .page-tabs) .page-head .eyebrow.back { display: none; }
 /* Peníze: 5 dlaždic v mřížce po 3 (po 2 na telefonu) nechávalo díru, marže ji vyplní */
 .fin-kpis > .is-accent:nth-child(5):last-child { grid-column: span 2; }
+
+/* ===== Nálezy kontroly Impeccable (24. 12.) =====
+   Boční proužek u zaoblené plochy → odstín plochy; čitelná délka řádku; žádné osamocené slovo na konci odstavce. */
+.thread.is-unread { box-shadow: none; }
+.cust-ord.is-here { box-shadow: none; padding-left: 0; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.a-hori.is-hot { box-shadow: none; background: color-mix(in srgb, var(--brand, #EA653F) 7%, var(--sheet)); }
+.main .lede, .main .card p, .vysv p { text-wrap: pretty; }
+.main .page > p, .main .card > p.muted { max-width: 78ch; }
+.main .gls-foot { max-width: 78ch; }

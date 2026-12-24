@@ -1,7 +1,7 @@
 /* Klidný Inbox (Jakub 23. 12.: „jednoduchý, hravý, čistý jako Apple“). Načítá se poslední.
    Pravidla: oranžová = hlavní akce a nepřečtené, nic jiného. Plochy oddělují odstíny a vzduch, ne rámečky.
    Pohyb jen v reakci na ruku (hover, stisk, odesílání), aby se při překreslení nic nepřehrávalo znovu. */
-.page.inbox { --spring: cubic-bezier(.34, 1.4, .5, 1); --flat: color-mix(in srgb, var(--ink) 5%, transparent); --flat-2: color-mix(in srgb, var(--ink) 9%, transparent); }
+.page.inbox { --spring: cubic-bezier(.2, .8, .2, 1); --flat: color-mix(in srgb, var(--ink) 5%, transparent); --flat-2: color-mix(in srgb, var(--ink) 9%, transparent); }
 [data-theme="dark"] .page.inbox { --ink-3: #A0A0A8; } /* malý šedý text: kontrast 6,6 : 1 */
 
 /* hlavička stránky */
@@ -202,7 +202,7 @@ body:has(.page.inbox) .profit-pill { display: none; } /* podíl patří do Finan
 /* menu 24. 12.: kompaktní řádky, malé nadpisy skupin */
 .rail { gap: 14px; }
 .rail .nav-item { min-height: 36px; height: 36px; }
-.rail .nav-group > .nav-label:not(.nav-fold-btn) { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); padding: 0 12px 4px; opacity: .8; }
+.rail .nav-group > .nav-label:not(.nav-fold-btn) { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); padding: 0 12px 4px; }
 
 /* záložky sloučených stránek (Výroba: Kontrola · Tisk · Zásilky; Ohlasy: Recenze · Videa · Zeď) */
 .page-tabs { display: inline-flex; gap: 2px; padding: 4px; margin: 0 0 16px; border-radius: 14px; background: color-mix(in srgb, var(--ink) 5%, transparent); max-width: 100%; overflow-x: auto; scrollbar-width: none; }

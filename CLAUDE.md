@@ -17,6 +17,12 @@ Produkce = větev **gh-pages** (admin.pustay.cz). Nový admin je ve složce `ate
 python3 -m http.server 8765 &            # z kořene repa
 node tools/mobil-audit.mjs /tmp/audit     # iPhone SE, iPhone 15, počítač; ukázková data
 ```
+Kontrola vzhledu Impeccable (63 pravidel: kontrast, délka řádku, proužky, stíny; běží i tady v kontejneru, nic neinstaluje do repa):
+```sh
+DO_NOT_TRACK=1 IMPECCABLE_NO_UPDATE_CHECK=1 npx -y impeccable detect --json "http://localhost:8765/atelier/?data=mock#/dnes"   # vykreslená stránka
+DO_NOT_TRACK=1 IMPECCABLE_NO_UPDATE_CHECK=1 npx -y impeccable detect --json atelier/css                                      # zdrojáky
+```
+Rozložení měř, nehádej: levá hrana `.page`, horní hrana `h1` a mezery mezi bloky musí být na všech stránkách stejné (1920, 1366, 1024 px).
 Snímky v `/tmp/audit/<zařízení>/<obrazovka>.png`, nálezy v `report.md` (přetečení šířky, malá tlačítka, malé písmo, emoji, blikání, chyby konzole). Podívej se na snímky, ne jen na report. Druhý argument omezí obrazovky: `... /tmp/audit tisk,inbox`.
 Volání serveru (`fetch`, RPC) ukázková data neotestují: spusť samotnou funkci z `api.js` s náhradním `sb`/`fetch` nebo ji ověř naživo v logu. Chybu nikdy nepolykej potichu, ukaž hlášku.
 Lokálně běží ukázková data (`?data=mock`), živá data jen na admin.pustay.cz s přihlášením a MFA.
