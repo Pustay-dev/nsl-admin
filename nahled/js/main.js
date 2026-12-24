@@ -128,7 +128,7 @@ function closeX(layer) {
 function shell(r, body) {
   const me = store.member(store.ME);
   return `<div class="shell">
-    <nav class="rail" aria-label="Hlavní navigace" data-el="navigace">
+    <nav class="rail" aria-label="Hlavní navigace" data-el="navigace" data-scroll="rail">
       ${brand()}
       <div class="rail-top" data-el="ucet-a-hledani">
         ${account(me)}

@@ -94,7 +94,7 @@ const addedTs = x => Date.parse(x.added_at || x.paid_at) || 0;
 const sortRows = (rows, f) => [...rows].sort((a, b) => f.dir * (f.sort === 'num' ? (a.num || 0) - (b.num || 0) || addedTs(a) - addedTs(b) : addedTs(a) - addedTs(b) || (a.num || 0) - (b.num || 0)));
 const sortBtn = (f, k, label) => {
   const on = f.sort === k;
-  return `<button type="button" class="th-sort${on ? ' is-on' : ''}" data-act="tisk-sort" data-arg="${k}" title="${on ? `Řazeno ${f.dir > 0 ? 'vzestupně' : 'sestupně'}, kliknutím otočit` : `Seřadit podle: ${label.toLowerCase()}`}">${label}<span class="th-arrow" aria-hidden="true">${on ? (f.dir > 0 ? '↑' : '↓') : '↕'}</span></button>`;
+  return `<button type="button" class="th-sort${on ? ' is-on' : ''}" data-act="tisk-sort" data-arg="${k}" title="${on ? `Řazeno ${f.dir > 0 ? 'vzestupně' : 'sestupně'}, kliknutím otočit` : `Seřadit podle: ${label.toLowerCase()}`}">${label}<span class="th-arrow" aria-hidden="true">${icon(on ? (f.dir > 0 ? 'arrowU' : 'arrowD') : 'arrowUD', 14)}</span></button>`;
 };
 const sortTh = (f, k, label) => `<th aria-sort="${f.sort === k ? (f.dir > 0 ? 'ascending' : 'descending') : 'none'}">${sortBtn(f, k, label)}</th>`;
 
