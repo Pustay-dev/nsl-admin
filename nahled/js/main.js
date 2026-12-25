@@ -65,6 +65,7 @@ const NAV = [
       { id: 'gls', label: 'Zásilky', icon: 'truck', key: 'l' },
     ] },
     { id: 'objednavky', label: 'Objednávky', icon: 'box', key: 'o' },
+    { id: 'zed', label: 'Zeď', icon: 'grid', key: 'w' }, // vlastní položka (Jakub 25. 12.: „ztratila se nám wall“, byla schovaná v Další → Ohlasy)
   ] },
   { group: 'Tým', items: [
     { id: 'chat', label: 'Chat', icon: 'chat', key: 'c' },
@@ -81,7 +82,6 @@ const NAV = [
     { id: 'zpetna-vazba', label: 'Ohlasy', icon: 'star', tabs: [
       { id: 'zpetna-vazba', label: 'Recenze', icon: 'star', key: 'r', count: () => (LIVE ? peek('feedback')?.counts?.pending || 0 : 0) },
       { id: 'videa', label: 'Videa', icon: 'play', key: 'q', count: () => (LIVE ? peek('qr-videos')?.counts?.pending || 0 : 0) },
-      { id: 'zed', label: 'Zeď', icon: 'grid', key: 'w' },
     ] },
     { id: 'mini', label: 'Mini zdarma', icon: 'heart', key: 'm' },
     { id: 'provoz', label: 'Provoz', icon: 'pulse', key: 'p', dot: () => (data.health ? healthBad() : !LIVE && store.get().services.some(s => s.status !== 'ok')) },
