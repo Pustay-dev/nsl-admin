@@ -56,7 +56,7 @@ function Povoleni({ kdo }) {
   <//>`;
 }
 
-function Stazeni({ kdo }) {
+function Stazeni({ kdo, vlastnik }) {
   const [chyba, setChyba] = useState('');
   const [bezi, setBezi] = useState(false);
   const stahnout = async () => {
@@ -67,6 +67,14 @@ function Stazeni({ kdo }) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = SOUBOR; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   };
+  // Novou verzi nahrává jen vlastník; hlídá to i databáze.
+  const nahrat = async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    setChyba('Nahrávám…');
+    const { error } = await sb().storage.from('claude-soubory').upload(SOUBOR, f, { upsert: true, contentType: 'application/zip' });
+    setChyba(error ? 'Nahrát se nepodařilo: ' + error.message : 'Hotovo, tým si stáhne novou verzi.');
+  };
   return html`<${Ram} chyba=${chyba}>
     <h1>Claude a e-shop</h1>
     <div class="muted small">Jsi přihlášený účet <b>${kdo}</b>. Udělej to na počítači, stačí jednou.</div>
@@ -75,6 +83,7 @@ function Stazeni({ kdo }) {
     <div class="small">2. V Claudovi otevři pluginy, klikni na Add, pak na Upload plugin a nahraj stažený soubor.</div>
     <a class="btn" style="justify-content:center" href="https://claude.ai/customize/plugins" target="_blank" rel="noopener">Otevřít pluginy v Claudovi</a>
     <div class="small">3. V nahraném DBA OS otevři záložku Connectors, u E-shopu klikni na Connect a tady ho povol. Pak se Clauda zeptej třeba: Kolik objednávek čeká na tisk?</div>
+    ${vlastnik && html`<label class="f">Jen pro tebe: nahrát novou verzi DBA OS<input class="in" type="file" accept=".zip,application/zip" onChange=${nahrat}/></label>`}
   <//>`;
 }
 
@@ -84,7 +93,7 @@ function Stranka() {
   if (!stav) return html`<${Ram}><span class="dim">…</span><//>`;
   if (stav.step !== 'ok') return html`<${Gate} initial=${stav} onReady=${who => setStav({ step: 'ok', who })}/>`;
   const kdo = stav.who.email;
-  return zadost ? html`<${Povoleni} kdo=${kdo}/>` : html`<${Stazeni} kdo=${kdo}/>`;
+  return zadost ? html`<${Povoleni} kdo=${kdo}/>` : html`<${Stazeni} kdo=${kdo} vlastnik=${stav.who.role === 'owner'}/>`;
 }
 
 render(html`<${Stranka}/>`, document.getElementById('app'));
