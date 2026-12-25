@@ -345,6 +345,7 @@ function conversation(id, all) {
   </div>`;
 }
 
+let shownConv = null; // conversation on screen after the last render: on a phone it slides in once, not on every re-render
 export default {
   title: () => 'Inbox',
   render({ r }) {
@@ -368,7 +369,7 @@ export default {
           <div class="in-find"><label class="search"><span class="sr">Hledat ve zprávách</span>${icon('search', 18)}<input class="input" data-search data-input="q" data-k="inbox-q" value="${esc(ui.q.inbox || '')}" placeholder="Hledat ve zprávách…" autocomplete="off"><kbd>/</kbd></label>${tagBtn}</div>
           ${html}
         </div>
-        <div class="inbox-conv">${open ? conversation(open, all) : empty({ art: artInbox(), title: ms.length ? 'Vyberte zprávu' : 'Hotovo', text: ms.length ? (view() === 'open' ? 'Nejdéle čekající jsou nahoře v seznamu vlevo.' : '') : 'Žádná zpráva nečeká.' })}</div>
+        <div class="inbox-conv${open && open !== shownConv ? ' is-enter' : ''}"${open ? ` data-scroll="conv-page-${esc(open)}"` : ''}>${open ? conversation(open, all) : empty({ art: artInbox(), title: ms.length ? 'Vyberte zprávu' : 'Hotovo', text: ms.length ? (view() === 'open' ? 'Nejdéle čekající jsou nahoře v seznamu vlevo.' : '') : 'Žádná zpráva nečeká.' })}</div>
       </section>
     </div>`;
   },
@@ -471,7 +472,8 @@ export default {
       finally { if (!ok) { e.sending = false; t.sending = false; set({}); } }
     },
   },
-  after() {
+  after({ r }) {
+    shownConv = r.params[0] || null;
     document.querySelectorAll('.inbox textarea[data-autosize]').forEach(grow);
     // A conversation opens scrolled to the newest message (Jakub 18. 12.); new messages are followed if you were at the bottom.
     const ms = document.querySelector('.inbox .conv .msgs[data-scroll]');

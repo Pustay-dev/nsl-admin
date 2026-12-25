@@ -152,7 +152,8 @@
   .page.inbox .th2 .th-foot { grid-column: 2; grid-row: 1; margin: 0; }
   .page.inbox .th2 .th-subj { grid-column: 1 / -1; }
   /* otevřená konverzace = celá obrazovka jako v aplikaci; odpověď hned pod zprávami, Schválit vždy dole po ruce */
-  .page.inbox .inbox-card.has-conv .inbox-conv { position: fixed; inset: 0; z-index: 40; background: var(--sheet); overflow-y: auto; overscroll-behavior: contain; animation: conv-in .24s var(--ease); }
+  .page.inbox .inbox-card.has-conv .inbox-conv { position: fixed; inset: 0; z-index: 40; background: var(--sheet); overflow-y: auto; overscroll-behavior: contain; }
+  .page.inbox .inbox-card.has-conv .inbox-conv.is-enter { animation: conv-in .24s var(--ease); } /* jen při otevření, ne při každém překreslení */
   .page.inbox .conv-head { position: sticky; top: 0; z-index: 3; background: var(--sheet); padding-top: calc(var(--s-3) + env(safe-area-inset-top)); padding-bottom: var(--s-3); }
   .page.inbox .conv-head h2 { font-size: var(--fs-18); }
   .page.inbox .conv-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
