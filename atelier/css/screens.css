@@ -623,6 +623,20 @@ td.neg { color: var(--bad); }
 .lightbox { position: fixed; inset: 0; display: grid; place-items: center; padding: 56px 16px 16px; pointer-events: none; z-index: 61; }
 .lightbox img { width: calc(100vw - 32px); height: calc(100vh - 72px); height: calc(100dvh - 72px); object-fit: contain; pointer-events: auto; }
 .lb-x { position: fixed; top: 12px; right: 12px; pointer-events: auto; background: var(--sheet); }
+/* Procházení skupiny fotek: na počítači šipky po stranách, na telefonu dole u palce. Vypnutá šipka klik nepropustí (zavřel by okno). */
+.lightbox.has-nav { padding-bottom: 56px; }
+.lightbox.has-nav img { height: calc(100vh - 112px); height: calc(100dvh - 112px); }
+.lightbox.is-busy img { opacity: .35; }
+.lb-fail { color: #fff; }
+.lb-go { position: fixed; top: 50%; width: 48px; height: 48px; margin-top: -24px; border-radius: 50%; pointer-events: auto; background: var(--sheet); }
+.lb-go.is-prev { left: 16px; } .lb-go.is-next { right: 16px; }
+.lb-pos { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); color: #fff; font-size: var(--fs-14); font-weight: 600; padding: 4px 12px; border-radius: var(--r-pill); background: rgba(14, 10, 26, .6); }
+@media (max-width: 640px) {
+  .lightbox.has-nav { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .lightbox.has-nav img { height: calc(100vh - 132px); height: calc(100dvh - 132px - env(safe-area-inset-bottom)); }
+  .lb-nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); pointer-events: auto; }
+  .lb-go, .lb-pos { position: static; margin: 0; transform: none; }
+}
 /* Order drawer: portrait preview opens the print file */
 .item.item-pv { flex-direction: row; align-items: flex-start; gap: var(--s-4); }
 .item-txt { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }

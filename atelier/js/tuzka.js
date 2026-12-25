@@ -1,7 +1,7 @@
 // Tužka: the conversation over live data. Claude answers with read-only tools that call the data layer;
 // it never writes. A proposed write comes back as "Návrh kroku:" for Jakub to approve in the project thread.
 import { data, mode } from './data/index.js';
-import { refresh } from './ui.js';
+import { refresh, toast } from './ui.js';
 import { go } from './router.js';
 import { STAV } from './live.js';
 import { WRITES } from './config.js';
@@ -49,20 +49,49 @@ function load() {
   const uid = data.userId ? data.userId() : Promise.resolve('local');
   uid.then(id => { if (!live()) throw new Error('superseded'); if (!id) throw new Error('signed out'); who = id; return id; }).then(() => {
   let local = null; try { local = JSON.parse(localStorage.getItem(LOCAL + ':' + who) || 'null'); } catch { /* ignore */ }
-  const done = v => { if (!live()) return; const best = v && (!local || (v.at || 0) >= (local.at || 0)) ? v : local; loaded = true; loading = false; if (best && adopt(best)) { save(); refresh(); watch(); } };
+  const done = v => { if (!live()) return; const best = v && (!local || (v.at || 0) > (local.at || 0)) ? mend(v, local) : local; partial = !!best?.cut; /* stejný čas = stejné uložení, místní kopie je celá, serverová může být zkrácená */ loaded = true; loading = false; if (best && adopt(best)) { save(); refresh(); watch(); } };
   if (data.prefGet && WRITES) data.prefGet(PREF).then(done, () => { if (!live()) return; loading = false; if (++fails >= 3) done(null); else setTimeout(load, 5000); }); // not signed in yet: try again shortly
   else done(null);
   }, () => { if (!live()) return; loading = false; setTimeout(load, 5000); });
 }
 export const restore = load;
 // Sign-out: drop this account's conversations from memory so the next person starts clean (their own load follows).
-export function forget() { gen++; clearTimeout(saveT); saveT = null; clearTimeout(watchT); watchT = null; who = ''; loaded = false; loading = false; fails = 0; chats.splice(0, chats.length, mk()); curId = chats[0].id; }
+export function forget() { gen++; clearTimeout(saveT); saveT = null; clearTimeout(watchT); watchT = null; who = ''; partial = false; loaded = false; loading = false; fails = 0; chats.splice(0, chats.length, mk()); curId = chats[0].id; }
 setTimeout(load, 1500); // also on other screens, so a running creative batch keeps being watched after a reload
-const snap = () => { const keep = chats.filter(c => c.log.length); return { at: Date.now(), cur: Math.max(0, keep.indexOf(current())), chats: keep.map(slim) }; };
+const snap = () => { const keep = chats.filter(c => c.log.length); return { at: Date.now(), cur: Math.max(0, keep.indexOf(current())), chats: keep.map(slim), ...(partial ? { cut: true } : {}) }; };
 const local = v => { if (who) try { localStorage.setItem(LOCAL + ':' + who, JSON.stringify(v)); } catch { /* ignore */ } };
+// Server bere nejvýš 20 480 B na hodnotu: posílá se aktuální konverzace a k ní nejnovější další, co se vejdou. Zprávy se
+// nekrátí; když je velká už sama aktuální, vynechají se její nejstarší zprávy. V prohlížeči zůstává vše celé.
+const SERVER_MAX = 17_000, bytes = v => new TextEncoder().encode(JSON.stringify(v)).length;
+export function serverCopy(v, max = SERVER_MAX) {
+  if (bytes(v) <= max) return v;
+  const pack = m => { const idx = [...m.keys()].sort((a, b) => a - b); return { at: v.at, cur: Math.max(0, idx.indexOf(v.cur)), chats: idx.map(i => m.get(i)), cut: true }; };
+  const keep = new Map(); let c = v.chats[v.cur];
+  while (c?.log.length && bytes(pack(new Map([[v.cur, c]]))) > max) c = { ...c, log: c.log.slice(1) };
+  if (c?.log.length) keep.set(v.cur, c);
+  for (let i = 0; i < v.chats.length; i++) { // chats: nejnovější první
+    if (i === v.cur) continue;
+    const next = new Map(keep).set(i, v.chats[i]);
+    if (bytes(pack(next)) > max) break;
+    keep.set(i, v.chats[i]);
+  }
+  return pack(keep);
+}
+// Novější, ale zkrácená kopie z jiného zařízení (cut) nesmí smazat, co má tenhle prohlížeč celé: vrátí se starší zprávy i chybějící konverzace.
+let partial = false; // tenhle prohlížeč zná jen zkrácenou kopii
+export function mend(v, own) {
+  if (!v.cut || !own?.chats?.length) return v;
+  const start = (l, c) => l.log.findIndex((_, i) => c.log.slice(0, 3).every((m, k) => { const x = l.log[i + k]; return !x || (x.role === m.role && x.text === m.text); }));
+  const used = new Set();
+  const got = v.chats.map(c => { const l = own.chats.find(x => !used.has(x) && start(x, c) >= 0); if (!l) return c; used.add(l); return { ...c, log: [...l.log.slice(0, start(l, c)), ...c.log] }; });
+  const { cut, ...rest } = v;
+  return { ...rest, chats: [...got, ...own.chats.filter(x => !used.has(x))].slice(0, 8), ...(own.cut ? { cut: true } : {}) };
+}
+let warned = false; // jedna hláška za relaci
+const saveFailed = g => { if (warned || g !== gen) return; warned = true; toast('Konverzaci s Tužkou se nepodařilo uložit na server, zůstává jen v tomto prohlížeči.', { tone: 'warn', ico: 'alert' }); };
 function save(ms = 600) {
   if (!loaded) return;
-  clearTimeout(saveT); saveT = setTimeout(() => { saveT = null; const v = snap(); local(v); if (data.prefSet && WRITES) data.prefSet(PREF, v).catch(() => {}); }, ms);
+  clearTimeout(saveT); saveT = setTimeout(() => { saveT = null; const v = snap(); local(v); if (data.prefSet && WRITES) { const g = gen; data.prefSet(PREF, serverCopy(v)).catch(() => saveFailed(g)); } }, ms);
 }
 addEventListener('pagehide', () => { if (saveT) local(snap()); }); // a save still waiting when the tab closes lands at least in this browser
 // A creative batch Tužka started: check its status every 30 s (any screen, also after reload) and post the result into the same conversation.

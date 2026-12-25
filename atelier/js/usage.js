@@ -73,6 +73,10 @@ function flush() {
   const now = Date.now(), batch = Q.splice(0).map(({ t, ...e }) => ({ ...e, ago: Math.min(600, Math.round((now - t) / 1000)) }));
   data.eventsLog(batch, device(), PREVIEW).catch(() => {});
 }
+// Kde chyba vznikla: jen soubor:řádek nebo název chyby (TypeError), nikdy text hlášky (může v něm být osobní údaj).
+const at = (file, line) => { const f = String(file || '').split(/[?#]/)[0].split('/').pop(); return f ? f + ':' + (line || 0) : ''; };
+const fromStack = r => { const m = String(r?.stack || '').replace(String(r?.message || ''), '').match(/\/([\w.-]+\.m?js)(?:\?[^\s:)]*)?:(\d+):\d+/); return m ? at(m[1], m[2]) : ''; };
+const errName = r => (r && typeof r === 'object' && r.name) || 'js';
 if (WRITES && data.eventsLog) {
   addEventListener('click', e => {
     const t = e.target instanceof Element ? e.target : null; if (!t || !cur) return;
@@ -84,8 +88,8 @@ if (WRITES && data.eventsLog) {
     if (t.closest('a,button,input,select,textarea,label,summary,[data-act],[role=button],[contenteditable]')) { push('click', name, firstClick ? undefined : now - navAt); firstClick = true; return; }
     if (getComputedStyle(t).cursor === 'pointer') push('dead', name); // vypadá klikatelně, ale nic nedělá
   }, { capture: true, passive: true });
-  addEventListener('error', () => push('error', 'js'));
-  addEventListener('unhandledrejection', e => push('error', (String(e.reason?.code || e.reason?.message || '').match(/[A-Z][A-Z0-9_]{5,}/) || ['js'])[0]));
+  addEventListener('error', e => push('error', at(e.filename, e.lineno) || errName(e.error)));
+  addEventListener('unhandledrejection', e => push('error', (String(e.reason?.code || e.reason?.message || '').match(/[A-Z][A-Z0-9_]{5,}/) || [fromStack(e.reason) || errName(e.reason)])[0]));
   setInterval(flush, 20000);
   addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 }

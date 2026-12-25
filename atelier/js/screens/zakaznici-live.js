@@ -5,7 +5,7 @@ import { ui, set, drawer, toast } from '../ui.js';
 import { esc, num, count, ago, NB } from '../format.js';
 import { icon } from '../icons.js';
 import { data } from '../data/index.js';
-import { use, reload } from '../remote.js';
+import { use, reload, peek, typing } from '../remote.js';
 import { openOrder, go } from '../router.js';
 import { discuss } from '../tuzka.js';
 import { lightbox } from './objednavky.js';
@@ -79,6 +79,36 @@ if (!window.__zlPre) {
     t = setTimeout(() => { if (Date.now() - wheelAt < 400) return; const id = tr.dataset.arg.split('/')[2]; use('sess:' + id, () => data.sessionDetail(id)); }, 250); };
   document.addEventListener('pointerover', pre, { passive: true });
 }
+// Přechod na dalšího zákazníka bez zavírání karty (25. 12.): pořadí = seznam, adresa se přepisuje, takže Zpět vede rovnou na seznam.
+const near = (id, dir) => { const i = (S.rows || []).findIndex(x => x.id === id); return i < 0 ? null : S.rows[i + dir]?.id || ''; }; // null = není v seznamu, '' = kraj
+const stepBtn = (to, dir) => `<button type="button" class="btn btn-icon btn-quiet" data-act="zl-step" data-arg="${esc(to)}" data-k="zl-step${dir}" aria-label="${dir < 0 ? 'Předchozí zákazník' : 'Další zákazník'}" ${to ? '' : 'disabled'}>${icon(dir < 0 ? 'arrowL' : 'arrowR')}</button>`;
+const steps = (id, close) => (close !== '#/zakaznici' || near(id, 0) === null ? '' : `<div class="zl-steps">${stepBtn(near(id, -1), -1)}${stepBtn(near(id, 1), 1)}</div>`);
+const step = (to, k = '') => { if (!to) return; S.stepped = { k }; location.replace('#/zakaznici/' + encodeURIComponent(to)); };
+if (!window.__zlKeys) {
+  window.__zlKeys = true;
+  document.addEventListener('keydown', e => {
+    const dir = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!dir || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || ui.modal || typing()) return;
+    const b = document.querySelector(`#layer [data-k="zl-step${dir}"]`); if (!b) return; // šipky jsou jen na kartě otevřené ze seznamu
+    e.preventDefault(); step(b.dataset.arg);
+  });
+}
+// Fotky jedné skupiny v okně za sebou. Adresa se podepisuje až při přechodu; platí poslední klik a zavřené okno se samo neotevře.
+let photoReq = 0;
+const loads = u => new Promise(res => { const i = new Image(); i.onload = () => res(true); i.onerror = () => res(false); i.src = u; });
+async function photo(list, i) {
+  const me = ++photoReq, was = ui.modal, at = location.hash, p = list[i], mine = () => me === photoReq && ui.modal === was && location.hash === at;
+  const nav = list.length > 1 ? { i, n: list.length, busy: false, go: dir => { if (list[nav.i + dir]) { nav.i += dir; photo(list, nav.i); } } } : null;
+  const old = was && photo.nav; // přechod v otevřeném okně; bez něj první otevření
+  if (old) setTimeout(() => { if (mine()) { old.busy = true; set({}); } }, 150); // pomalé načítání je vidět, rychlé neproblikne
+  let u = await Promise.resolve(data.signed?.(p.path, p.bucket)).catch(() => null);
+  if (!mine()) return;
+  if (!u && !old) return toast('Obrázek se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' });
+  if (u && old && !await loads(u)) { data.forget?.(p.path, p.bucket); u = ''; }
+  if (!mine()) return;
+  photo.nav = nav; lightbox(u || '', p.alt, p.note, nav);
+}
+const openId = () => location.hash.split('?')[0].split('/').pop();
 // Czech labels for generation errors; the photo a failed job used = its upload (exact once admin_session returns it,
 // otherwise the newest upload before the job, marked as a guess).
 const ERR = { SAFETY_REJECTED: 'Odmítnuto filtrem', PROVIDER_TRANSIENT_ERROR: 'Přechodná chyba OpenAI', WORKER_STEP_FAILED: 'Chyba workeru', PROVIDER_OUTCOME_REQUIRES_REVIEW: 'Nejasný výsledek', INVALID_IMAGE_DIMENSIONS: 'Nevhodný rozměr fotky', PROVIDER_CREDITS_EXHAUSTED: 'Došel kredit' };
@@ -113,8 +143,8 @@ function row(x) {
 export function detail(id, close = '#/zakaznici') {
   const r = use('sess:' + id, () => data.sessionDetail(id));
   if (r.status === 'loading') { const x = (S.rows || []).find(y => y.id === id);
-    return drawer({ el: 'detail-relace', label: 'Zákazník', title: `<h2 class="trunc">${esc(x ? who(x) : 'Načítám…')}</h2>`, body: `<div class="mini-stats"><div><span class="mini-v">${x?.generations ?? '…'}</span><span class="muted small">portrétů</span></div><div><span class="mini-v">${x?.orders ?? '…'}</span><span class="muted small">objednávek</span></div></div><p class="section-title">Galerie</p><div class="zl-gal">${'<span class="zl-img"><span class="skeleton"></span></span>'.repeat(Math.min(12, x?.generations || 6))}</div>`, close }); }
-  if (r.status === 'error') return drawer({ el: 'detail-relace', label: 'Zákazník', title: '<h2>Nepodařilo se načíst</h2>', body: `<p class="muted">${esc(r.error?.message || '')}</p>`, close });
+    return drawer({ el: 'detail-relace', label: 'Zákazník', title: `<h2 class="trunc">${esc(x ? who(x) : 'Načítám…')}</h2>`, body: `<div class="mini-stats"><div><span class="mini-v">${x?.generations ?? '…'}</span><span class="muted small">portrétů</span></div><div><span class="mini-v">${x?.orders ?? '…'}</span><span class="muted small">objednávek</span></div></div><p class="section-title">Galerie</p><div class="zl-gal">${'<span class="zl-img"><span class="skeleton"></span></span>'.repeat(Math.min(12, x?.generations || 6))}</div>`, close, tools: steps(id, close) }); }
+  if (r.status === 'error') return drawer({ el: 'detail-relace', label: 'Zákazník', title: '<h2>Nepodařilo se načíst</h2>', body: `<p class="muted">${esc(r.error?.message || '')}</p>`, close, tools: steps(id, close) });
   const d = r.data, s = d.session || {}, c = d.contact, imgs = d.images || [], ords = d.orders || [], jobs = d.jobs || [], cart = d.cart?.items || [];
   const ordered = new Set(ords.map(o => o.image_id));
   const name = c?.email || s.admin_label || s.internal_reference || String(id).slice(0, 8);
@@ -138,7 +168,7 @@ export function detail(id, close = '#/zakaznici') {
       ${failed.length > 10 && S.errAll !== id ? `<button type="button" class="btn btn-sm" data-act="zl-err-all" data-arg="${esc(id)}">Zobrazit všech ${failed.length}</button>` : ''}</div>` : ''}
     ${cart.length ? `<div><p class="section-title">Košík · ${ago(T(d.cart.at))}</p><ul class="checklog sec-list">${cart.map(i => `<li><span class="grow small">${esc(i.title || i.product_title || 'Položka')}${i.variant_title ? ' · ' + esc(i.variant_title) : ''}</span><span class="small tnum">${i.quantity || 1}× ${cartMoney((i.price || 0) / 100, 1)}</span></li>`).join('')}</ul></div>` : ''}`;
   const foot = `<button type="button" class="btn btn-primary" data-act="zl-ask" data-arg="${esc(id)}">${icon('spark', 18)}Zeptat se Tužky</button>${c?.email ? `<button type="button" class="btn" data-act="zl-inbox" data-arg="${esc(c.email)}">${icon('chat', 18)}Zprávy v Inboxu</button>` : ''}`;
-  return drawer({ el: 'detail-relace', label: name, title: `<h2 class="trunc">${esc(name)}</h2>`, body, foot, close });
+  return drawer({ el: 'detail-relace', label: name, title: `<h2 class="trunc">${esc(name)}</h2>`, body, foot, close, tools: steps(id, close) });
 }
 
 export default {
@@ -161,7 +191,10 @@ export default {
   layer: ({ r }) => (r.params[0] ? detail(r.params[0]) : ''),
   // the customer panel also opens over Zeď (#/zed/z/<session>): its buttons work there too
   shared: ['zl-order', 'zl-err-all', 'zl-gal-all', 'zl-refs', 'zl-img', 'zl-ref', 'zl-ask', 'zl-inbox'],
-  after() { if (!S.jumpErr) return; const el = document.getElementById('zl-errors'); if (el) { S.jumpErr = false; el.scrollIntoView({ block: 'start' }); } },
+  after() {
+    if (S.stepped) { const { k } = S.stepped; S.stepped = null; document.getElementById('layer')?.classList.add('calm'); if (k) document.querySelector(`#layer [data-k="${k}"]`)?.focus({ preventScroll: true }); } // karta se jen vymění, nevyjíždí znovu
+    if (!S.jumpErr) return; const el = document.getElementById('zl-errors'); if (el) { S.jumpErr = false; el.scrollIntoView({ block: 'start' }); }
+  },
   act: {
     'zl-reload': () => { S.keepAll = false; for (const k of Object.keys(fails)) delete fails[k]; load(false); },
     'zl-more': () => load(true),
@@ -172,13 +205,15 @@ export default {
     'zl-err-open': el => { S.jumpErr = true; location.hash = '#/zakaznici/' + el.dataset.arg; },
     'zl-gal-all': el => { S.galAll = el.dataset.arg; set({}); },
     'zl-refs': el => { S.refsOpen = el.dataset.arg; set({}); },
-    'zl-img': async el => {
-      const id = location.hash.split('?')[0].split('/').pop(), d = use('sess:' + id, () => data.sessionDetail(id)).data;
-      const i = (d?.images || []).find(x => x.id === el.dataset.arg); if (!i) return;
-      const u = await data.signed?.(i.preview || i.thumb).catch(() => null);
-      if (u) lightbox(u, 'Portrét', `${i.style || ''} · ${tShort(i.at)}`); else toast('Obrázek se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' });
+    'zl-step': el => step(el.dataset.arg, el.dataset.k),
+    'zl-img': el => {
+      const list = (peek('sess:' + openId())?.images || []).map(i => ({ id: i.id, path: i.preview || i.thumb, alt: 'Portrét', note: `${i.style || ''} · ${tShort(i.at)}` })), i = list.findIndex(x => x.id === el.dataset.arg);
+      if (i >= 0) photo(list, i);
     },
-    'zl-ref': async el => { const u = await data.signed?.(el.dataset.arg, 'references').catch(() => null); if (u) lightbox(u, 'Fotka zákazníka', 'Nahraná fotka'); },
+    'zl-ref': el => {
+      const one = path => ({ path, bucket: 'references', alt: 'Fotka zákazníka', note: 'Nahraná fotka' }), list = (peek('refs:' + openId()) || []).map(p => one(p.path)), i = list.findIndex(x => x.path === el.dataset.arg);
+      if (i >= 0) photo(list, i); else photo([one(el.dataset.arg)], 0);
+    },
     'zl-ask': el => discuss(`Podívej se na zákazníka (relace ${el.dataset.arg}). Co dělal, co objednal, jestli má problém a co navrhuješ.`),
     'zl-inbox': el => { ui.q.inbox = el.dataset.arg; go('inbox'); },
   },
