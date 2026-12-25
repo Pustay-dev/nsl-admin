@@ -96,10 +96,21 @@ function kviktisk(o) {
 const SHOP_ADMIN = 'https://admin.shopify.com/store/e1b5tx-eu/orders/';
 const sig = path => (path && data.signed ? use('sig:' + path, () => data.signed(path)).data : null);
 // Fullscreen viewer with a close button (also used by the Inbox). Shows the preview at once, then swaps in the print file.
-const lb = { url: '', alt: '', note: '', req: 0 };
-export const lightbox = (url, alt, note = '') => { Object.assign(lb, { url, alt, note }); const html = () => `<div class="layer-back lb-back" data-act="modal-cancel"></div>
-  <div class="lightbox" role="dialog" aria-modal="true" aria-label="${esc(lb.alt)}" data-el="nahled" data-layer><img class="zoomable" src="${esc(lb.url)}" alt="${esc(lb.alt)}" data-act="modal-cancel" title="Kolečkem přiblížit, tažením posunout, dvojklik zpět">
-    ${lb.note ? `<span class="lb-note tiny">${esc(lb.note)}</span>` : ''}<button type="button" class="btn btn-icon lb-x" data-act="modal-cancel" aria-label="Zavřít" data-autofocus>${icon('x')}</button></div>`; set({ modal: { type: 'custom', over: true, html } }); return html; }; // returns this viewer's identity
+// nav (optional) = { i, n, go(dir), busy }: arrows + "3 / 12" through a group of pictures; without it nothing changes.
+const lb = { url: '', alt: '', note: '', nav: null, req: 0 };
+const lbArrow = (dir, off) => `<button type="button" class="btn btn-icon lb-go ${dir < 0 ? 'is-prev' : 'is-next'}" data-act="lb-nav" data-arg="${dir}" data-k="lb-go${dir}" aria-label="${dir < 0 ? 'Předchozí fotka' : 'Další fotka'}" ${off ? 'disabled' : ''}>${icon(dir < 0 ? 'arrowL' : 'arrowR')}</button>`;
+const lbNav = v => (v ? `<div class="lb-nav">${lbArrow(-1, v.i <= 0)}<span class="lb-pos tnum" aria-label="Fotka ${v.i + 1} z ${v.n}">${v.i + 1} / ${v.n}</span>${lbArrow(1, v.i >= v.n - 1)}</div>` : '');
+if (!window.__lbKeys) {
+  window.__lbKeys = true;
+  document.addEventListener('keydown', e => {
+    const dir = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!dir || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !lb.nav || !ui.modal || ui.modal.html !== lb.html) return;
+    e.preventDefault(); lb.nav.go(dir);
+  });
+}
+export const lightbox = (url, alt, note = '', nav = null) => { Object.assign(lb, { url, alt, note, nav }); const html = () => `<div class="layer-back lb-back" data-act="modal-cancel"></div>
+  <div class="lightbox${lb.nav ? ' has-nav' + (lb.nav.busy ? ' is-busy' : '') : ''}" role="dialog" aria-modal="true" aria-label="${esc(lb.alt)}" data-el="nahled" data-layer>${lb.nav && !lb.url ? '<p class="lb-fail">Fotku se nepodařilo načíst.</p>' : `<img class="zoomable" src="${esc(lb.url)}" alt="${esc(lb.alt)}" data-act="modal-cancel" title="Kolečkem přiblížit, tažením posunout, dvojklik zpět">`}
+    ${lb.note ? `<span class="lb-note tiny">${esc(lb.note)}</span>` : ''}${lbNav(lb.nav)}<button type="button" class="btn btn-icon lb-x" data-act="modal-cancel" aria-label="Zavřít" ${lb.nav ? 'data-k="lb-x" ' : ''}data-autofocus>${icon('x')}</button></div>`; lb.html = html; set({ modal: { type: 'custom', over: true, html } }); return html; }; // returns this viewer's identity
 async function openPrint(el) {
   const item = el.dataset.arg, thumb = el.dataset.thumb, alt = el.title || 'Portrét', me = ++lb.req; // a later click wins
   const pv = thumb && data.signed ? await data.signed(thumb).catch(() => null) : null;
@@ -194,7 +205,9 @@ export default {
     </div>`;
   },
   layer: ({ r }) => (r.params[0] && r.params[0] !== 's' ? detail(r.params[0]) : ''),
+  shared: ['lb-nav'], // the fullscreen picture also opens over other screens
   act: {
+    'lb-nav': el => lb.nav?.go(Number(el.dataset.arg)),
     'o-stav': el => { ui.f.ordStav = el.dataset.arg; ui.f.ordersLimit = 40; go('objednavky'); set({}); },
     'o-reload': () => reload('order'),
     'o-mail': el => { ui.q.inbox = el.dataset.arg; go('inbox'); },

@@ -2,7 +2,7 @@
 // While zoomed (or right after a drag) a click on the picture does not close it.
 const Z = { s: 1, x: 0, y: 0, img: null, drag: null, moved: false };
 const apply = () => { if (!Z.img) return; Z.img.style.transform = `translate(${Z.x}px, ${Z.y}px) scale(${Z.s})`; Z.img.classList.toggle('is-zoomed', Z.s > 1.01); };
-const reset = img => { Object.assign(Z, { s: 1, x: 0, y: 0, img }); apply(); };
+const reset = img => { Object.assign(Z, { s: 1, x: 0, y: 0, img, drag: null }); apply(); };
 const target = e => e.target.closest?.('.lightbox img.zoomable');
 
 addEventListener('wheel', e => {

@@ -14,3 +14,6 @@
 .zl-errs li { align-items: center; gap: var(--s-3); }
 .zl-err-ph { display: flex; gap: 6px; }
 .zl-img.sm { width: 44px; aspect-ratio: 3 / 4; border-radius: 8px; }
+/* předchozí / další zákazník v hlavičce karty */
+.zl-steps { display: flex; flex: none; gap: 2px; }
+.zl-steps .btn { width: 44px; }
