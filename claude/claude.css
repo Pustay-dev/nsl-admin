@@ -1,0 +1,9 @@
+/* Potvrzení změny: co je teď a co bude. Dlouhý text se posouvá, nikdy nezkracuje. */
+.cl-udaje{margin-top:8px}
+.cl-udaje h2{font:600 13px var(--sans);color:var(--muted);margin:0 0 4px}
+.cl-udaje dl{margin:0;border-top:1px solid var(--line)}
+.cl-udaje dl>div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.cl-udaje dt{color:var(--muted);font-size:13px}
+.cl-udaje dd{margin:0;white-space:pre-line;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
+.cl-akce{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.cl-seznam{margin:0;padding-left:18px;display:grid;gap:6px}
