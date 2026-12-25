@@ -184,13 +184,14 @@ function files(list, draft, conv) {
 const canCompose = (m, ks) => WRITES && data.supportCompose && m.stav !== 'drafting' && m.email && !ks.some(k => ['pending', 'approved', 'sending', 'failed', 'needs_review'].includes(k.stav));
 function newForm(m, key = '', conv = null) {
   const f = nw()[m.id] ||= { open: false, subject: brandSubject(m.predmet, m.objednavka || conv?.objednavky?.[0]), body: '', hint: '', busy: '' };
-  if (!f.open) return `<div class="composer" data-el="nova-zprava">${conv ? tzPlan(conv) : ''}<div class="row wrap-row composer-foot">${(conv && tzBar(conv, '', m.id)) || `<span class="grow"></span>`}
+  if (!f.open) return `<div class="composer" data-el="nova-zprava">${conv && PHONE.matches ? tzTop(conv, '', m.id, false) : ''}${conv ? tzPlan(conv) : ''}<div class="row wrap-row composer-foot">${(conv && !PHONE.matches && tzBar(conv, '', m.id)) || `<span class="grow"></span>`}
     <button type="button" class="btn btn-primary" data-act="in-new" data-arg="${esc(m.id)}" data-k="in-new">${icon('plus', 18)}Napsat novou zprávu</button></div></div>`;
   return `<form class="composer" data-submit="in-new-send" data-arg="${esc(m.id)}" data-key="${esc(key)}" data-el="nova-zprava">
     <div class="subj-row"><input class="input input-sm" id="nw-subj" aria-label="Předmět" placeholder="Předmět" data-k="nw-subj" data-input="nw-subj" data-arg="${esc(m.id)}" value="${esc(f.subject)}" maxlength="300"></div>
+    ${conv && PHONE.matches ? tzTop(conv, '', m.id, !!f.body.trim()) : ''}
     ${editor('nw-body', f.body, `data-input="nw-body" data-arg="${esc(m.id)}" maxlength="8000"`, 'Zpráva zákazníkovi na ' + (m.email || ''))}
     ${conv ? tzPlan(conv) : ''}
-    <div class="row wrap-row composer-foot">${(conv && tzBar(conv, '', m.id)) || '<span class="grow"></span>'}
+    <div class="row wrap-row composer-foot">${(conv && !PHONE.matches && tzBar(conv, '', m.id)) || '<span class="grow"></span>'}
       <button type="button" class="btn btn-quiet" data-act="in-new-x" data-arg="${esc(m.id)}" ${f.busy ? 'disabled' : ''}>Zrušit</button>
       <button class="btn btn-primary" data-k="nw-send" ${f.body.trim() && f.subject.trim() && !f.busy ? '' : 'disabled'}>${icon('send', 18)}${f.busy === 'send' ? 'Odesílám…' : 'Odeslat'}</button></div>
   </form>`;
@@ -247,6 +248,15 @@ function tzBar(c, liveId, lastId) {
   const t = tz(c.key);
   return `<div class="tz-bar grow" data-el="tuzka-odpoved">${t.ask ? `<input class="input grow" form="tz-none" data-autofocus data-input="tz-note" data-arg="${esc(c.key)}" data-k="tz-note-${esc(c.key)}" value="${esc(t.note)}" maxlength="600" placeholder="Co má Tužka změnit? (nepovinné)">` : ''}
     <button type="button" class="btn" data-act="in-tz" data-arg="${esc(c.key)}" data-ids="${esc(c.ids.join(','))}" data-live="${esc(liveId || '')}" data-last="${esc(lastId)}" title="Tužka přepíše odpověď" aria-label="${t.busy ? 'Tužka píše' : t.ask ? 'Napsat znovu' : 'Přepsat'}" ${t.busy ? 'disabled aria-busy="true"' : ''}>${icon('spark', 18)}${t.busy ? 'Píšu…' : t.ask ? 'Napsat znovu' : 'Přepsat'}</button></div>`;
+}
+// Phone: the bottom bar is covered by the keyboard while writing, so Tužka has her own full-width row right above the letter.
+const PHONE = matchMedia('(max-width: 640px)');
+PHONE.addEventListener('change', () => set({}));
+function tzTop(c, liveId, lastId, hasText = true) {
+  if (!WRITES || !data.tuzkaMail) return '';
+  const t = tz(c.key), label = t.busy ? 'Tužka píše…' : !t.ask ? (hasText ? 'Přepsat od Tužky' : 'Napsat od Tužky') : hasText ? 'Napsat znovu' : 'Napsat';
+  return `<div class="tz-top" data-el="tuzka-odpoved">${t.ask ? `<textarea class="input" rows="2" data-input="tz-note" data-arg="${esc(c.key)}" data-k="tz-note-${esc(c.key)}" maxlength="600" aria-label="Pokyn pro Tužku" placeholder="${hasText ? 'Co má Tužka změnit?' : 'Co má Tužka napsat?'} (nepovinné)">${esc(t.note)}</textarea>` : ''}
+    <button type="button" class="btn" data-act="in-tz" data-arg="${esc(c.key)}" data-ids="${esc(c.ids.join(','))}" data-live="${esc(liveId || '')}" data-last="${esc(lastId)}" ${t.busy ? 'disabled aria-busy="true"' : ''}>${icon('spark', 18)}${label}</button></div>`;
 }
 // What the team knows about this order (by e-mail, or by the order number in the message or its subject).
 function noteBox(c, ms) {
@@ -320,11 +330,12 @@ function conversation(id, all) {
     ${live ? `<form class="composer" data-submit="in-approve" data-arg="${esc(liveMsg.id)}" data-draft="${esc(live.id)}" data-key="${esc(c.key)}" data-others="${esc(others.join(','))}" data-el="schvaleni-odpovedi">
       <div class="subj-row"><input class="input input-sm" id="in-subj" aria-label="Předmět" placeholder="Předmět" data-k="in-subj" data-input="in-subj" data-arg="${esc(live.id)}" value="${esc(e.subject)}" maxlength="300"></div>
       ${e.restored ? `<p class="muted tiny in-kept">Rozepsaná verze z tohoto zařízení. <button type="button" class="link" data-act="in-unkeep" data-arg="${esc(live.id)}">Vrátit koncept od Tužky</button></p>` : ''}
+      ${PHONE.matches ? tzTop(c, live.id, last.id, !!e.body.trim()) : ''}
       ${editor('in-body', e.body, `data-input="in-body" data-arg="${esc(live.id)}" maxlength="8000"`, 'Odpověď zákazníkovi')}
       ${(live.akce || []).filter(a => a.stav === 'proposed').length ? `<fieldset class="rv-checks"><legend class="sr">Navržené akce</legend>${live.akce.filter(a => a.stav === 'proposed').map(a => `<label class="check"><input type="checkbox" data-change="in-action" data-draft="${esc(live.id)}" data-arg="${esc(a.id)}" ${e.actions.includes(a.id) ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span>${esc(AKCE[a.druh] || a.druh)}${akceCastka(a)}</span></label>`).join('')}</fieldset>` : ''}
       ${data.supportUpload && (e.files.length || e.busy) ? `<div class="att-pick">${files(e.files, live.id)}${e.busy ? '<span class="muted small">Nahrávám…</span>' : ''}</div>` : ''}
       ${tzPlan(c)}
-      <div class="row composer-foot">${data.supportUpload ? `<label class="btn btn-icon foot-att${e.busy ? ' is-busy' : ''}" title="Přiložit obrázek" aria-label="Přiložit obrázek">${icon('plus', 18)}<input class="sr" type="file" accept="image/*,application/pdf" multiple data-change="in-file" data-draft="${esc(live.id)}" ${e.busy || e.sending || e.files.length >= 5 ? 'disabled' : ''}></label>` : ''}${tzBar(c, live.id, last.id) || ''}
+      <div class="row composer-foot">${data.supportUpload ? `<label class="btn btn-icon foot-att${e.busy ? ' is-busy' : ''}" title="Přiložit obrázek" aria-label="Přiložit obrázek">${icon('plus', 18)}<input class="sr" type="file" accept="image/*,application/pdf" multiple data-change="in-file" data-draft="${esc(live.id)}" ${e.busy || e.sending || e.files.length >= 5 ? 'disabled' : ''}></label>` : ''}${PHONE.matches ? '' : tzBar(c, live.id, last.id)}
         <button class="btn btn-primary" data-k="in-send" ${others.length ? `title="Označí jako odpovězené i ${others.length} další nevyřízené zprávy konverzace"` : ''} ${e.body.trim() && e.subject.trim() && !e.sending ? '' : 'disabled'} ${e.sending ? 'aria-busy="true"' : ''}>${icon('send', 18)}${e.sending ? 'Odesílám…' : 'Schválit a odeslat'}${(() => { const n = tz(c.key).kroky.filter(x => x.on && x.state !== 'done').length; return n ? ` + ${count(n, 'změna', 'změny', 'změn')}` : ''; })()}</button></div>
     </form>` : complete && canCompose(last, allDrafts) ? newForm(last, c.key, c) : `<div class="composer" data-el="odpoved">
       <div class="row wrap-row"><span class="muted small grow">${pending ? 'Odpověď odchází až po schválení člověkem. Schválit a odeslat ji zatím jde jen v současném adminu.' : 'Jen ke čtení.'}</span>

@@ -233,3 +233,8 @@ body:has(.page.inbox) .profit-pill { display: none; } /* podíl patří do Finan
 .sev-rows .grow > span, .sev-n > span:last-child { display: block; }
 .sev-n { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 640px) { .conv-sev { padding: 0 var(--s-4) var(--s-3); } .sev-pick .select { height: 44px; font-size: 16px; } }
+
+/* telefon: Tužka má vlastní řádek nad dopisem, spodní lištu při psaní zakryje klávesnice (Jakub 25. 12.) */
+.inbox .composer .tz-top { display: flex; flex-direction: column; gap: var(--s-2); }
+.inbox .composer .tz-top .btn { width: 100%; min-height: 44px; justify-content: center; border-color: transparent; border-radius: 14px; background: var(--flat); }
+.inbox .composer .tz-top .input { height: auto; min-height: 68px; padding: 11px 14px; line-height: 1.45; resize: none; }
