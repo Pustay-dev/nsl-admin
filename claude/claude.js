@@ -47,9 +47,11 @@ function Povoleni({ kdo }) {
     try { odejit(z.redirect_url ? 'https://claude.ai/' : (await auth({ action: 'deny' })).redirect_url); }
     catch (e) { setChyba(e.message); setBezi(false); }
   };
+  // Plný přístup má jen aplikace pro týmového Clauda. Každá jiná (Claude ve Slacku) vidí jen to, co celý tým, hlídá to claude_brana.
+  const spolecny = z && z.client && z.client.id !== '6bf24059-6121-4105-9fd3-92c56300f40b';
   return html`<${Ram} chyba=${chyba}>
-    <h1>Povolit Claudovi číst e‑shop?</h1>
-    <div class="muted small">Jsi přihlášený účet <b>${kdo}</b>. Claude uvidí data podle tvého účtu. Tímhle nic nezmění, změny se zapínají zvlášť. Povolení platí 90 dní.</div>
+    <h1>${spolecny ? 'Povolit Claudovi ve Slacku číst e‑shop?' : 'Povolit Claudovi číst e‑shop?'}</h1>
+    <div class="muted small">Jsi přihlášený účet <b>${kdo}</b>. ${spolecny ? 'Každý ve Slacku se přes něj dostane k výrobě, stylům, reklamám, produktům a automatizacím. Zákazníky ani peníze neuvidí a nic nezmění.' : 'Claude uvidí data podle tvého účtu. Tímhle nic nezmění, změny se zapínají zvlášť.'} Povolení platí 90 dní.</div>
     <div class="muted small">Pokračuj jen tehdy, když jsi připojení před chvílí spustil(a) v Claudovi ty.</div>
     <button class="btn primary" style="justify-content:center" disabled=${!z || bezi} onClick=${povolit}>${bezi ? 'Povoluju…' : 'Povolit'}</button>
     <button class="btn ghost" style="justify-content:center" disabled=${!z || bezi} onClick=${odmitnout}>Nepovolit</button>
