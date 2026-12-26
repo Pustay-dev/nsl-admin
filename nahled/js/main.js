@@ -65,7 +65,7 @@ const NAV = [
       { id: 'gls', label: 'Zásilky', icon: 'truck', key: 'l' },
     ] },
     { id: 'objednavky', label: 'Objednávky', icon: 'box', key: 'o' },
-    { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' }, // z Další sem 26. 12.: včera nejotevíranější stránka, 12 otevření
+    { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' }, // z Další sem 26. 12.: za 24 h 14 otevření, víc jen Zprávy
     { id: 'zed', label: 'Zeď', icon: 'grid', key: 'w' }, // vlastní položka (Jakub 25. 12.: „ztratila se nám wall“, byla schovaná v Další → Ohlasy)
   ] },
   { group: 'Tým', items: [
