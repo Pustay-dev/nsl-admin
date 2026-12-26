@@ -65,6 +65,7 @@ const NAV = [
       { id: 'gls', label: 'Zásilky', icon: 'truck', key: 'l' },
     ] },
     { id: 'objednavky', label: 'Objednávky', icon: 'box', key: 'o' },
+    { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' }, // z Další sem 26. 12.: včera nejotevíranější stránka, 12 otevření
     { id: 'zed', label: 'Zeď', icon: 'grid', key: 'w' }, // vlastní položka (Jakub 25. 12.: „ztratila se nám wall“, byla schovaná v Další → Ohlasy)
   ] },
   { group: 'Tým', items: [
@@ -78,7 +79,6 @@ const NAV = [
     { id: 'kalendar', label: 'Kalendář', icon: 'calendar', key: 'j' },
   ] },
   { group: 'Další', fold: true, closed: true, cls: 'nav-more', items: [
-    { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' },
     { id: 'zpetna-vazba', label: 'Ohlasy', icon: 'star', tabs: [
       { id: 'zpetna-vazba', label: 'Recenze', icon: 'star', key: 'r', count: () => (LIVE ? peek('feedback')?.counts?.pending || 0 : 0) },
       { id: 'videa', label: 'Videa', icon: 'play', key: 'q', count: () => (LIVE ? peek('qr-videos')?.counts?.pending || 0 : 0) },
@@ -345,7 +345,7 @@ document.addEventListener('input', e => {
 document.addEventListener('submit', e => { const f = e.target.closest('[data-submit]'); if (f) { e.preventDefault(); dispatch(f.dataset.submit, f, e); } });
 
 // drag & drop (focus board)
-document.addEventListener('dragstart', e => { const el = e.target.closest('[data-drag]'); if (!el) return; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', el.dataset.drag); el.classList.add('dragging'); });
+document.addEventListener('dragstart', e => { const el = e.target.closest?.('[data-drag]'); if (!el) return; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', el.dataset.drag); el.classList.add('dragging'); });
 document.addEventListener('dragend', e => { e.target.closest?.('[data-drag]')?.classList.remove('dragging'); document.querySelectorAll('.drop-before,.drop-after').forEach(x => x.classList.remove('drop-before', 'drop-after')); });
 document.addEventListener('dragover', e => {
   const el = e.target.closest('[data-drag]'); if (!el) return; e.preventDefault();

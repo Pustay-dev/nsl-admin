@@ -80,11 +80,12 @@ const errName = r => (r && typeof r === 'object' && r.name) || 'js';
 if (WRITES && data.eventsLog) {
   addEventListener('click', e => {
     const t = e.target instanceof Element ? e.target : null; if (!t || !cur) return;
+    if (t.matches('img.zoomable.is-zoomed') || (e.defaultPrevented && t.matches('img.zoomable'))) return; // přiblížená fotka (nebo konec tažení, zoom.js): klik nic nezavírá
     const now = performance.now();
     clicks = [...clicks.filter(c => now - c.at < 700), { at: now, x: e.clientX, y: e.clientY }];
     const actEl = t.closest('[data-act]'), name = actEl?.dataset.act || t.closest('[data-el]')?.dataset.el || '';
-    if (clicks.length >= 3 && clicks.every(c => Math.abs(c.x - e.clientX) < 30 && Math.abs(c.y - e.clientY) < 30)) { push('rage', name); clicks = []; return; }
-    if (actEl?.dataset.act === 'modal-cancel') return push('close', document.querySelector('#layer [data-layer]')?.dataset.el || '');
+    if (clicks.length >= 3 && !/^(lb-nav|zl-step)$/.test(name) && clicks.every(c => Math.abs(c.x - e.clientX) < 30 && Math.abs(c.y - e.clientY) < 30)) { push('rage', name); clicks = []; return; }
+    if (actEl?.dataset.act === 'modal-cancel') return push('close', [...document.querySelectorAll('#layer [data-layer]')].pop()?.dataset.el || ''); // zavírá se vrchní okno
     if (t.closest('a,button,input,select,textarea,label,summary,[data-act],[role=button],[contenteditable]')) { push('click', name, firstClick ? undefined : now - navAt); firstClick = true; return; }
     if (getComputedStyle(t).cursor === 'pointer') push('dead', name); // vypadá klikatelně, ale nic nedělá
   }, { capture: true, passive: true });
