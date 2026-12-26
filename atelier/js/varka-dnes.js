@@ -18,6 +18,7 @@ const D = (ui.f.vd ||= { st: 'idle', d: null, err: '', off: {}, force: {}, open:
 const isSent = i => (i.reasons || []).includes('už předáno tiskárně');
 const split = o => (o.items || []).some(isSent) && waiting(o).length > 0; // část odešla, zbytek patří do nové objednávky
 const waiting = o => (o.items || []).filter(i => !isSent(i));
+const shown = o => [...waiting(o), ...(o.items || []).filter(isSent)]; // pořadí na obrazovce: čekající, pak odeslané
 // Důvody lidsky. Co už říká štítek nebo zpráva zákazníka, se neopakuje.
 const WHY = [[/^podržená/, ''], [/^už předáno/, ''], [/^zákazník psal/, ''], [/^mail tiskárně/, ''], [/^stav (submitted|fulfilled)/, ''],
   [/^stav blocked/, 'Portrét je zablokovaný a čeká na opravu'], [/^stav queued/, 'Tiskový soubor se ještě připravuje'], [/^běží AI oprava/, 'Portrét se právě opravuje'],
@@ -178,7 +179,7 @@ function focus(o) {
       <div class="vd-f-stage">
         <button type="button" class="vd-f-img" data-act="vd-zoom" data-arg="${esc(it?.id || '')}" title="Otevřít tiskový soubor na celou obrazovku" ${it ? '' : 'disabled'}>${u ? `<img src="${esc(u)}" alt="Portrét ${esc(o.name)}">` : '<span class="vd-ph"></span>'}<span class="vd-f-zoom">${icon('search', 16)}</span></button>
         ${it ? `<div class="vd-f-cap">${esc(String(it.size || '').replace('x', ' × '))}${it.size ? NB + 'cm' : ''} ${pcode(D.codes?.[it.id])}${isSent(it) ? '<span class="vd-pill">Už odesláno</span>' : ''}</div>` : ''}
-        ${its.length > 1 ? `<div class="vd-f-strip">${[...waiting(o), ...its.filter(isSent)].map(i => `<button type="button" class="vd-f-th ${i.id === it?.id ? 'is-on' : ''} ${isSent(i) ? 'is-sent' : ''}" ${isSent(i) ? 'title="Už odesláno"' : ''} data-act="vd-pick" data-order="${esc(o.order)}" data-arg="${esc(i.id)}" aria-label="Portrét ${esc(D.codes?.[i.id] || '')} ${esc(i.size || '')}">${img(i.id, 'vd-mini')}</button>`).join('')}</div>` : ''}
+        ${its.length > 1 ? `<div class="vd-f-strip">${shown(o).map(i => `<button type="button" class="vd-f-th ${i.id === it?.id ? 'is-on' : ''} ${isSent(i) ? 'is-sent' : ''}" ${isSent(i) ? 'title="Už odesláno"' : ''} data-act="vd-pick" data-order="${esc(o.order)}" data-arg="${esc(i.id)}" aria-label="Portrét ${esc(D.codes?.[i.id] || '')} ${esc(i.size || '')}">${img(i.id, 'vd-mini')}</button>`).join('')}</div>` : ''}
       </div>
       <div class="vd-side" data-el="tuzka-varka">
         ${why(o).length && !o.clean ? `<ul class="vd-why">${why(o).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
@@ -205,16 +206,26 @@ function grid(clean, cur) {
       <span class="vd-o-imgs">${(o.items || []).map(i => `<button type="button" class="vd-o-pic" data-act="vd-pick" data-order="${esc(o.order)}" data-arg="${esc(i.id)}" title="Otevřít portrét ${esc(D.codes?.[i.id] || '')}">${img(i.id, 'vd-mini')}</button>`).join('')}</span></div>`).join('')}</div>`;
 }
 
-// Fullscreen like everywhere else (wheel zoom, Esc): preview at once, then the print file.
-let zoomReq = 0;
-async function zoom(id) {
-  const o = (D.d?.orders || []).find(x => (x.items || []).some(i => i.id === id)), it = o?.items.find(i => i.id === id); if (!it) return;
-  const alt = `${o.name} · ${D.codes?.[id] || ''}`, pv = thumb(id);
-  const me = ++zoomReq, mine = pv ? lightbox(pv, alt, 'Načítám tiskový soubor…') : null;
-  const u = data.printUrl ? await data.printUrl(id).catch(() => null) : null;
-  if (me !== zoomReq || (pv && ui.modal?.html !== mine)) return; // closed or replaced meanwhile (another portrait, invoice…)
-  if (u) lightbox(u, alt, `Tiskový soubor · ${String(it.size || '').replace('x', ' × ')} cm`);
-  else if (pv) lightbox(pv, alt, 'Tiskový soubor se nepodařilo načíst, je to náhled.');
+// Fullscreen like everywhere else (wheel or pinch zoom, Esc): preview at once, then the print file.
+// Šipky vedou přes všechny portréty v pořadí na obrazovce (26. 12.: tým otevíral portréty po jednom). Jde se podle id, seznam se mezitím může obnovit.
+const portraits = () => { const os = D.d?.orders || []; return [...os.filter(o => !o.clean), ...os.filter(o => o.clean)].flatMap(o => shown(o).map(it => ({ o, it, id: it.id }))); };
+let zoomReq = 0, zoomNav = null; // zoomNav = šipky právě otevřeného okna
+async function zoom(id, step = false) {
+  const list = portraits(), k = list.findIndex(x => x.id === id); if (k < 0) return;
+  const { o, it } = list[k], alt = [o.name, D.codes?.[id]].filter(Boolean).join(' · '), me = ++zoomReq;
+  const go = dir => {
+    const now = portraits().map(x => x.id), at = now.indexOf(id);
+    const to = at >= 0 ? now[at + dir] : (dir > 0 ? list.slice(k + 1) : list.slice(0, k).reverse()).find(x => now.includes(x.id))?.id; // portrét mezitím odešel: nejbližší další
+    if (to) zoom(to, true);
+  };
+  const nav = list.length > 1 || step ? { i: k, n: list.length, busy: false, go } : null;
+  const show = (u, note) => { if (step) { D.open = o.order; D.pick = id; } zoomNav = nav; lightbox(u, alt, `${alt} · ${note}`, nav); }; // po zavření je v panelu naposledy prohlížený
+  if (thumb(id)) show(thumb(id), 'Načítám tiskový soubor…');
+  else if (step) { Object.assign(zoomNav, nav, { busy: true }); set({}); } // bez náhledu: starý portrét ztmavne, než přijde nový
+  const was = ui.modal, u = data.printUrl ? await data.printUrl(id).catch(() => null) : null;
+  if (me !== zoomReq || ui.modal !== was) return; // closed or replaced meanwhile (another portrait, invoice…)
+  if (u) show(u, `Tiskový soubor${it.size ? ` · ${String(it.size).replace('x', `${NB}×${NB}`)}${NB}cm` : ''}`);
+  else if (thumb(id) || step) show(thumb(id) || '', thumb(id) ? 'Tiskový soubor se nepodařilo načíst, je to náhled.' : 'Portrét se nepodařilo otevřít.');
   else toast('Portrét se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' });
 }
 

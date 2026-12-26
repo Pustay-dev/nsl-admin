@@ -650,6 +650,7 @@ td.neg { color: var(--bad); }
 .o-th:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
 @media (max-width: 700px) { .o-th { width: 34px; height: 48px; } }
 .lb-note { position: fixed; left: 12px; top: 18px; color: #fff; opacity: .85; pointer-events: none; }
+.has-nav .lb-note { top: 14px; max-width: calc(100vw - 84px); padding: 4px 12px; border-radius: var(--r-card, 14px); background: rgba(14, 10, 26, .6); opacity: 1; font-size: var(--fs-14); } /* čitelný i nad přiblíženou fotkou, nezasahuje pod křížek */
 .composer-foot { align-items: center; }
 .composer-foot .tz-bar { min-width: 0; }
 
