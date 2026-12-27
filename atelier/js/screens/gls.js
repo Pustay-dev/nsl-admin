@@ -26,7 +26,8 @@ const bucket = x => {
   return 'ceka';
 };
 // Proč zásilka vázne, česky a s počtem dní. Prázdné = všechno běží. Počty dní jsou odhad, mění se tady.
-const DNI = { bez: 5, ceka: 4, cesta: 4 };
+// Déle než `stare` dní bez čísla = nejspíš dávno dorazily, jen k nim číslo nikdy nepřišlo: zůstávají v seznamu, ale až na konci.
+const DNI = { bez: 5, ceka: 4, cesta: 4, stare: 21 };
 const dnu = t => (t ? Math.max(0, daysAgo(Date.parse(t))) : 0), dny = n => count(n, 'den', 'dny', 'dní');
 const PROC = { ATTEMPTED_DELIVERY: 'Kurýr nikoho nezastihl', DELAYED: 'GLS hlásí zpoždění', FAILURE: 'GLS balík nedokázalo doručit', NOT_DELIVERED: 'Nedoručeno', CANCELED: 'Zásilka je u GLS zrušená', LABEL_VOIDED: 'Štítek GLS byl zrušen' };
 const vazne = x => { const p = proc(x); return p && !p.slabe ? p : null; };
@@ -35,7 +36,7 @@ function proc(x) {
   if (b === 'problem') return { v: 0, proc: (PROC[x.status] || 'Problém') + kdy, delat: 'Podívejte se na stav u GLS a ozvěte se zákazníkovi.' };
   if (b === 'doruceno') return x.items_no_gls && dnu(x.gls_at) >= DNI.bez ? { v: 2, proc: `Doručeno, ale ${x.items_no_gls} ks nemá číslo GLS`, delat: 'Zeptejte se tiskárny na zbytek objednávky.' } : null;
   if (x.hold) return { v: 1, proc: 'Objednávka je pozastavená', delat: 'Zjistěte proč, než balík odejde nebo se vrátí.' };
-  if (b === 'bez') { const d = dnu(x.submitted_at); return d >= DNI.bez ? { v: 1, proc: `${dny(d)} od předání do tisku a pořád bez čísla GLS`, delat: 'Zeptejte se tiskárny, jestli balík odešel.' } : null; }
+  if (b === 'bez') { const d = dnu(x.submitted_at); return d >= DNI.bez ? { v: d > DNI.stare ? 4 : 1, proc: `${dny(d)} od předání do tisku a pořád bez čísla GLS`, delat: 'Zeptejte se tiskárny, jestli balík odešel.' } : null; }
   if (b === 'cesta') { const d = dnu(x.event_at || x.in_transit_at); return d >= DNI.cesta ? { v: 1, proc: `${dny(d)} bez pohybu`, delat: 'Ověřte stav přímo u GLS, klikněte na číslo.' } : null; }
   const d = dnu(x.gls_at || x.submitted_at); // u českých zásilek Shopify často nedostane nic, i když balík dorazil: ukázat ano, ale mezi váznoucí nepočítat
   return d >= DNI.ceka ? { v: 3, slabe: true, proc: `Číslo má ${dny(d)}, ale GLS o balíku nic nehlásí`, delat: 'Ověřte stav přímo u GLS, klikněte na číslo.' } : null;

@@ -15,6 +15,12 @@ const starDotisk = c => (a, ctx) => { const o = structuredClone(zaklad.admin_mge
 const hlasky = t => t.page.evaluate(() => { window.__t = []; new MutationObserver(() => { const x = document.getElementById('toasts').innerText.trim(); if (x) window.__t.push(x); }).observe(document.getElementById('toasts'), { childList: true, subtree: true }); });
 
 export const testy = {
+  'zásilky: měsíc staré bez čísla GLS nezakryjí čerstvé potíže': async ({ open, eq, ok }) => {
+    const stary = (x, n, dni) => ({ ...x, id: '99' + n, name: '#10' + n, numbers: [], items_no_gls: 1, status: null, delivered_at: null, in_transit_at: null, event_at: null, hold: false, submitted_at: new Date(Date.now() - dni * 864e5).toISOString() });
+    const t = await open({ route: 'gls', rpc: { admin_gls_board: (a, c) => { const b = structuredClone(zaklad.admin_gls_board(a, c)); const x = b.rows[0]; b.rows.unshift(stary(x, 33, 30), stary(x, 34, 29)); return b; } } });
+    await t.page.waitForSelector('[data-el="gls-radek"]'); const r = await t.page.locator('[data-el="gls-radek"]').allInnerTexts();
+    ok(r.length > 2, 'málo řádků'); ok(!/#1033|#1034/.test(r[0]), 'nahoře je měsíc stará'); ok(/#1034/.test(r.at(-1)), 'staré nejsou na konci'); await t.close();
+  },
   'dvojklik ani držený Enter várku neodešle, jedno potvrzení ji pošle jednou': async ({ open, eq, ok }) => {
     const t = await open({ route: 'tisk', delay: { admin_mge_enqueue: 500 } });
     await vyber(t, 2);

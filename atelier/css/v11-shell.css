@@ -74,3 +74,6 @@ body:has(.gate) .wheel-root, body:has(.gate) .data-pruh, body:has(.gate) .wed-ro
 
 /* Úzká lišta (tablet) se nevejde na výšku: připomínka „?“ jede s menu, přilepená dole zakrývala Provoz. */
 @media (max-width: 1024px) and (min-width: 641px) { .rail .nav-foot { position: static; } }
+
+/* Úzká levá lišta: třímístné číslo leželo přes ikonu. */
+@media (min-width: 641px) and (max-width: 1024px) { .rail .nav-item .nav-count, .rail .nav-item[aria-current="page"] .nav-count { top: -1px; right: -3px; min-width: 0; height: 16px; padding: 0 4px; background: var(--paper); } }
