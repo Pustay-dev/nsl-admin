@@ -276,8 +276,8 @@ export function detail(id, close = '#/objednavky') {
         <div class="item-txt"><div class="row wrap-row"><b>${esc(MATERIAL[i.material] || i.material || 'Portrét')}${i.rozmer_cm ? ' ' + esc(String(i.rozmer_cm).replace('x', ' × ')) + NB + 'cm' : ''}</b>${pcode(i.kod)}${stavKusu(o, i)}${i.platba && i.platba !== 'paid' ? `<span class="badge bad">${i.platba === 'refunded' ? 'Vráceno' : 'Platba zrušena'}</span>` : ''}</div>
         <div class="muted small">Kontrola: ${esc(QC[i.qc] || i.qc || '—')} · tiskový soubor ${i.tiskovy_soubor ? 'připraven' : 'chybí'}${i.revize > 1 ? ' · revize ' + i.revize : ''}${i.original_px && i.original_px !== 'x' ? ' · originál ' + esc(i.original_px.replace('x', ' × ')) + NB + 'px' : ''}</div>
         ${i.predano_tiskarne ? `<div class="muted small">Předáno tiskárně ${tShort(i.predano_tiskarne)} · ${i.gls ? 'GLS ' + esc(i.gls) : 'číslo GLS zatím není'}</div>` : ''}
-        ${i.pozadavek_na_upravu ? `<div class="note">${icon('return', 18)}<p><b>Žádost o úpravu:</b> ${esc(i.pozadavek_na_upravu)}</p></div>` : ''}
-        ${i.duvod && !i.hold ? `<div class="muted small">Poznámka z kontroly: ${esc(DUVOD[i.duvod] || i.duvod)}</div>` : ''}</div></li>`; };
+        ${i.duvod && !i.hold ? `<div class="muted small">Poznámka z kontroly: ${esc(DUVOD[i.duvod] || i.duvod)}</div>` : ''}</div>
+        ${i.pozadavek_na_upravu ? `<div class="note">${icon('return', 18)}<p><b>Žádost o úpravu:</b> ${esc(i.pozadavek_na_upravu)}</p></div>` : ''}</li>`; };
   const kde = kdeJe(o, items);
   const portrety = `<div class="od-portrety"><h3 class="sr">${count(items.length, 'portrét', 'portréty', 'portrétů')}</h3>
       <ul class="items">${items.map(polozka).join('')}</ul></div>`;

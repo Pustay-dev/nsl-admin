@@ -21,7 +21,7 @@
 .dnes .hori-vic { margin-top: 4px; }
 .dnes .hori-vic .i { transition: transform var(--t) var(--ease); } .dnes .hori-vic[aria-expanded="true"] .i { transform: rotate(180deg); }
 .dnes .note { flex-wrap: wrap; } .dnes .note > p { flex: 1 1 220px; min-width: 0; }
-.dnes .a-hori > .note, .dnes .a-focus > .note { margin-bottom: var(--s-3); }
+.dnes .a-hori > .note, :is(.dnes, .fi) .a-focus > .note { margin-bottom: var(--s-3); }
 
 button.flow-row { flex: 1 1 300px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .dnes .flow-meta { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
@@ -30,7 +30,7 @@ button.flow-row { flex: 1 1 300px; border: 0; background: none; font: inherit; c
 .adr-zprava { white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
 
 /* nejmenší písmo 12 px (požadavek Jakuba) */
-.dnes .task .avs .av, .dnes .av-toggle .av, .dnes .cap-row .av { font-size: 12px; }
+:is(.dnes, .fi) .task .avs .av, :is(.dnes, .fi) .av-toggle .av, .dnes .cap-row .av { font-size: 12px; }
 .dnes .cap-tag { font-size: 12px; height: 20px; }
 .dnes .a-zisk :is(text, span, small) { font-size: max(12px, 1em); }
 
@@ -69,15 +69,15 @@ button.flow-row { flex: 1 1 300px; border: 0; background: none; font: inherit; c
   .dnes .flow-li.is-open .flow-tools { display: flex; order: 4; flex: 1 0 100%; padding: 0 0 10px 50px; gap: 8px; }
 
   /* Úkoly: název dostane místo, připnutí a smazání pod třemi tečkami; pořadí se mění podržením řádku */
-  .dnes .task { flex-wrap: wrap; gap: 0 4px; }
-  .dnes .task .grip, .dnes .task .grip-sp { display: none; }
-  .dnes .task .check { flex: 1 1 0; min-height: 44px; }
-  .dnes .task .task-vic { min-width: 44px; min-height: 44px; margin-right: -8px; }
-  .dnes .task .task-tools { display: none; }
-  .dnes .task.is-open .task-tools { display: flex; flex: 1 0 100%; padding: 0 0 8px 34px; gap: 8px; }
-  .dnes .task.is-open .task-tools .btn { width: auto; min-height: 44px; padding: 0 12px; gap: 6px; }
-  .dnes .task-new { flex-wrap: wrap; } .dnes .task-new .input { flex: 1 1 calc(100% - 60px); order: 1; } .dnes .task-new .btn { order: 2; } .dnes .task-new .who { order: 3; gap: 8px; }
-  .dnes .task-new .av-toggle { margin-left: 0; }
+  :is(.dnes, .fi) .task { flex-wrap: wrap; gap: 0 4px; }
+  :is(.dnes, .fi) .task .grip, :is(.dnes, .fi) .task .grip-sp { display: none; }
+  :is(.dnes, .fi) .task .check { flex: 1 1 0; min-height: 44px; }
+  :is(.dnes, .fi) .task .task-vic { min-width: 44px; min-height: 44px; margin-right: -8px; }
+  :is(.dnes, .fi) .task .task-tools { display: none; }
+  :is(.dnes, .fi) .task.is-open .task-tools { display: flex; flex: 1 0 100%; padding: 0 0 8px 34px; gap: 8px; }
+  :is(.dnes, .fi) .task.is-open .task-tools .btn { width: auto; min-height: 44px; padding: 0 12px; gap: 6px; }
+  :is(.dnes, .fi) .task-new { flex-wrap: wrap; } :is(.dnes, .fi) .task-new .input { flex: 1 1 calc(100% - 60px); order: 1; } :is(.dnes, .fi) .task-new .btn { order: 2; } :is(.dnes, .fi) .task-new .who { order: 3; gap: 8px; }
+  :is(.dnes, .fi) .task-new .av-toggle { margin-left: 0; }
 
   .dnes .a-kpi.is-sama { padding-block: 14px; } .dnes .is-sama .kpi-top .kpi-ico { display: none; } .dnes .is-sama .kpi-sub { padding-left: 0; margin: 0; } .dnes .is-sama .kpi-value { font-size: 28px; }
   .dnes-penize { width: 100%; justify-content: center; min-height: 48px; }
