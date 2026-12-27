@@ -149,6 +149,7 @@ export const testy = {
       const { page: p, close, errors } = await open({ device, route: 'firma', wait: 1500 }), cile = await p.$$eval('.fi-dlazdice a', l => l.map(a => a.getAttribute('href')));
       for (const c of ['finance', 'chat', 'tuzka', 'navrhy', 'kalendar', 'zakaznici', 'zed', 'zpetna-vazba', 'videa', 'mini', 'provoz', 'styly', 'kukatko', 'zalohy']) ok(cile.includes('#/' + c), 'chybí ' + c);
       const orez = await p.$$eval('.fi-dlazdice > *', l => l.filter(e => [...e.querySelectorAll('b, small')].some(x => x.scrollWidth > x.clientWidth + 1) || e.getBoundingClientRect().right > innerWidth).map(e => e.textContent.trim().slice(0, 30))); eq(orez, [], device + ': nevejde se');
+      const uzke = await p.$$eval('.task-title', l => l.filter(e => e.getBoundingClientRect().width < 110 && e.getBoundingClientRect().height > 60).map(e => e.textContent.trim().slice(0, 30))); eq(uzke, [], device + ': úkol nemá místo');
       if (device === 'iPhone SE') for (const c of cile) { await p.evaluate(x => { location.hash = x; }, c); await p.waitForTimeout(500); ok(await p.$('#main h1'), c + ' je bez nadpisu'); ok(!/nepodařilo zobrazit/.test(await p.textContent('#main')), c + ' spadla'); }
       await p.evaluate(() => { location.hash = '#/firma'; }); await p.waitForTimeout(400); await p.click('[data-el="pripominka-tlacitko"]'); await p.waitForTimeout(400); ok(await p.$('#layer [data-layer]'), device + ': připomínka se neotevřela'); eq(errors, [], 'chyby'); await close();
     }

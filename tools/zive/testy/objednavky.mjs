@@ -170,6 +170,6 @@ export const testy = {
   'telefon: všechny stavy a tlačítka na displeji a na palec': async ({ open, eq }) => {
     const t = await otevri(open, { device: 'iPhone SE' }); await ceka(t, '.ob-karta');
     const male = sel => t.page.evaluate(s => [...document.querySelectorAll(s)].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.height < 43.5 || r.width < 43.5 || r.right > innerWidth + 1 || r.left < -1); }).map(e => e.className + ' ' + e.textContent.trim().slice(0, 20)), sel);
-    eq(await male('.orders button:not(.chip), .orders a:not(.row-link), .orders .ob-karta, .orders input'), [], 'seznam'); // stavy jsou v posuvném řádku, ty za okraj smějí await t.go('objednavky/3440', 900); eq(await male('.drawer button:not(.pcode), .drawer .btn, .o-facts a'), [], 'detail');
+    eq(await male('.orders button:not(.chip), .orders a:not(.row-link), .orders .ob-karta, .orders input'), [], 'seznam'); // stavy jsou v posuvném řádku, ty za okraj smějí for (const o of ['3485', '3440']) { await t.go('objednavky/' + o, 900); eq(await t.page.evaluate(() => [...document.querySelectorAll('.od, .od-vse > *, .ob-cesta, .od-portrety .note')].filter(e => e.getBoundingClientRect().right > innerWidth - 8 || e.getBoundingClientRect().width < 200).map(e => e.className)), [], 'detail ' + o + ' se nevejde'); } eq(await male('.drawer button:not(.pcode), .drawer .btn, .o-facts a'), [], 'detail');
   },
 };
