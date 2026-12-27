@@ -180,7 +180,7 @@ body:has(.nahled-pruh) { --vyska: calc(100dvh - 74px - 22px - 62px - var(--spod)
 @media (max-width: 640px) { .main .zed:not(.fs) { height: calc(100dvh - 74px - var(--spod)); } }
 .ct { position: relative; }
 .nav-count { flex: none; margin-left: auto; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; display: inline-grid; place-items: center; font: 900 13px/1 var(--font-text); font-variant-numeric: tabular-nums; background: var(--zluta); color: var(--na-zlute); }
- .ct-emo { background: rgb(0 0 0 / .24); color: #fff; }
+:root[data-theme] .ct-emo { background: rgb(0 0 0 / .24); color: #fff; }
 .main .jede:is(.kal-d, .kal-key) { background: color-mix(in srgb, #5fe0a0 42%, var(--pole)); color: #fff; }
 .main .nejede:is(.kal-d, .kal-key) { background: #ff8a75; color: var(--inkoust); }
 .main .omezene:is(.kal-d, .kal-key) { background: var(--zluta); color: var(--na-zlute); }

@@ -83,9 +83,9 @@ function uvod(f) {
   return `<div class="uk-start" data-el="prace-uvod">
     <div class="uk-uvod"><h1>${greet(new Date().getHours())}. ${n ? `Čeká na tebe ${count(n, 'věc', 'věci', 'věcí')}.` : nic ? 'Nic na tebe nečeká.' : f.nacitam.length ? 'Zjišťuji, co je potřeba…' : 'Něco se nenačetlo.'}</h1>
       <p class="slabe">${n ? 'Ukážu ti je po jedné, od nejdůležitější.' : nic ? 'Nové portréty a zprávy se tu objeví samy.' : ''}</p>
-      ${kusy.length ? `<div class="dnes-druhy" role="group" aria-label="Začít od">${kusy.map(([k, x]) => `<a class="dk-${k}" href="#/prace/${k}" data-el="druh-${k}"><span>${icon(DRUH[k][1], 28)}</span><b>${x}</b><small>${DRUH[k][0]}</small></a>`).join('')}</div>` : ''}
       ${f.chyby.length ? `<p class="uk-pozor" role="alert">${icon('alert', 20)}<span><b>Nenačetlo se: ${f.chyby.map(c => esc(c.co)).join(', ')}.</b> Seznam může být neúplný. <button type="button" class="link" data-act="pr-znovu">Zkusit znovu</button></span></p>` : ''}
       <div class="uk-zacit">${n ? `<a class="tl ano" href="#/prace/jede" data-el="zacit" data-k="pr-zacit">${P.hotovo ? 'Pokračovat' : 'Začít'}</a>` : ''}</div>
+      ${kusy.length ? `<div class="dnes-druhy" role="group" aria-label="Začít od">${kusy.map(([k, x]) => `<a class="dk-${k}" href="#/prace/${k}" data-el="druh-${k}"><span>${icon(DRUH[k][1], 28)}</span><b>${x}</b><small>${DRUH[k][0]}</small></a>`).join('')}</div>` : ''}
       <p class="slabe small">${[f.odlozeno && `${count(f.odlozeno, 'věc čeká', 'věci čekají', 'věcí čeká')} do zítra. <button type="button" class="link" data-act="pr-vratit">Vrátit</button>`, st?.samy && st.auto && `${count(st.samy, 'objednávka odejde', 'objednávky odejdou', 'objednávek odejde')} do tisku ${st.samy === 1 ? 'sama' : 'samy'}.`].filter(Boolean).join(' ')}</p>
     </div>
     ${obr.length ? `<div class="vejir" aria-hidden="true">${obr.map((u, i) => `<img src="${esc(u)}" alt="" data-css="--i:${(i - (obr.length - 1) / 2).toFixed(1)}">`).join('')}</div>` : ''}
