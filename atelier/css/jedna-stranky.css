@@ -35,6 +35,7 @@
 .orders .ob-hled .o-q-x { right: 10px; color: #1d2b44; }
 .main .orders .status-chips { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 0; }
 @media (max-width: 640px) { .main .orders .status-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 12px; padding: 2px 16px 6px; } .orders .status-chips .chip { flex: none; } }
+@media (max-width: 640px) { .ob-hlava .slabe { font-size: 16px; margin-top: 6px; } .page.orders { gap: 16px; } .main .ob-karta .o-th { width: 60px; height: 90px; } .main .orders .ob-hled .input { min-height: 58px; } }
 .ob-karty { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
 .ob-karta { display: flex; gap: 16px; align-items: center; padding: 12px; border-radius: 22px; background: rgb(255 255 255 / .1); box-shadow: 0 5px 0 rgb(0 0 0 / .2); cursor: pointer; transition: transform .08s, box-shadow .08s, background-color .15s; min-width: 0; }
 .ob-karta:hover { background: rgb(255 255 255 / .15); } .ob-karta:active:not(:has(button:active)) { transform: translateY(5px); box-shadow: 0 0 0 rgb(0 0 0 / .2); }

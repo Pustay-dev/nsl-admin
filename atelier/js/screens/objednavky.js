@@ -358,7 +358,7 @@ export default {
           <span class="ob-stav">${stavBadge(s)}${more.length ? `<small class="slabe">+ ${more.map(x => esc((STAV[x] || [x])[0].toLowerCase())).join(', ')}</small>` : ''}${fl}</span>
           ${zakaz ? `<div class="ob-tisk">${printer(o, now)}</div>` : ''}</div></li>`; };
     return `<div class="page orders${q ? ' is-q' : ''}">
-      ${head(`${count(open, 'objednávka je', 'objednávky jsou', 'objednávek je')} na cestě k zákazníkovi. Starší najdeš hledáním.`)}
+      ${head(`${count(open, 'objednávka je', 'objednávky jsou', 'objednávek je')} na cestě k${NB}zákazníkovi.<span class="m-hide"> Starší najdeš hledáním.</span>`)}
       <label class="ob-hled search"><span class="sr">Hledat objednávky</span><input class="input" data-search data-input="q" data-k="orders-q" value="${esc(ui.q.orders || '')}" placeholder="Jméno, číslo, telefon…" title="Číslo objednávky, jméno, e-mail, telefon nebo kód portrétu. Enter otevře první nález." autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">${q ? `<button type="button" class="o-q-x" data-act="o-q-clear" aria-label="Smazat hledání">${icon('x', 20)}</button>` : icon('search', 24)}</label>
       ${res.error ? `<div class="note warn" data-el="stary-stav">${icon('alert', 18)}<p class="grow"><b>Nové údaje se nenačetly.</b> ${res.okAt ? `Vidíte stav z${NB}${tShort(res.okAt)}. ` : ''}${esc(res.error.message || '')}</p><button type="button" class="btn btn-sm" data-act="o-reload">Zkusit znovu</button></div>` : ''}
       <section data-el="seznam-objednavek">
