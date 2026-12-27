@@ -49,11 +49,11 @@ html { touch-action: manipulation; }
 /* pole pod 16 px iPhone sám přiblíží a nevrátí zpět; proto tu dřív bylo maximum-scale=1, které ale bralo zvětšení i lidem */
 @media (pointer: coarse) { [contenteditable=""], [contenteditable="true"] { font-size: 16px !important; } :root[data-font="s"] :is([contenteditable=""], [contenteditable="true"]) { font-size: 17.4px !important; } }
 
-/* ---------- spodní kolečko v klidu: sousední stránky jsou vidět a otevřou se jedním ťuknutím ---------- */
+/* ---------- spodní kolečko v klidu: vybraná stránka a po jedné vedle ní, celé i s popiskem, otevřou se jedním ťuknutím ---------- */
 @media (max-width: 640px) {
   .wheel-root { --base: 53px; }
-  .wheel-root:not(.is-open) .wi { opacity: 1; pointer-events: auto; }
-  .wheel-root:not(.is-open) .wn { opacity: 1; }
+  .wheel-root:not(.is-open) :is(.wi.is-cur, .wi.is-side) { opacity: 1; pointer-events: auto; }
+  .wheel-root:not(.is-open) .wn.is-side { opacity: 1; }
   .wheel-root:not(.is-open) .wi:not(.is-cur) .wi-ic { inset: 5px; box-shadow: none; }
   .wheel-root:not(.is-open) .wi:not(.is-cur) .wi-l { top: calc(100% + 4px); }
   .wheel-root:not(.is-open) .wheel-disc { transform: translateY(26px); }
@@ -68,3 +68,9 @@ body:has(.gate) .wheel-root, body:has(.gate) .data-pruh, body:has(.gate) .wed-ro
 .skip { position: fixed; left: 12px; top: 8px; z-index: 90; padding: 10px 16px; border: 0; border-radius: 12px; background: var(--brand); color: #1b1210; font-weight: 600; transform: translateY(-80px); }
 .skip:focus { transform: none; }
 #main:focus, #main:focus-visible { box-shadow: none; outline: none; }
+
+/* Hlavní tlačítko má vypnutý stín (klid.css, v11-varka.css, dark.css) a s ním zmizel i kroužek fokusu. */
+.btn-primary.btn:focus-visible, .varka .vd-send.vd-send:focus-visible { box-shadow: var(--ring); }
+
+/* Úzká lišta (tablet) se nevejde na výšku: připomínka „?“ jede s menu, přilepená dole zakrývala Provoz. */
+@media (max-width: 1024px) and (min-width: 641px) { .rail .nav-foot { position: static; } }

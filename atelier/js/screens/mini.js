@@ -67,7 +67,7 @@ function render() {
       <p class="section-title">Poslední kódy</p>
       ${r.status === 'error' ? `<p class="muted">${esc(r.error?.message || 'Nepodařilo se načíst.')}</p><p><button type="button" class="btn" data-act="mini-znovu">${icon('refresh', 18)}Načíst znovu</button></p>` : !r.data ? '<div class="skeleton sk-block"></div>'
         : list.length ? `<ul class="mini-list">${list.map(row).join('')}</ul>` : '<p class="muted">Zatím žádný kód z adminu.</p>'}
-      <p class="muted small">Kódy vytvořené dřív skriptem nebo v Inboxu tu nejsou, najdete je v Shopify ve Slevách.</p>
+      <p class="muted small">Kódy vytvořené dřív skriptem nebo ve Zprávách tu nejsou, najdete je v Shopify ve Slevách.</p>
     </section></div>`;
 }
 

@@ -32,6 +32,14 @@
 .fin-chart .col.is-r[data-tip]:hover::after, .fin-chart .col.is-r[data-tip]:focus-visible::after { left: auto; right: 0; transform: translate(0, -105%); }
 @media (hover: none) { .fin-chart .col[data-tip]:hover::after, .fin-chart .col[data-tip]:focus-visible::after { display: none; } } /* na dotyku je místo bubliny rozpis pod grafem */
 .fin-chart .x-m { font-style: normal; }
+/* Co v číslech chybí: pod jednou větou s částkou, otevře se ťuknutím */
+.fin-chybi { margin-top: 2px; color: var(--ink-2); }
+.fin-chybi summary { display: flex; align-items: center; width: fit-content; min-height: 32px; color: var(--warn); font-weight: 600; cursor: pointer; list-style: none; border-radius: 8px; }
+.fin-chybi summary::-webkit-details-marker { display: none; }
+.fin-chybi summary::after { content: ""; flex: none; width: 7px; height: 7px; margin-left: 10px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.fin-chybi[open] summary::after { transform: translateY(2px) rotate(-135deg); }
+.fin-chybi ul { margin: 0 0 var(--s-2); padding-left: 1.2em; list-style: disc; }
+@media (pointer: coarse) { .fin-chybi summary { min-height: 44px; } }
 /* Výpadek a načítání */
 .fin-stale { display: flex; align-items: center; gap: var(--s-3); margin-bottom: var(--gap); padding: 10px var(--s-4); border-radius: 14px; background: var(--warn-soft); color: var(--warn); font-size: var(--fs-14); }
 .fin-stale .i { flex: none; }
@@ -50,6 +58,7 @@
   .finance .fin-table :is(td, th):first-child { padding-left: 0; } .finance .fin-table :is(td, th):last-child { padding-right: 0; }
   .finance .fin-table .fin-det td { padding: 0 0 var(--s-4); }
   .fin-day-b { min-height: 44px; gap: 3px; }
+  .finance .fin-rest td:first-child, .finance .fin-rest .fin-day-b { white-space: normal; text-align: left; } /* „Starších 46 dní“ na dva řádky, jinak roztáhne celý sloupec */
   .finance .fin-table tbody tr.click td { padding-block: 0; }
   .finance .mini-stats { grid-template-columns: 1fr; }
   .finance .mini-stats > div { flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
@@ -58,7 +67,11 @@
   .fin-chart .x-m { display: none; }
   .fin-chart { padding-left: 46px; } .fin-chart .chart-grid { left: 46px; }
 }
-@container page (max-width: 340px) { .fin-u { display: none; } }
+@container page (max-width: 340px) { /* telefony pod 360 px: sloupec Zisk se musí vejít bez posouvání */
+  .fin-u { display: none; }
+  .finance .fin-table { font-size: var(--fs-13); }
+  .finance .fin-table :is(th, td) { padding-inline: 2px; }
+}
 /* Kapitál týmu a graf zisku na telefonu: název výdaje pod částku, dřív se přes sebe překrývaly. */
 @container page (max-width: 560px) {
   .a-capital .card-head, .a-zisk .card-head { flex-wrap: wrap; }

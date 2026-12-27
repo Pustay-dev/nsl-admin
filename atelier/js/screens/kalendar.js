@@ -59,7 +59,7 @@ function dayInfo(k, name, days, d) {
 function row(r) {
   return `<li class="kal-r"><div class="kal-r-main"><span class="kal-r-h"><b>${esc(r.datum_od ? range(r) : week(r))}</b><span class="badge ${STAV[r.stav][0]}">${esc(state(r))}</span>${seal(r)}</span>
       ${r.poznamka ? `<span class="small">${esc(r.poznamka)}</span>` : ''}
-      <span class="small muted">Zdroj: ${r.zdroj_url ? `<a href="${esc(r.zdroj_url)}" target="_blank" rel="noopener">${esc(r.zdroj)}</a>` : esc(r.zdroj)}</span></div>
+      <span class="small muted">Zdroj: ${/^https:\/\//.test(r.zdroj_url || '') ? `<a href="${esc(r.zdroj_url)}" target="_blank" rel="noopener">${esc(r.zdroj)}</a>` : esc(r.zdroj)}</span></div>
     ${canEdit() ? `<button type="button" class="btn btn-icon btn-quiet" data-act="kal-edit" data-arg="${Number(r.id)}" data-k="kal-edit-${Number(r.id)}" aria-label="Upravit: ${esc(r.datum_od ? range(r) : week(r))}" title="Upravit">${icon('pencil', 18)}</button>` : ''}</li>`;
 }
 function service([kdo, zeme, name, ico], d) {

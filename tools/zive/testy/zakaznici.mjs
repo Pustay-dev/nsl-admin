@@ -17,6 +17,14 @@ const radky = p => p.waitForSelector('.zl-table tbody tr');
 const obrazky = p => p.locator('.zed-t img').count();
 
 export const testy = {
+  '„Objednáno“ je na počítači jen ve sloupci, na telefonu pod e-mailem': async ({ open, ok, eq }) => {
+    for (const [device, videt] of [['pc', false], ['iPhone SE', true]]) {
+      const t = await open({ device, route: 'zakaznici' }); await radky(t.page); const o = t.page.locator('.zl-kde', { hasText: 'Objednáno' }).first(); ok(await o.count(), 'nikdo s objednávkou');
+      eq(await o.isVisible(), videt, device);
+      await t.page.fill('[data-k="zl-q"]', t.state.sessions.find(x => !x.ords.length && x.email).email); await t.page.waitForFunction(() => document.querySelectorAll('.zl-table tbody tr').length === 1, null, { timeout: 8000 }); ok(await t.page.locator('.zl-kde').first().isVisible(), 'stav bez objednávky má být vidět všude: ' + device);
+    }
+    const t = await open({ route: 'zakaznici/' + Z(1) }); ok(!/Inbox/.test(await t.page.locator(KARTA).innerText()), 'v kartě je slovo Inbox');
+  },
   'další zákazník je připravený předem, šipka na něj nečeká': async ({ open, ok, eq }) => {
     const t = await open({ route: 'zakaznici', delay: { admin_session: 900, admin_session_references: 900 } }), p = t.page;
     await p.locator('.zl-table tbody tr').first().click();

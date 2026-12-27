@@ -92,7 +92,7 @@ function caseRow(f, c) {
     case 'provider': return li(`Job ${sid(c.job)}${c.http ? ' · HTTP ' + esc(c.http) : ''}`, `${esc(c.worker || '')} · ${at}${c.message ? ' · ' + esc(c.message) : ''}`);
     case 'shopify_contacts': return li(esc(c.email || ''), `${stav(c.status)} · pokusů ${c.attempts ?? 0} · ${at}${c.error ? ' · ' + esc(String(c.error).slice(0, 160)) : ''}`);
     case 'support': return li(esc(c.subject || (c.kind ? 'Akce ' + c.kind : 'Koncept')), `${esc(c.email || '')}${c.code ? ' · ' + esc(c.code) : ''} · ${at}`,
-      c.message ? `<a class="btn btn-sm" href="#/inbox/${esc(c.message)}">${icon('arrowR', 16)}Inbox</a>` : c.shopify_order ? shopBtns(c.shopify_order) : '');
+      c.message ? `<a class="btn btn-sm" href="#/inbox/${esc(c.message)}">${icon('arrowR', 16)}Zprávy</a>` : c.shopify_order ? shopBtns(c.shopify_order) : '');
     default: return li(esc(JSON.stringify(c).slice(0, 120)), at);
   }
 }
@@ -102,7 +102,7 @@ function casesHtml(f) {
   const r = use('fail:' + fkey(f), () => loadCases(f));
   if (r.status === 'loading') return '<p class="muted small">Načítám případy…</p>';
   if (r.status === 'error') return `<p class="muted small">Případy se nepodařilo načíst. ${esc(chybaText(r.error))}</p><button type="button" class="btn btn-sm" data-act="ops-cases" data-arg="${esc(fkey(f))}">${icon('refresh', 16)}Zkusit znovu</button>`;
-  if (!r.data) return `<p class="muted small">Konkrétní případy tu zatím nejsou. Zeptej se Tužky, dohledá je.</p>`;
+  if (!r.data) return `<p class="muted small">Konkrétní případy tu zatím nejsou. Zeptejte se Tužky, dohledá je.</p>`;
   if (!r.data.length) return '<p class="muted small">Teď žádný otevřený případ (možná už je vyřešený).</p>';
   return `<ul class="checklog sec-list ops-cases">${r.data.slice(0, CASES).map(c => caseRow(f, c)).join('')}</ul>${r.data.length > CASES ? `<details class="bot-old" ${det('ops-cases:' + fkey(f))}><summary class="small">Dalších ${r.data.length - CASES}</summary><ul class="checklog sec-list ops-cases">${r.data.slice(CASES).map(c => caseRow(f, c)).join('')}</ul></details>` : ''}${r.data.length >= 50 ? '<p class="muted tiny">Zobrazeno 50 nejnovějších.</p>' : ''}
     ${f.source === 'supplier_mail' ? '<p class="muted tiny">Znovu odeslat odsud nejde záměrně: hrozil by dvojí tisk.</p>' : ''}`;
@@ -112,7 +112,7 @@ function failDetail(h, key) {
   const f = (h?.failures || []).find(x => fkey(x) === key);
   if (!f) return drawer({ el: 'detail-chyby', label: 'Chyba', title: '<h2>Chyba už není v seznamu</h2>', body: '<p class="muted small">Mezitím zmizela (vyřešila se nebo je starší než sledované okno).</p>', close: '#/provoz' });
   const [cls, label] = SEV[f.severity] || SEV.warn, [what, dopad, todo] = explain(f), ack = teamAck(f), m = isMuted(f);
-  const ext = f.link && /^https?:/.test(f.link);
+  const ext = /^https:\/\//.test(f.link || ''), odkaz = ext || /^#\//.test(f.link || '') ? f.link : ''; // ze serveru jen https:// nebo stránka adminu
   const body = `
     <div class="row"><span class="badge ${cls}">${label}</span><span class="muted small">${count(f.count, 'výskyt', 'výskyty', 'výskytů')} · naposledy ${ago(T(f.last_at))}</span></div>
     <div data-el="dopad"><p class="section-title">Co to znamená pro zákazníky</p><p class="ink2">${esc(dopad)}</p></div>
@@ -122,7 +122,7 @@ function failDetail(h, key) {
     <div><p class="section-title">Co se stalo</p><p class="ink2">${esc(what)}</p></div>
     <details class="bot-old" ${det('ops-tech')}><summary class="small" data-k="ops-tech">Pro technika</summary><p class="mono small muted ops-kod">${esc(f.source)} · ${esc(f.code)}${f.sample ? '<br>' + esc(f.sample) : ''}</p></details>`;
   const foot = `<button type="button" class="btn btn-primary" data-act="ops-ask" data-arg="${esc(key)}">${icon('spark', 18)}Zeptat se Tužky</button>
-    ${f.link ? `<a class="btn" href="${esc(f.link)}"${ext ? ' target="_blank" rel="noopener"' : ''}>${icon(ext ? 'link' : 'arrowR', 18)}${ext ? 'Otevřít' : 'Přejít'}</a>` : ''}
+    ${odkaz ? `<a class="btn" href="${esc(odkaz)}"${ext ? ' target="_blank" rel="noopener"' : ''}>${icon(ext ? 'link' : 'arrowR', 18)}${ext ? 'Otevřít' : 'Přejít'}</a>` : ''}
     ${ack ? '' : `<button type="button" class="btn" data-act="ops-mute" data-arg="${esc(key)}" title="Skryje se jen tobě, dokud nepřijde novější výskyt">${m ? 'Zrušit ztlumení' : 'Ztlumit'}</button>`}
     ${WRITES && acks().status === 'ok' ? `<button type="button" class="btn" data-act="ops-ack" data-arg="${esc(key)}" ${zamceno('ack:' + key) ? 'disabled aria-busy="true"' : ''} title="Skryje se celému týmu, dokud nepřijde novější výskyt">${icon('check', 18)}${ack ? 'Vrátit mezi otevřené' : 'Vyřešeno'}</button>` : ''}`;
   return drawer({ el: 'detail-chyby', label: f.title, title: `<h2>${esc(f.title)}</h2>`, body, foot, close: '#/provoz' });
@@ -135,7 +135,7 @@ function days(h, id) {
   const rows = new Map((h?.history?.days || []).filter(d => d.service === id).map(d => [d.day, d]));
   const today = new Date(); today.setHours(12, 0, 0, 0);
   return Array.from({ length: 30 }, (_, i) => {
-    const t = today.getTime() - (29 - i) * 864e5, d = rows.get(dkey(t));
+    const t = today.getTime() - (29 - i) * 864e5, x = rows.get(dkey(t)), d = /^(ok|warn|bad)$/.test(x?.level) ? x : null;
     return { lvl: d ? d.level : 'none', tip: `${dateShort(t)}: ${d ? (d.level === 'ok' ? 'bez potíží' : LEVEL[d.level]) + ` (${d.runs}${NB}kontrol)` : 'bez dat'}` };
   });
 }
@@ -172,12 +172,12 @@ function secretsCard(h) {
   const vadne = (s.supabase || []).filter(x => !x.builtin && ((!x.set && !x.optional) || x.works === 'bad')).length;
   const works = x => !x.set ? `<span class="badge ${x.optional ? 'neutral' : 'bad'}">Chybí</span>` : x.works === 'ok' ? '<span class="badge ok">Funguje</span>' : x.works === 'bad' ? '<span class="badge bad">Nefunguje</span>' : x.works === 'warn' ? '<span class="badge warn">Pozor</span>' : '<span class="badge neutral">Nastaveno</span>';
   const rows = (s.supabase || []).filter(x => !x.builtin).map(x => `<li><span class="grow"><b class="mono small">${esc(x.name)}</b><span class="muted tiny block">${esc(x.use)}${x.test ? ` · test: ${esc(x.test)}` : ''}</span></span>${works(x)}</li>`).join('');
-  const n8n = s.n8n ? `<details class="bot-old" ${det('ops-n8n')}><summary class="small">Přístupy v n8n (${s.n8n.length})</summary><ul class="checklog sec-list">${s.n8n.map(c => `<li><span class="grow"><b class="small">${esc(c.name)}</b><span class="muted tiny block">${esc(c.type)} · ${c.active ? `${c.active}${NB}aktivních workflow` : 'v žádném aktivním workflow'}${c.workflows.length ? ': ' + esc(c.workflows.slice(0, 4).join(', ')) + (c.workflows.length > 4 ? '…' : '') : ''}</span></span></li>`).join('')}</ul></details>` : `<p class="muted small">${esc(s.n8n_note || '')}</p>`;
+  const n8n = s.n8n ? `<details class="bot-old" ${det('ops-n8n')}><summary class="small">Přístupy v n8n (${s.n8n.length})</summary><ul class="checklog sec-list">${s.n8n.map(c => `<li><span class="grow"><b class="small">${esc(c.name)}</b><span class="muted tiny block">${esc(c.type)} · ${c.active ? count(c.active, 'zapnutá automatizace', 'zapnuté automatizace', 'zapnutých automatizací') : 'žádná zapnutá automatizace ho nepoužívá'}${c.workflows.length ? ': ' + esc(c.workflows.slice(0, 4).join(', ')) + (c.workflows.length > 4 ? '…' : '') : ''}</span></span></li>`).join('')}</ul></details>` : `<p class="muted small">${esc(s.n8n_note || '')}</p>`;
   return `<details class="card ops-fold" data-el="secrety" ${det('ops-sec', !!vadne)}><summary data-k="ops-sec"><h2 id="h-sec">Klíče a přístupy</h2><span class="meta">${vadne ? count(vadne, 'nefunguje', 'nefungují', 'nefunguje') : (s.supabase || []).length ? 'v pořádku' : 'bez dat'}</span></summary><p class="muted small">Jen názvy, hodnoty se sem nikdy neposílají.</p>
     <ul class="checklog sec-list">${rows}</ul>
     ${s.other?.length ? `<p class="muted tiny">Další nastavené v Supabase: ${esc(s.other.join(', '))}</p>` : ''}
     ${n8n}
-    <p class="section-title">Kde se mění</p><ul class="checklog sec-list">${(s.where || []).map(w => `<li><span class="grow"><b class="small">${esc(w.name)}</b><span class="muted tiny block">${esc(w.what)}</span></span>${w.link ? `<a class="btn btn-sm" href="${esc(w.link)}" target="_blank" rel="noopener">${icon('link', 16)}Otevřít</a>` : ''}</li>`).join('')}</ul></details>`;
+    <p class="section-title">Kde se mění</p><ul class="checklog sec-list">${(s.where || []).map(w => `<li><span class="grow"><b class="small">${esc(w.name)}</b><span class="muted tiny block">${esc(w.what)}</span></span>${/^https:\/\//.test(w.link || '') ? `<a class="btn btn-sm" href="${esc(w.link)}" target="_blank" rel="noopener">${icon('link', 16)}Otevřít</a>` : ''}</li>`).join('')}</ul></details>`;
 }
 
 export default {
@@ -252,8 +252,10 @@ export default {
         ? await confirm({ title: 'Potvrdit, že mail do KvikTisku dorazil?', ok: 'Potvrdit doručení', el: 'potvrdit-mail', body: co + '<p>Jen když KvikTisk potvrdil, že podklady má. Objednávky z mailu se označí jako předané do tisku a nikdo je už znovu nepošle.</p>' })
         : await confirm({ title: 'Zrušit mail do KvikTisku?', ok: 'Zrušit mail', tone: 'danger', el: 'zrusit-mail', body: co + '<p>Jen když KvikTisk podklady nemá. Mail se už nezkusí odeslat a objednávky z něj musíte předat do tisku znovu z Výroby.</p>' });
       if (!ok) return;
-      const zdroj = 'fail:' + ((peek('health')?.failures || []).filter(x => x.source === 'supplier_mail').map(fkey)[0] || '');
-      if (await akce('mail:' + id, zdroj, () => data.mailResolve(id, action))) { toast(action === 'cancel' ? 'Mail zrušen. Předejte objednávky do tisku znovu z Výroby.' : 'Potvrzeno jako doručené', { ms: 7000 }); reload('health'); }
+      const klice = (peek('health')?.failures || []).filter(x => x.source === 'supplier_mail').map(x => 'fail:' + fkey(x)), tady = 'fail:' + decodeURIComponent(location.hash.split('/chyba/')[1] || ''), zdroj = klice.includes(tady) ? tady : klice[0] || 'fail:supplier_mail';
+      const hotovo = await akce('mail:' + id, zdroj, () => data.mailResolve(id, action));
+      klice.filter(k => k !== zdroj).forEach(k => reload(k)); // stejný mail je v případech všech chyb pošty do tiskárny
+      if (hotovo) { toast(action === 'cancel' ? 'Mail zrušen. Předejte objednávky do tisku znovu z Výroby.' : 'Potvrzeno jako doručené', { ms: 7000 }); reload('health'); }
     },
     'run-checks': async () => {
       if (checking) return;

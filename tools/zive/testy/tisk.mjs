@@ -1,11 +1,18 @@
 // Tisk, Zásilky, Mini zdarma. Hlavní: nic neodejde dvakrát, po nejasné odpovědi se ověřuje a neopakuje, odejde přesně to, co je vidět.
 import { rpc as zaklad } from '../data/20-tisk.mjs';
+import { items as polozky } from '../data/10-objednavky.mjs';
 const pocet = (t, n) => t.calls.filter(c => c.name === n).length, posledni = (t, n) => t.calls.filter(c => c.name === n).at(-1);
 const run = t => t.calls.filter(c => c.name === 'mge-handoff' && c.args.action === 'run').length;
 const vyber = async (t, n) => { for (let i = 0; i < n; i++) { await t.page.locator('[data-change="tisk-sel"]:not(:checked):not([disabled]) + .box').first().click(); await t.page.waitForTimeout(60); } };
 const text = async (t, s) => (await t.page.locator(s).innerText()).replace(/\s+/g, ' ');
 const okno = '[data-el="tisk-potvrzeni"]', vysl = '[data-el="tisk-vysledek"]', ANO = '[data-act="tisk-ano"]', POSLAT = '[data-act="tisk-send"]';
 const potvrdit = async t => { await t.page.waitForSelector(ANO); await t.page.waitForTimeout(650); await t.page.click(ANO); };
+
+const odeslat = async t => { await t.page.click(POSLAT); await potvrdit(t); };
+// Odpověď na odeslání se ztratí cestou. zarad = server ji přitom stihl zpracovat. (Chyba P0001 ze serveru je naopak jasné „ne“.)
+const ztrata = async (t, zarad) => { const n = { pokusu: 0 }; await t.page.route('**/rpc/admin_mge_enqueue', r => { if (r.request().method() !== 'POST') return r.fallback(); n.pokusu++; if (zarad) zaklad.admin_mge_enqueue(r.request().postDataJSON(), { state: t.state }); return r.abort(); }); return n; };
+const starDotisk = c => (a, ctx) => { const o = structuredClone(zaklad.admin_mge_overview(a, ctx)); if (c.id) o.orders.push({ ...o.orders.find(x => x.status === 'submitted'), id: 'stara', order: c.id, name: c.name, created_at: new Date(Date.now() - 5 * 864e5).toISOString() }); return o; };
+const hlasky = t => t.page.evaluate(() => { window.__t = []; new MutationObserver(() => { const x = document.getElementById('toasts').innerText.trim(); if (x) window.__t.push(x); }).observe(document.getElementById('toasts'), { childList: true, subtree: true }); });
 
 export const testy = {
   'dvojklik ani držený Enter várku neodešle, jedno potvrzení ji pošle jednou': async ({ open, eq, ok }) => {
@@ -35,11 +42,11 @@ export const testy = {
     const poslano = posledni(t, 'admin_mge_enqueue').args.p_orders.map(id => t.state.mgeReady.find(x => x.id === id).name).sort();
     eq(poslano, videt, 'odesláno');
   },
-  'odpověď se ztratila, ale server várku zařadil: nic se neopakuje a řekne se, že je u tiskárny': async ({ open, eq, ok, RpcError }) => {
-    const t = await open({ route: 'tisk', rpc: { admin_mge_enqueue: (a, c) => { zaklad.admin_mge_enqueue(a, c); throw new RpcError('upstream request timeout'); } } });
-    await vyber(t, 2); await t.page.click(POSLAT); await potvrdit(t);
+  'odpověď se ztratila, ale server várku zařadil: nic se neopakuje a řekne se, že je u tiskárny': async ({ open, eq, ok }) => {
+    const t = await open({ route: 'tisk' }), n = await ztrata(t, true);
+    await vyber(t, 2); await odeslat(t);
     await t.page.waitForSelector(vysl); const x = await text(t, vysl);
-    ok(/je 2 z 2/.test(x) && /Znovu je neposílejte/.test(x), x); eq(pocet(t, 'admin_mge_enqueue'), 1);
+    ok(/je 2 z 2/.test(x) && /Znovu je neposílejte/.test(x), x); eq(n.pokusu, 1, 'pokusů');
     eq(await t.page.evaluate(() => sessionStorage.getItem('atelier.tisk.vyber')), '{}', 'výběr');
   },
   'výpadek sítě: nic neodešlo, výběr zůstal a neopakuje se samo': async ({ open, eq, ok }) => {
@@ -50,16 +57,74 @@ export const testy = {
     ok(/Neodešlo nic/.test(x), x); ok(/Odeslat 3/.test((await text(t, POSLAT)).replace(/\s/g, ' ')), 'výběr zmizel');
     await t.page.waitForTimeout(1500); eq(pokusu, 1, 'pokusů'); eq(run(t), 0, 'pumpa');
   },
-  'když nejde ani ověřit, odesílání se zamkne, dokud se neověří': async ({ open, eq, ok, RpcError }) => {
-    let spadlo = false;
-    const t = await open({ route: 'tisk', rpc: {
-      admin_mge_enqueue: (a, c) => { zaklad.admin_mge_enqueue(a, c); spadlo = true; throw new RpcError('connection lost'); },
-      admin_mge_overview: (a, c) => { if (spadlo) throw new RpcError('connection lost'); return zaklad.admin_mge_overview(a, c); } } });
-    await vyber(t, 1); await t.page.click(POSLAT); await potvrdit(t);
-    await t.page.waitForSelector('[data-act="tisk-overit"]', { timeout: 15000 });
-    ok(await t.page.locator(POSLAT).isDisabled(), 'odeslat jde i při nejasném stavu');
-    spadlo = false; await t.page.click('[data-act="tisk-overit"]'); await t.page.waitForSelector(vysl + '.is-ok');
-    ok(/je 1 z 1/.test(await text(t, vysl)), 'po ověření'); eq(pocet(t, 'admin_mge_enqueue'), 1);
+  'když nejde ani ověřit, odesílání se zamkne; odemkne ho ověření, Obnovit stav, nebo po druhém nezdaru člověk': async ({ open, eq, ok, RpcError }) => {
+    for (const jak of ['overit', 'sync', 'odemknout']) {
+      let pada = false;
+      const t = await open({ route: 'tisk', rpc: { admin_mge_overview: (a, c) => { if (pada) throw new RpcError('connection lost'); return zaklad.admin_mge_overview(a, c); } } }), n = await ztrata(t, jak !== 'odemknout');
+      await vyber(t, 1); await t.page.click(POSLAT); await t.page.waitForSelector(ANO); pada = true; await potvrdit(t);
+      await t.page.waitForSelector('[data-act="tisk-overit"]', { timeout: 15000 });
+      ok(await t.page.locator(POSLAT).isDisabled(), 'odeslat jde i při nejasném stavu'); eq(await t.page.locator('[data-act="tisk-odemknout"]').count(), 0, 'odemknout hned napoprvé');
+      if (jak === 'odemknout') {
+        await t.page.click('[data-act="tisk-overit"]'); await t.page.click('[data-act="tisk-odemknout"]'); await t.page.waitForSelector(ANO);
+        ok(/Můžou už být u tiskárny/.test(await text(t, '.tisk-okno')) && /dvakrát/.test(await text(t, '.tisk-okno')), 'okno neřeklo, co se může stát');
+        await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(150); ok(await t.page.locator(POSLAT).isDisabled(), 'zrušené okno odemklo');
+        await t.page.click('[data-act="tisk-odemknout"]'); await potvrdit(t); await t.page.waitForTimeout(200); ok(await t.page.locator(POSLAT).isEnabled(), 'zůstalo zamčené');
+      } else {
+        pada = false; await t.page.click(`[data-act="tisk-${jak}"]`); await t.page.waitForSelector(vysl + '.is-ok');
+        ok(/je 1 z 1/.test(await text(t, vysl)), 'po ověření');
+      }
+      eq(n.pokusu, 1, 'odeslání'); await t.close();
+    }
+  },
+  'jasné odmítnutí: řekne důvod, výběr nechá, nezamkne a starý řádek dotisku nevydává za odeslaný': async ({ open, eq, ok, RpcError }) => {
+    const c = {}, t = await open({ route: 'tisk', rpc: { admin_mge_overview: starDotisk(c), admin_mge_enqueue: () => { throw new RpcError('ADMIN_ROLE_INSUFFICIENT'); } } });
+    Object.assign(c, t.state.mgeReady.find(x => x.printed)); await t.page.locator(`[data-k="tisk-sel-${c.id}"] + .box`).click();
+    await odeslat(t); await t.page.waitForSelector(vysl); const x = await text(t, vysl);
+    ok(/Neodešlo nic/.test(x) && /role editor/.test(x) && !/poslat znovu|ve frontě tiskárny je/i.test(x), x);
+    ok((await t.page.evaluate(() => sessionStorage.getItem('atelier.tisk.vyber'))).includes(c.id), 'výběr zmizel'); ok(await t.page.locator(POSLAT).isEnabled(), 'zamčeno'); eq(run(t), 0, 'pumpa');
+  },
+  'ztracená odpověď u dotisku: starý řádek ve frontě se nepočítá jako odeslaný': async ({ open, eq, ok }) => {
+    const c = {}, t = await open({ route: 'tisk', rpc: { admin_mge_overview: starDotisk(c) } }); await ztrata(t, false);
+    Object.assign(c, t.state.mgeReady.find(x => x.printed)); await t.page.locator(`[data-k="tisk-sel-${c.id}"] + .box`).click();
+    await odeslat(t); await t.page.waitForSelector(vysl, { timeout: 15000 }); ok(/Neodešlo nic/.test(await text(t, vysl)), await text(t, vysl)); eq(run(t), 0, 'pumpa');
+  },
+  'výsledek je vidět: telefon k němu dojede, na jiné stránce ho řekne hláška (i částečné odmítnutí a „ke kontrole“)': async ({ open, ok }) => {
+    const t = await open({ device: 'iPhone SE', route: 'tisk' }); await t.page.click('[data-act="tisk-all"]'); await t.page.evaluate(() => scrollTo(0, 2500)); await t.page.waitForTimeout(150);
+    await odeslat(t); await t.page.waitForSelector(vysl); await t.page.waitForTimeout(700);
+    const b = await t.page.locator(vysl).boundingBox(); ok(b.y >= 50 && b.y < 300, 'výsledek mimo obrazovku: ' + JSON.stringify(b)); await t.close();
+    for (const [jak, ceka] of [['cast', /1 z 2/], ['kontrola', /Ke kontrole: 1/], ['nevime', /Nevíme, jestli objednávky odešly/]]) {
+      let pada = false, jednou = true;
+      const u = await open({ route: 'tisk', delay: { admin_mge_enqueue: 900, admin_mge_overview: jak === 'nevime' ? 500 : 0 },
+        rpc: { admin_mge_overview: (a, c) => { if (pada) throw new Error('x'); return zaklad.admin_mge_overview(a, c); },
+          ...(jak === 'cast' && { admin_mge_enqueue: (a, c) => { const r = zaklad.admin_mge_enqueue({ ...a, p_orders: a.p_orders.slice(0, 1) }, c); r.orders.push({ order: a.p_orders[1], name: '#X', status: 'skipped', reasons: ['neúplná adresa'] }); return r; } }) },
+        fn: jak === 'kontrola' ? { 'mge-handoff': b => (b.action === 'run' && jednou ? ((jednou = false), { enabled: true, results: [{ result: 'needs_review' }] }) : { enabled: true, results: [] }) } : {} });
+      await hlasky(u); if (jak === 'nevime') await ztrata(u, false); await vyber(u, 2); await u.page.click(POSLAT); await u.page.waitForSelector(ANO); pada = jak === 'nevime'; await potvrdit(u);
+      await u.go('dnes', 100); await u.page.waitForFunction(r => window.__t.some(x => new RegExp(r).test(x)), ceka.source, { timeout: 9000 }).catch(() => {});
+      const h = await u.page.evaluate(() => window.__t); u.errors.length = jak === 'nevime' ? 0 : u.errors.length; ok(h.some(x => ceka.test(x)), jak + ': ' + JSON.stringify(h)); await u.close();
+    }
+  },
+  'kdo během ověřování odejde, tomu se okno jinde neotevře; co mezitím odškrtne, neodejde': async ({ open, eq, ok }) => {
+    const t = await open({ route: 'tisk', delay: { admin_mge_ready: 1200 }, wait: 2300 }); await vyber(t, 3);
+    await t.page.click(POSLAT); await t.page.waitForTimeout(150); await t.go('dnes', 1900);
+    eq(await t.page.locator('.tisk-okno').count(), 0, 'okno nad Dnes'); ok(/Nic se neodeslalo/.test(await text(t, '#toasts')), await text(t, '#toasts'));
+    await t.go('tisk', 1500); await t.page.click(POSLAT); await t.page.waitForTimeout(150);
+    const id = await t.page.locator('[data-change="tisk-sel"]:checked').first().getAttribute('data-arg'); await t.page.locator(`[data-k="tisk-sel-${id}"] + .box`).click();
+    await potvrdit(t); await t.page.waitForSelector(vysl); const a = posledni(t, 'admin_mge_enqueue').args.p_orders; eq(a.length, 2, 'odešlo'); ok(!a.includes(id), 'odešla odškrtnutá');
+  },
+  'okno vypíše zvlášť, co ještě nikdo nezkontroloval; když se to nezjistí, přizná to': async ({ open, eq, ok, RpcError }) => {
+    let pada = false; const s = (a, c) => { if (pada) throw new RpcError('X_Y_ERROR'); return polozky(c.state); };
+    const t = await open({ route: 'tisk', rpc: { admin_orders_with_fulfilment: s, admin_orders_fast: s } }); await t.page.click('[data-act="tisk-all"]');
+    const ids = Object.keys(await t.page.evaluate(() => JSON.parse(sessionStorage.getItem('atelier.tisk.vyber')))), ceka = ids.filter(id => polozky(t.state).some(i => i.shopify_order_id === id && i.qc === 'pending')).length;
+    ok(ceka > 0 && ceka < ids.length, 'data nezkoušejí obojí'); await t.page.click(POSLAT); await t.page.waitForSelector(okno); const x = await text(t, okno);
+    ok(new RegExp(`${ceka}\\sobjednávek ještě nikdo nezkontroloval`).test(x) && /Bez upozornění/.test(x) && !/V pořádku/.test(x), x); eq(await t.page.locator('[data-el="tisk-nezkontrolovane"] li').count(), ceka, 'řádků');
+    await t.page.keyboard.press('Escape'); pada = true; await t.page.waitForTimeout(3100); await t.page.click(POSLAT); await t.page.waitForSelector(okno); ok(/Nepodařilo se zjistit, jestli portréty/.test(await text(t, okno)), await text(t, okno));
+  },
+  'telefon: při nejasném výsledku je „Ověřit, co odešlo“ pod prstem a číslo GLS má 44 px': async ({ open, eq, ok }) => {
+    let pada = false; const t = await open({ device: 'iPhone SE', route: 'tisk' }); await ztrata(t, false);
+    await t.page.route('**/rpc/admin_mge_overview', r => (pada && r.request().method() === 'POST' ? r.abort() : r.fallback()));
+    await vyber(t, 1); await t.page.click(POSLAT); await t.page.waitForSelector(ANO); pada = true; await potvrdit(t); await t.page.waitForSelector('[data-act="tisk-overit"]', { timeout: 15000 }); await t.page.waitForTimeout(400);
+    ok(await t.page.evaluate(() => { const e = document.querySelector('[data-act="tisk-overit"]'), b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); }), 'tlačítko je zakryté');
+    eq(await t.page.locator(POSLAT).isVisible(), false, 'plovoucí Odeslat'); await t.go('gls'); ok((await t.page.locator('.gls-num').first().boundingBox()).height >= 44, 'číslo GLS');
   },
   'výběr přežije obnovení dat i nové načtení stránky': async ({ open, eq, ok }) => {
     const t = await open({ route: 'tisk' }); await vyber(t, 3);

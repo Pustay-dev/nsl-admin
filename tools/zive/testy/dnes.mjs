@@ -8,13 +8,65 @@ const dnes = async (open, o = {}) => { const t = await open({ route: 'dnes', wai
 const prvni = (t, co) => t.page.locator('.hori > li', { hasText: co });
 
 export const testy = {
-  'počet portrétů ke kontrole je stejný na Dnes, v menu i v Kontrole': async ({ open, eq }) => {
-    const t = await dnes(open);
+  'karta Kontrola říká stejné číslo jako stránka Kontrola, i po rozhodnutí; bez várky zůstane počet portrétů': async ({ open, eq, ok, RpcError }) => {
+    const t = await dnes(open), sekce = async nazev => Number((await t.page.locator('.vd-list .vd-sec', { hasText: nazev }).innerText({ timeout: 3000 }).catch(() => '0')).replace(/[^\d]/g, ''));
+    const over = async kdy => {
+      await t.page.waitForFunction(() => /na vás/.test(document.querySelector('#h-batch')?.textContent)); await t.page.waitForTimeout(500);
+      const ceka = await cislo(t.page, '#h-batch'), sub = await text(t.page, '.hero-sub'), samy = Number(sub.match(/(\d+) odejd/)?.[1]);
+      await t.page.click('[data-el="zkontrolovat"]'); await t.page.waitForSelector('.vd-list'); await t.page.waitForTimeout(700);
+      eq(ceka, await sekce(/ke schválení/i), 'čeká na vás ' + kdy); eq(samy, await cislo(t.page, '.vd-hero .vd-ring'), 'odejde samo ' + kdy); return ceka;
+    };
     const cekaji = items(t.state).filter(i => i.production === 'awaiting_qc').length;
-    eq(await cislo(t.page, '#h-batch'), cekaji, 'Dnes');
-    const objednavek = Number((await text(t.page, '.hero-sub')).match(/Z\s(\d+)/)?.[1]);
-    await t.page.click('.hero-actions a[href="#/objednavky/s/awaiting_qc"]'); await t.page.waitForSelector('tr[data-el^="objednavka-"]'); await t.page.waitForTimeout(300);
-    eq(await cislo(t.page, '.status-chips .chip[aria-pressed="true"] .n'), objednavek, 'objednávky po kliknutí');
+    eq(Number((await t.page.waitForFunction(() => document.querySelector('.hero-sub')?.textContent.match(/Celkem (\d+)/)?.[1]).then(h => h.jsonValue()))), cekaji, 'portrétů celkem');
+    const pred = await over('na začátku');
+    // jednu z nich někdo pustí a Kontrola už to ví: Dnes hned potom nesmí ukázat svůj starší stav
+    const jde = (await t.page.evaluate(async () => (await (await import('/atelier/js/data/api.js')).batchToday()).orders)).find(o => o.plan?.forceable && !o.plan.drop.length && !o.mark);
+    t.state.varka.marks[jde.order] = { mark: 'in', at: Date.now() };
+    await t.page.evaluate(async () => { const { ui, set } = await import('/atelier/js/ui.js'); ui.f.vd.at = 0; set({}); }); await t.page.waitForTimeout(900); await t.go('dnes', 600);
+    eq(await over('po rozhodnutí'), pred - 1, 'po rozhodnutí');
+    const x = await open({ route: 'dnes', wait: 1500, rpc: { admin_batch_today: () => { throw new RpcError('X_SELHALO'); } } }); await x.page.waitForSelector('#h-batch');
+    eq(await cislo(x.page, '#h-batch'), cekaji, 'bez várky'); ok(/portrét/.test(await text(x.page, '#h-batch')), 'bez várky mluví o portrétech');
+  },
+  '„Do Kontroly“ u schválených otevře Kontrolu na schválené objednávce': async ({ open, eq, ok }) => {
+    const t = await dnes(open, { device: 'iPhone SE' }), schvalene = items(t.state).filter(i => i.production === 'ready_to_print').map(i => i.order_name);
+    await t.page.click('[data-el="ukol-tisk"] ~ .flow-go'); await t.page.waitForSelector('#vd-focus'); await t.page.waitForTimeout(600);
+    eq(new URL(t.page.url()).hash, '#/varka', 'stránka'); const nazev = (await text(t.page, '#vd-focus')).match(/#\d+/)?.[0]; ok(schvalene.includes(nazev), 'otevřená je ' + nazev);
+    ok(await t.page.locator('[data-act="vd-send"]').isVisible(), 'chybí Odeslat hned');
+  },
+  'co člověk právě zapsal do Hoří, je hned vidět; „Řešíme“ není na konci, „Dorazí později“ ano': async ({ open, eq, ok }) => {
+    const H = 36e5, r = (id, note, h, outcome = null) => ({ id, order_name: '#34' + id, note, done: false, created_at: new Date(Date.now() - h * H).toISOString(), outcome });
+    for (const device of ['pc', 'iPhone SE']) {
+      const l = [r(10, 'Dorazí', 1, 'dorazi'), r(11, 'Vracíme', 2, 'vraceni'), r(12, 'Řešíme GLS', 3, 'resime'), ...[4, 5, 6, 7, 8].map(h => r(10 + h, 'Starší ' + h, h * 10))];
+      const t = await dnes(open, { device, rpc: { admin_urgent_list: () => l, admin_urgent_save: a => { const n = { ...r(99, a.p_note, 0), order_name: a.p_order_name }; l.push(n); return n; } } });
+      const radky = () => t.page.locator('.hori .hori-text > b').allInnerTexts();
+      eq((await radky())[0], 'Řešíme GLS', 'první řádek'); const limit = (await radky()).length;
+      if (device !== 'pc') await t.page.click('[data-act="hori-new"]');
+      await t.page.fill('.hori-new [name=order]', '#3490'); await t.page.fill('.hori-new [name=note]', 'Volat hned'); await t.page.press('.hori-new [name=note]', 'Enter'); await t.page.waitForTimeout(1000);
+      eq((await radky())[0], 'Volat hned', 'nový řádek ' + device); eq((await radky()).length, limit, 'počet řádků ' + device);
+      const b = await t.page.locator('.hori > li').first().boundingBox(), h = t.page.viewportSize().height; ok(b.y >= 0 && b.y + b.height < h - 60, 'řádek mimo obrazovku ' + device + ' ' + JSON.stringify(b));
+      await t.page.click('[data-act="hori-vse"]'); await t.page.waitForTimeout(200); eq((await radky()).slice(-2), ['Dorazí', 'Vracíme'], 'vyřešené na konci');
+      await t.close();
+    }
+  },
+  'peníze: staré nebo neobnovené číslo řekne, z kdy je, a po obnově údaj zmizí': async ({ open, eq, ok, RpcError }) => {
+    let padej = false; const { rpc } = await import('../data/20-penize.mjs'), puvodni = rpc.admin_finance_summary_v3 || (await import('../data/20-dnes.mjs')).rpc.admin_finance_summary_v3;
+    const t = await dnes(open, { rpc: { admin_finance_summary_v3: (...a) => { if (padej) throw new RpcError('statement timeout'); return puvodni(...a); } } }), znovu = () => t.page.evaluate(async () => (await import('/atelier/js/remote.js')).reload('finance'));
+    await t.page.waitForSelector('[data-el="projekt"] .proj-legend'); eq(await t.page.locator('.stav-z').count(), 0, 'čerstvá data');
+    padej = true; await znovu(); await t.page.waitForSelector('[data-el="projekt"] .stav-z', { timeout: 8000 }); await t.page.waitForSelector('[data-el="graf-zisku"] .stav-z', { timeout: 3000 });
+    ok(/^stav z \d{1,2}:\d{2}$/.test((await text(t.page, '.stav-z')).replace(/\s/g, ' ')), await text(t.page, '.stav-z')); eq(await t.page.locator('[data-el="vyplaty"] .stav-z').count(), 0, 'výplaty se obnovily');
+    padej = false; await t.page.click('[data-act="dnes-reload"]'); await t.page.waitForFunction(() => !document.querySelector('.stav-z'), null, { timeout: 9000 });
+    // Uložené číslo starší než 10 minut, které server ještě nepotvrdil: totéž bez chyby.
+    await t.page.evaluate(async () => { const m = await import('/atelier/js/remote.js'), r = m.use('finance', async () => null); r.okAt = Date.now() - 3 * 864e5; r.at = Date.now(); });
+    await t.page.waitForSelector('[data-el="projekt"] .stav-z', { timeout: 8000 }); ok(/\d+\. \d+\. \d/.test((await text(t.page, '.stav-z')).replace(/\s/g, ' ')), 'chybí datum: ' + await text(t.page, '.stav-z'));
+  },
+  'texty: množné číslo, tlačítko Claude na telefonu má nápis, štítek Návrh jde přečíst': async ({ open, eq, ok }) => {
+    const t = await dnes(open, { device: 'iPhone SE' });
+    const r = await t.page.evaluate(async () => { const { attention } = await import('/atelier/js/live.js'), z = [1, 2, 3].map(id => ({ id, stav: 'blocked', cislo: '#' + id, duvod: 'PRINT_INPUT_INVALID' })), a = attention({ zaseknute: z }, { konv: { n: 4, selhalo: 2, koncept: 2, rucne: 0 } }); return a.map(x => (x.title + '|' + x.sub).replace(/\s/g, ' ')); });
+    eq(r, ['3 objednávky stojí a čekají na rozhodnutí|#1: Podklady pro tisk nejsou v pořádku · #2: Podklady pro tisk nejsou v pořádku · #3: Podklady pro tisk nejsou v pořádku', '4 konverzace čekají na odpověď|2 mají potíž s odesláním, 2 mají hotový návrh.'], 'texty');
+    ok(/Claude/.test(await text(t.page, '.hori-ask')), 'tlačítko bez nápisu'); const b = await t.page.locator('.hori-ask').first().boundingBox(); ok(b.height >= 44 && b.x + b.width <= 320, JSON.stringify(b));
+    await t.page.click('[data-act="hori-vse"]'); await t.page.waitForSelector('.hori-state.is-ready');
+    const k = await t.page.evaluate(() => { const c = getComputedStyle(document.querySelector('.hori-state.is-ready')), L = s => { const v = s.match(/[\d.]+/g).slice(0, 3).map(x => x / 255).map(x => (x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; }, [x, y] = [L(c.color), L(c.backgroundColor)].sort((p, q) => q - p); return (x + .05) / (y + .05); });
+    ok(k >= 4.5, 'kontrast ' + k.toFixed(2));
   },
   'řádek K vyřízení ukáže po kliknutí přesně tolik objednávek, i když zůstalo staré hledání': async ({ open, eq }) => {
     const t = await open({ route: 'objednavky', wait: 1500 });
@@ -68,7 +120,7 @@ export const testy = {
   },
   'Použít odpověď nepřepíše vlastní rozepsaný text bez zeptání': async ({ open, ok, eq }) => {
     const t = await dnes(open, { rpc: { admin_support_get: ({ p_id }) => ({ message: { id: p_id, from_email: 'a@example.cz', received_at: new Date().toISOString(), status: 'awaiting_approval' }, draft: { id: 'k1', status: 'pending', body_text: 'x', attachments: [] }, actions: [], thread: [] }), admin_support_attachments: () => [] } });
-    await t.page.evaluate(() => localStorage.setItem('atelier.inbox.edit:k1', JSON.stringify({ body: 'Můj rozepsaný text' })));
+    await t.page.evaluate(() => localStorage.setItem('atelier.inbox.edit:k1', JSON.stringify({ body: 'Můj rozepsaný text', at: Date.now() })));
     await prvni(t, 'Chce peníze zpět').first().locator('.hori-main').click(); await t.page.waitForTimeout(500);
     await t.page.click('[data-act="hori-use"]'); await t.page.waitForSelector('[data-el="prepsat-odpoved"]'); await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(300);
     ok(/rozepsaný/.test(await t.page.evaluate(() => localStorage.getItem('atelier.inbox.edit:k1'))), 'text přepsaný'); eq(new URL(t.page.url()).hash, '#/dnes', 'zůstal na Dnes');

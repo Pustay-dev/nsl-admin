@@ -227,21 +227,27 @@ export const reset = () => newChat();
 
 // Run a step Tužka proposed. Only after the person clicks; the RPC re-checks everything server-side.
 // Bere přímo krok (ne pořadí v rozhovoru): než člověk potvrdí okno, může být otevřený jiný rozhovor.
-const stejny = p => (p.polozka && p.revize != null) || p.koncept || p.mail ? JSON.stringify([p.typ, p.polozka, p.revize, p.koncept, p.mail, p.akce, p.velikost, p.obrazek, p.priloha]) : null;
+// Důvod je součást kroku: jiný komentář k úpravě je jiná práce, ne „Už bylo hotové“.
+const stejny = p => (p.typ === 'nova_objednavka' ? JSON.stringify([p.typ, String(p.cislo || '').replace(/\D/g, ''), (p.portrety || []).map(String).sort(), (p.nove || []).map(x => [x.obrazek, x.velikost].join(' ')).sort()])
+  : (p.polozka && p.revize != null) || p.koncept || p.mail ? JSON.stringify([p.typ, p.polozka, p.revize, p.koncept, p.mail, p.akce, p.velikost, p.obrazek, p.priloha, p.duvod || '']) : null);
+const dvojnici = p => { const k = stejny(p); return k ? chats.flatMap(c => c.log).flatMap(m => m.proposals || []).filter(q => q !== p && stejny(q) === k) : []; };
+// Nová objednávka by se založila podruhé (i když ji Tužka navrhne znovu v další odpovědi).
+export const uzZalozeno = p => p.typ === 'nova_objednavka' && p.state !== 'done' && dvojnici(p).some(q => q.state === 'done');
 const POMALU = 20e3;
 export async function execute(p) {
-  if (!p || p.state === 'busy' || p.state === 'done') return;
+  if (!p || p.state === 'busy' || p.state === 'done' || uzZalozeno(p)) return;
+  if (dvojnici(p).some(q => q.state === 'busy')) { p.error = 'Stejný krok se právě provádí. Počkejte na jeho výsledek.'; refresh(); return; }
   p.state = 'busy'; p.error = ''; p.nejiste = false; save(0); refresh();
   const slow = setTimeout(() => { if (p.state === 'busy') { p.dlouho = true; refresh(); } }, POMALU);
   try {
     if (!data.runStep) throw new Error('Kroky jde provádět jen v přihlášeném Ateliéru.');
     const r = await data.runStep(p);
     p.state = 'done'; p.kdy = Date.now(); p.beze_zmeny = !!r?.beze_zmeny;
-    const k = stejny(p); // stejný návrh z jiné odpovědi už nejde provést podruhé
-    if (k) for (const m of chats.flatMap(c => c.log)) for (const q of m.proposals || []) if (q !== p && q.state === 'new' && stejny(q) === k) { q.state = 'done'; q.beze_zmeny = true; q.error = ''; }
+    for (const q of dvojnici(p)) if (q.state === 'new') { q.state = 'done'; q.beze_zmeny = true; q.error = ''; } // stejný návrh z jiné odpovědi už nejde provést podruhé
   } catch (e) {
     p.state = 'new'; p.nejiste = e?.code ? e.code === 'UNSURE' : vypadek(e);
     p.error = p.nejiste ? 'Spojení vypadlo, nevíme, jestli krok prošel. Nejdřív to ověřte.' : e?.message || 'Krok se nepovedl.';
+    if (p.nejiste) for (const q of dvojnici(p)) if (q.state === 'new') { q.nejiste = true; q.error = p.error; }
   } finally { clearTimeout(slow); delete p.dlouho; }
   save(0);
   for (const k of ['tz-polozky', 'order', 'overview', 'inbox']) reload(k); // ostatní stránky ať neukazují stav před krokem

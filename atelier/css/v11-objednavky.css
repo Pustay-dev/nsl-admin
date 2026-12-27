@@ -20,6 +20,12 @@
 .o-zmeny dt { font-size: var(--fs-12); color: var(--ink-3); }
 .o-zmeny dd { margin: 0; overflow-wrap: anywhere; }
 .o-zmeny s { color: var(--ink-3); }
+[data-el="zruseno"] { flex-wrap: wrap; }
+[data-el="zruseno"] > p { flex: 1 1 200px; } /* na telefonu tlačítko pod text, ne vedle */
+[data-el="zruseno"] > .btn { margin-left: auto; }
+/* otevřený formulář se odroluje do záběru, ať není nalepený na hraně */
+[data-el="zmena-adresy"], [data-el="zrusit-form"] { scroll-margin: 12px; }
+[data-el="zrusit-form"] .section-title:focus { outline: none; }
 .o-refund { min-height: 44px; }
 .o-refund input { width: 20px; height: 20px; flex: none; }
 [data-el="detail-objednavky"] .timeline .x { overflow-wrap: anywhere; }
@@ -33,20 +39,30 @@
 .orders .o-jinde { margin: 0 0 var(--s-3); }
 
 @media (max-width: 640px) {
-  /* stavy: všech šest na displeji naráz, žádné schované za okrajem */
-  .orders .status-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; overflow: visible; margin-inline: 0; padding-inline: 0; -webkit-mask-image: none; mask-image: none; }
-  .orders .status-chips .chip { display: flex; flex-direction: column-reverse; justify-content: center; align-items: center; gap: 0; min-height: 52px; height: auto; padding: 6px 4px; border-radius: 14px; font-size: 12px; line-height: 1.2; white-space: normal; text-align: center; }
-  .orders .status-chips .chip .n { margin: 0; font-size: 15px; font-weight: 600; }
   /* hledání: výsledek hned pod políčkem, ne až za tlačítkem a filtry */
   .orders.is-q :is(.status-chips, .page-head .lede, .page-head .actions) { display: none; }
-  .orders .orders-table .o-fl { display: flex; flex-wrap: wrap; gap: 4px; }
+  /* řádek: vlevo číslo, jméno a pod nimi štítky, vpravo portréty; sloupec „Pozor“ je už ve štítcích */
+  .orders .table-wrap .orders-table.table tbody tr.click { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr; align-items: start; gap: 4px 12px; padding: 10px 2px; }
+  .orders .table-wrap .orders-table.table tbody tr.click > td { grid-column: 1; }
+  .orders .table-wrap .orders-table.table tbody tr.click > td:nth-child(1) { display: flex !important; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+  .orders .table-wrap .orders-table.table tbody tr.click > td:nth-child(2) { grid-column: 2; grid-row: 1 / span 3; text-align: right; }
+  .orders .table-wrap .orders-table.table tbody tr.click > td.hide-lg { display: none !important; }
+  .orders .table-wrap .orders-table.table tbody tr.click > td.hide-md { font-size: var(--fs-12, 12px); }
+  .orders .orders-table .o-strip + span { display: none; } /* počet je vidět na obrázcích */
+  .orders .orders-table .row-link { margin-block: -10px; }
+  .orders .status-chips { margin-block: 12px 6px; }
   .orders .orders-table .o-jm { max-width: none; }
-  .orders .orders-table tr td:first-child { flex: 1 0 100%; display: flex !important; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
-  .orders .orders-table td:first-child > div:last-child { margin-left: auto; }
-  .orders .orders-table td:nth-child(2) { flex: 0 1 auto; }
+  .orders .orders-table .o-fl { display: flex; flex-wrap: wrap; gap: 4px; }
+  .orders .orders-table .o-strip { min-width: 0; max-width: 94px; justify-content: flex-end; margin-bottom: 0; }
   [data-el="detail-objednavky"] .drawer-foot { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   [data-el="detail-objednavky"] .drawer-foot > .btn { padding-inline: 8px; }
   [data-el="detail-objednavky"] .drawer-foot > .btn-primary { grid-column: auto; order: 0; }
+}
+/* nejmenší telefon (iPhone SE): i druhá objednávka nad spodním menu */
+@media (max-width: 360px) {
+  .orders .page-head { margin-bottom: 0; }
+  .orders > .card { padding-top: 12px; }
+  .orders .status-chips { margin-block: 8px 2px; }
 }
 @media (pointer: coarse) {
   .orders .row-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }

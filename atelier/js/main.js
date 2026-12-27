@@ -1,6 +1,6 @@
 // Studio app: hash router, shell, one render loop, event delegation, keyboard, command palette.
 import * as store from './store.js';
-import { ui, set, onUi, toast, undoToast, dismiss, settle, confirmHtml, renderToasts } from './ui.js';
+import { ui, set, onUi, toast, undoToast, dismiss, settle, confirmHtml, renderToasts, ukvapene } from './ui.js';
 import { esc, czTypo, norm } from './format.js';
 import { icon } from './icons.js';
 import { brand, account, accountIcon, setLook, act as ucetAct } from './ucet.js';
@@ -244,6 +244,8 @@ const helpHtml = () => `<div class="layer-back" data-act="modal-cancel"></div>
       ${ALL.map(n => `<div><dt><kbd>g</kbd> <kbd>${n.key}</kbd></dt><dd>${esc(n.label)}</dd></div>`).join('')}
       <div><dt><kbd>A</kbd></dt><dd>Kontrola: schválit</dd></div>
       <div><dt><kbd>R</kbd></dt><dd>Kontrola: vrátit k úpravě</dd></div>
+      <div><dt><kbd>1</kbd> až <kbd>5</kbd></dt><dd>Kontrola: důvod vrácení podle pořadí</dd></div>
+      <div><dt><kbd>Z</kbd></dt><dd>Kontrola: vzít schválení zpět</dd></div>
       <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Kontrola, Zákazníci, Zeď: předchozí / další</dd></div>
       <div><dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Zprávy: další / předchozí konverzace</dd></div>
       <div><dt><kbd>R</kbd></dt><dd>Zprávy: psát odpověď</dd></div>
@@ -372,7 +374,7 @@ const GLOBAL = {
   more: () => set({ modal: { type: 'more' } }),
   'nav-fold': el => { const g = NAV.find(x => x.group === el.dataset.arg); if (!g || el.getAttribute('aria-disabled') === 'true') return; try { localStorage.setItem(foldKey(g), folded(g) ? 'open' : 'closed'); } catch { /* private mode */ } set({}); },
   'modal-cancel': () => (ui.modal?.type === 'confirm' ? settle(false) : set({ modal: null })),
-  'modal-ok': () => settle(true),
+  'modal-ok': (el, e) => { if (!ukvapene(e)) settle(true); },
   'toast-undo': el => undoToast(el.dataset.arg),
   'toast-close': el => dismiss(Number(el.dataset.arg)),
   'auth-login': form => signIn(form.email.value, form.password.value),
@@ -458,7 +460,7 @@ document.addEventListener('drop', e => {
 let chord = null, chordT;
 document.addEventListener('keydown', e => {
   if (auth.step !== 'ok') return;
-  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+  const akt = document.activeElement, typing = akt?.matches('input:not([type=checkbox]):not([type=radio]),textarea,select') || akt?.isContentEditable; // zaškrtávátko není psaní
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); ui.modal?.type === 'palette' ? set({ modal: null }) : GLOBAL.palette(); return; }
   if (ui.modal?.type === 'palette') {
     const n = paletteResults().length;
@@ -473,8 +475,8 @@ document.addEventListener('keydown', e => {
     if (scr.escape?.(r)) { e.preventDefault(); return; }
     if (r.params.length && scr.layer) { e.preventDefault(); go(r.id); return; }
   }
-  if (e.key === 'Tab' && layer.firstElementChild) { // keep focus inside the open layer
-    const f = [...layer.querySelectorAll('a[href],button:not([disabled]),input,textarea,select,[tabindex]:not([tabindex="-1"])')].filter(x => x.offsetParent !== null);
+  if (e.key === 'Tab' && layer.firstElementChild) { // keep focus inside the topmost open layer (zvětšená fotka leží nad detailem)
+    const f = [...([...layer.querySelectorAll('[data-layer]')].pop() || layer).querySelectorAll('a[href],button:not([disabled]),input,textarea,select,[tabindex]:not([tabindex="-1"])')].filter(x => x.getClientRects().length); // offsetParent je u position: fixed vždy null
     if (f.length) { const i = f.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (i === f.length - 1 || i === -1)) { e.preventDefault(); f[0].focus(); } }
   }
   if (typing || e.ctrlKey || e.metaKey || e.altKey || ui.modal) return;

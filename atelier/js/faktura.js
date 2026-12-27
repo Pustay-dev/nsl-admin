@@ -85,6 +85,12 @@ function html() {
   </div>`;
 }
 
+// Enter v poli nesmí fakturu vystavit: číslo se přidělí napořád. Opravu už vystavené Enter uložit smí.
+if (!window.__invKeys) {
+  window.__invKeys = true;
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && !inv.d?.invoice?.number && e.target.matches?.('[data-el="faktura-odberatel"] input')) e.preventDefault(); }, true);
+}
+
 export const invoiceActs = {
   // Při psaní se překreslí jen náhled: celé okno znovu by na telefonu odskočilo na začátek a pole by zmizelo pod klávesnicí.
   'o-inv': el => {

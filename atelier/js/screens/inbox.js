@@ -7,7 +7,7 @@ import { icon, emojiIcon } from '../icons.js';
 import { artInbox, artSearch } from '../art.js';
 import { data } from '../data/index.js';
 import { use, reload, peek } from '../remote.js';
-import { zprava, obnov, kept, keep, unkeep, keptNew, keepNew, unkeepNew, zbytek, zahodZbytek, textKlic, hlaska, vypadek, vcas, odeslo, oznacVyrizene, jeVyrizene, konceptOdeslan } from '../zpravy-data.js';
+import { zprava, obnov, kept, keep, unkeep, keptNew, keepNew, unkeepNew, zbytek, zahodZbytek, textKlic, stejny, odeslane, hlaska, vypadek, vcas, odeslo, oznacVyrizene, jeVyrizene, konceptOdeslan } from '../zpravy-data.js';
 import { WRITES } from '../config.js';
 import { LIVE, OLD_ADMIN_URL } from '../config.js';
 import { MSG, MSG_OPEN, msgBadge, DRAFT, KAT, AKCE, AKCE_STAV, tShort, STAV } from '../live.js';
@@ -52,12 +52,23 @@ const ed = () => (ui.f.inEdit ||= {}); // per draft: { subject, body, actions:Se
 const nw = () => (ui.f.inNew ||= {}); // per message: a new message written by hand or by Tužka
 // Úprava konceptu: rozepsaný text z tohoto zařízení má přednost před textem ze serveru. Stejná pro konverzaci i hromadnou kontrolu.
 export function uprava(k, m, c) {
-  return ed()[k.id] ||= (v => { const zmena = v && v.body !== (k.text || ''); return { msg: m.id, puvodni: k.text || '', subject: v?.subject ?? brandSubject(k.predmet || m.predmet, m.objednavka || c?.objednavky?.[0]), body: v?.body ?? (k.text || ''), restored: !!zmena, actions: [], files: v?.files ? [...v.files] : [...(k.soubory_odpovedi || [])] }; })(kept(k.id));
+  const e = ed()[k.id], u = e && !e.sending && !e.busy ? kept(k.id) : null;
+  if (u && u.at > (e.at || 0)) { // text mezitím přepsalo jiné okno nebo dnešní admin: platí novější, ten zdejší jde vrátit
+    if (u.body !== e.body) { if (e.body.trim() && e.body !== e.puvodni) e.prev = e.body; e.body = u.body; e.restored = u.body !== e.puvodni; }
+    if (u.subject != null) e.subject = u.subject; if (u.files) e.files = [...u.files]; e.nejiste = u.nejiste || e.nejiste; e.at = u.at;
+  }
+  return ed()[k.id] ||= (v => { const zmena = v && v.body !== (k.text || ''); return { msg: m.id, puvodni: k.text || '', subject: v?.subject ?? brandSubject(k.predmet || m.predmet, m.objednavka || c?.objednavky?.[0]), body: v?.body ?? (k.text || ''), restored: !!zmena, actions: [], files: v?.files ? [...v.files] : [...(k.soubory_odpovedi || [])], nejiste: v?.nejiste || null, at: v?.at || 0 }; })(kept(k.id));
 }
 export const ulozUpravu = id => { const e = ed()[id]; if (e) keep(id, e); };
 export const zapomenUpravu = id => { delete ed()[id]; unkeep(id); };
 // Nevyplněné {{pole}} nesmí odejít zákazníkovi; {{kod_slevy}} doplňuje server, když je zaškrtnutá akce s kódem.
 const nevyplneno = (body, akce) => (body.match(/\{\{[^{}]*\}\}/g) || []).filter(x => x !== '{{kod_slevy}}' || !akce.length);
+// Co přesně se odešle. Porovnává se před potvrzením a po něm: Tužka, jiné okno ani kolega nesmějí text vyměnit pod rukama.
+const snimek = (e, key) => JSON.stringify([e.subject.trim(), e.body.trim(), e.actions || [], (e.files || []).map(f => f.path), tz(key).kroky.filter(x => x.on && x.state !== 'done')]);
+const zmenaTextu = () => toast('Odpověď se mezitím změnila, nic neodešlo. Přečtěte si ji a odešlete znovu.', { tone: 'warn', ico: 'alert', ms: 9000 });
+const tuzkaPise = key => { if (!tz(key).busy) return false; toast('Tužka právě píše. Počkejte na její text.', { ico: 'alert' }); return true; };
+// Vlastní zpráva se stejným textem, jaký právě odešel, se nesmí nabídnout znovu.
+const zahodNove = (ids, body) => { for (const i of ids) { const x = nw()[i] || keptNew(i); if (x?.body?.trim() && !x.busy && stejny(x.body, body)) { delete nw()[i]; unkeepNew(i); } } };
 // Full-screen picture with a close button (Esc, click outside or ×).
 const grow = el => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight + 2, 520) + 'px'; }; // reply box follows its text
 // Order opens as a panel beside the conversation (the conversation stays underneath).
@@ -105,7 +116,7 @@ let seen = null, saveT = null;
 // Signed-in account from the shared auth storage (sync), so two people on one browser never share read state.
 const acct = () => { try { return JSON.parse(localStorage.getItem('nsl-admin-auth') || 'null')?.user?.id || ''; } catch { return ''; } };
 function resetSeen() { clearTimeout(saveT); saveT = null; seen = null; }
-addEventListener('nk:signout', resetSeen);
+addEventListener('nk:signout', () => { resetSeen(); ui.f.inEdit = {}; ui.f.inNew = {}; ui.f.inTz = {}; }); // rozepsané texty zůstávají uložené pod svým účtem
 function seenState() {
   const who = acct();
   if (seen && seen.who === who) return seen;
@@ -167,11 +178,12 @@ function den(t) {
   return d.toLocaleDateString('cs-CZ', { timeZone: 'Europe/Prague', weekday: 'long', day: 'numeric', month: 'numeric' });
 }
 
-function draftHtml(k, last) {
+function draftHtml(k, vPoli) {
   const tone = { pending: 'warn', needs_review: 'bad', failed: 'bad', sent: 'ok', approved: 'info', sending: 'info', rejected: 'neutral' }[k.stav] || 'neutral';
-  const who = k.stav === 'sent' ? (k.auto ? 'Tužka odeslala samostatně' : `Odesláno${k.schvalil ? ', schválil ' + osoba(k.schvalil) : ''}`) : 'Koncept od Tužky';
+  const stary = vPoli && k.stav === 'pending'; // odpovídá se textem v poli, tenhle koncept při odeslání zanikne
+  const who = k.stav === 'sent' ? (k.auto ? 'Tužka odeslala samostatně' : `Odesláno${k.schvalil ? ', schválil ' + osoba(k.schvalil) : ''}`) : stary ? 'Původní koncept, odejde text v poli' : 'Koncept od Tužky';
   return `<li class="msg team ${k.stav === 'rejected' ? 'is-off' : ''}${k.stav === 'pending' ? 'is-ceka' : ''}"><div class="bubble">${rich(k.text || '')}</div>
-      <div class="msg-meta"><b class="msg-who">${who}</b> · ${tShort(k.odeslano || k.vytvoreno)}${k.upraveno_clovekem ? ' · upraveno člověkem' : ''} <span class="badge ${tone}">${esc(DRAFT[k.stav] || k.stav)}</span></div>
+      <div class="msg-meta"><b class="msg-who">${who}</b> · ${tShort(k.odeslano || k.vytvoreno)}${k.upraveno_clovekem ? ' · upraveno člověkem' : ''} ${stary ? '' : `<span class="badge ${tone}">${esc(DRAFT[k.stav] || k.stav)}</span>`}</div>
       ${(k.akce || []).length ? `<div class="chips">${k.akce.map(a => `<span class="badge ${a.stav === 'done' ? 'ok' : a.stav === 'failed' || a.stav === 'needs_review' ? 'bad' : 'warn'}">${esc(AKCE[a.druh] || a.druh)}${akceCastka(a)} · ${esc(AKCE_STAV[a.stav] || a.stav)}</span>`).join('')}</div>` : ''}</li>`;
 }
 
@@ -200,9 +212,12 @@ const zpetHtml = (e, druh, id) => (e.prev != null && !e.sending && !e.busy ? `<p
 const canCompose = (m, ks) => WRITES && data.supportCompose && m.stav !== 'drafting' && m.email && !ks.some(k => ['pending', 'approved', 'sending', 'failed', 'needs_review'].includes(k.stav));
 function newForm(m, key = '', conv = null) {
   // Mezitím přišla další zpráva: rozepsaný text se přestěhuje k ní, jinak by se s novou zprávou ztratil z obrazovky.
+  if (conv) for (const i of conv.ids) { const x = nw()[i] || keptNew(i), ven = x?.body?.trim() && !x.busy && odeslane(conv.ids).some(k => stejny(k.text, x.body) && (k.id === x.nejiste?.koncept || T(k.odeslano || k.vytvoreno) > (x.at || 0))); if (ven) { delete nw()[i]; unkeepNew(i); } } // už odešla (i z jiného okna)
   const stara = conv && !nw()[m.id]?.body?.trim() && conv.ids.find(i => i !== m.id && nw()[i]?.body?.trim() && !nw()[i].busy);
-  if (stara) { nw()[m.id] = { ...nw()[stara], nejiste: null }; delete nw()[stara]; unkeepNew(stara); keepNew(m.id, nw()[m.id]); }
-  const f = nw()[m.id] ||= (v => ({ open: !!v, subject: v?.subject || brandSubject(m.predmet, m.objednavka || conv?.objednavky?.[0]), body: v?.body || '', hint: '', busy: '', nejiste: v?.nejiste || null }))(keptNew(m.id));
+  if (stara) { const n = nw()[stara].nejiste; nw()[m.id] = { ...nw()[stara], nejiste: n ? { msg: stara, ...n } : null }; delete nw()[stara]; unkeepNew(stara); keepNew(m.id, nw()[m.id]); }
+  const f = nw()[m.id] ||= (v => ({ open: !!v, subject: v?.subject || brandSubject(m.predmet, m.objednavka || conv?.objednavky?.[0]), body: v?.body || '', hint: '', busy: '', nejiste: v?.nejiste || null, at: v?.at || 0 }))(keptNew(m.id));
+  const u = f.busy ? null : keptNew(m.id); // přepsalo ho jiné okno: platí novější
+  if (u && u.at > (f.at || 0)) { if (u.body !== f.body && f.body.trim()) f.prev = f.body; Object.assign(f, { body: u.body, subject: u.subject || f.subject, nejiste: u.nejiste || f.nejiste, at: u.at }); }
   const zb = conv && !f.busy ? zbytekHtml(conv, m.id, 'new', f.body) : '';
   if (!f.open) return `<div class="composer" data-el="nova-zprava">${zb}${conv && PHONE.matches ? tzTop(conv, '', m.id, false) : ''}${conv ? tzPlan(conv) : ''}<div class="row wrap-row composer-foot">${(conv && !PHONE.matches && tzBar(conv, '', m.id)) || `<span class="grow"></span>`}
     <button type="button" class="btn btn-primary" data-act="in-new" data-arg="${esc(m.id)}" data-k="in-new">${icon(f.body.trim() ? 'pencil' : 'plus', 18)}${f.body.trim() ? 'Pokračovat v rozepsané zprávě' : 'Napsat novou zprávu'}</button></div></div>`;
@@ -214,7 +229,7 @@ function newForm(m, key = '', conv = null) {
     ${conv ? tzPlan(conv) : ''}
     <div class="row wrap-row composer-foot">${(conv && !PHONE.matches && tzBar(conv, '', m.id)) || '<span class="grow"></span>'}
       <button type="button" class="btn btn-quiet" data-act="in-new-x" data-arg="${esc(m.id)}" ${f.busy ? 'disabled' : ''}>${f.body.trim() ? 'Odložit' : 'Zrušit'}</button>
-      <button class="btn btn-primary" data-k="nw-send" ${f.body.trim() && f.subject.trim() && !f.busy ? '' : 'disabled'} ${f.busy ? 'aria-busy="true"' : ''}>${icon('send', 18)}${f.busy === 'send' ? 'Odesílám…' : 'Odeslat'}</button></div>
+      <button class="btn btn-primary" data-k="nw-send" ${f.body.trim() && f.subject.trim() && !f.busy && !(conv && tz(conv.key).busy) ? '' : 'disabled'} ${f.busy ? 'aria-busy="true"' : ''}>${icon('send', 18)}${f.busy === 'send' ? 'Odesílám…' : 'Odeslat'}</button></div>
   </form>`;
 }
 
@@ -281,15 +296,20 @@ function tzTop(c, liveId, lastId, hasText = true) {
     <button type="button" class="btn" data-act="in-tz" data-arg="${esc(c.key)}" data-ids="${esc(c.ids.join(','))}" data-live="${esc(liveId || '')}" data-last="${esc(lastId)}" ${t.busy ? 'disabled aria-busy="true"' : ''}>${icon('spark', 18)}${label}</button></div>`;
 }
 // What the team knows about this order (by e-mail, or by the order number in the message or its subject).
+function poznamky(c, ms, vse) {
+  const mails = new Set([c.email, ...ms.map(m => m.email)].filter(Boolean).map(e => e.toLowerCase()));
+  const nums = new Set([...c.objednavky, ...ms.flatMap(m => String(m.predmet || '').match(/#\d{4,6}/g) || [])].map(digits));
+  return (vse || []).filter(n => (n.email && mails.has(n.email)) || nums.has(digits(n.cislo)));
+}
 function noteBox(c, ms) {
   if (!data.orderNotes) return '';
   const r = use('order-notes', data.orderNotes);
   if (r.status === 'error' && !r.data) return '<p class="muted small conv-note-err">Poznámky k objednávkám se nepodařilo načíst.</p>';
-  const mails = new Set([c.email, ...ms.map(m => m.email)].filter(Boolean).map(e => e.toLowerCase()));
-  const nums = new Set([...c.objednavky, ...ms.flatMap(m => String(m.predmet || '').match(/#\d{4,6}/g) || [])].map(digits));
-  return (r.data || []).filter(n => (n.email && mails.has(n.email)) || nums.has(digits(n.cislo)))
-    .map(n => `<div class="conv-note" role="note" data-el="poznamka-tymu">${icon('alert', 18)}<p class="small"><b>${esc(n.cislo)}</b> ${esc(n.text)}</p></div>`).join('');
+  return poznamky(c, ms, r.data).map(n => `<div class="conv-note" role="note" data-el="poznamka-tymu">${icon('alert', 18)}<p class="small"><b>${esc(n.cislo)}</b> ${esc(n.text)}</p></div>`).join('');
 }
+
+// Poznámka týmu ještě jednou v potvrzení: tam ji člověk nepřehlédne.
+const notePotvrd = msg => { const c = convOf(peek('inbox') || [], msg), ms = (c?.ids || [msg]).map(i => peek('message:' + i)).filter(Boolean); return c ? poznamky(c, ms, peek('order-notes')).map(n => `<p class="in-pozor">${icon('alert', 16)}<span><b>${esc(n.cislo)}</b> ${esc(n.text)}</span></p>`).join('') : ''; };
 
 // Run the checked steps in order; false = stop, nothing is sent.
 async function runPlan(key) {
@@ -320,16 +340,18 @@ function conversation(id, all) {
   const liveMsg = WRITES && complete ? [...ms].reverse().find(m => (m.koncepty || []).some(ceka)) : null;
   const live = liveMsg ? liveMsg.koncepty.find(ceka) : null;
   // A draft Tužka wrote in the background brings its plan along: show it as if she had just proposed it here.
-  if (live?.tuzka) { const t = tz(c.key); if (t.from !== live.id && !t.busy) { t.from = live.id; t.shrnuti = live.tuzka.shrnuti || ''; t.kroky = (live.tuzka.kroky || []).map(p => ({ ...p, on: true, state: '' })); } }
+  // Jiný koncept = jiný plán, i prázdný: zaškrtnuté kroky ze starého by se provedly k odpovědi, která o nich nepíše.
+  if (complete) { const t = tz(c.key); if ((live ? t.from !== live.id : t.from) && !t.busy && !t.sending) { t.from = live?.id || ''; t.shrnuti = live?.tuzka?.shrnuti || ''; t.kroky = (live?.tuzka?.kroky || []).map(p => ({ ...p, on: true, state: '' })); } }
   const e = live ? uprava(live, liveMsg, c) : null;
   const openIds = c.open.map(m => m.id), others = live ? openIds.filter(x => x !== liveMsg.id && (c.msgs.find(m => m.id === x)?.stav !== 'drafting')) : [];
   const novejsi = live ? c.msgs.filter(m => others.includes(m.id) && T(m.kdy) > T(liveMsg.kdy)) : [];
   const subjects = new Set(), note = noteBox(c, ms);
+  const poznTel = note && PHONE.matches ? `<li class="in-pozn" data-el="poznamka-u-zpravy">${note}</li>` : '', uZpravy = c.open[0]?.id || last.id; // telefon: nahoře by byla o obrazovku výš, než kde se konverzace otevře
   let lastDay = '';
   const timeline = ms.map(m => { const dk = den(m.kdy), dayLi = dk && dk !== lastDay ? `<li class="conv-day" data-el="den"><span>${esc(dk)}</span></li>` : ''; lastDay = dk || lastDay; const subj = (m.predmet || '').replace(/^(re|fwd?|aw):\s*/i, '').trim(), showSubj = ms.length > 1 && !subjects.has(subj); subjects.add(subj);
     return `${dayLi}${showSubj ? `<li class="conv-sep muted tiny"><span>${esc(m.predmet || '(bez předmětu)')}${m.objednavka ? ' · ' + esc(m.objednavka) : ''}</span></li>` : ''}
-      ${INTERNI.test(m.text_zakaznika || '') ? `<li class="conv-int" data-m="${esc(m.id)}" data-el="interni-zaznam"><details ${note ? '' : 'open'}><summary>${icon('pencil', 14)}Interní záznam · ${tShort(m.kdy)}</summary><p>${br(m.text_zakaznika.replace(INTERNI, ''))}</p></details>${files(m.prilohy, null, c.key)}</li>` : `<li class="msg" data-m="${esc(m.id)}"><div class="bubble">${br(m.text_zakaznika || '(prázdná zpráva)')}</div>${files(m.prilohy, null, c.key)}${m.prilohy_chyba ? `<p class="small in-pozor" role="note" data-el="prilohy-chyba">${icon('alert', 16)}<span>Přílohy téhle zprávy se nepodařilo načíst. <button type="button" class="link" data-act="in-reload">Zkusit znovu</button></span></p>` : ''}<div class="msg-meta"><span class="msg-av" aria-hidden="true">${esc(((m.od || 'Z').trim()[0] || 'Z').toUpperCase())}</span><b class="msg-who">${esc(m.od || 'Zákazník')}</b> · ${tShort(m.kdy)}${(m.prilohy || []).length ? ' · ' + count(m.prilohy.length, 'příloha', 'přílohy', 'příloh') : ''}${ms.length > 1 ? ' ' + msgBadge(m.stav) : ''}</div>${refLine(all, m.id)}</li>`}
-      ${(m.koncepty || []).map((k, i, ks) => k === live ? '' : draftHtml(k, m === last && i === ks.length - 1)).join('')}`; }).join('');
+      ${m.id === uZpravy ? poznTel : ''}${INTERNI.test(m.text_zakaznika || '') ? `<li class="conv-int" data-m="${esc(m.id)}" data-el="interni-zaznam"><details ${note ? '' : 'open'}><summary>${icon('pencil', 14)}Interní záznam · ${tShort(m.kdy)}</summary><p>${br(m.text_zakaznika.replace(INTERNI, ''))}</p></details>${files(m.prilohy, null, c.key)}</li>` : `<li class="msg" data-m="${esc(m.id)}"><div class="bubble">${br(m.text_zakaznika || '(prázdná zpráva)')}</div>${files(m.prilohy, null, c.key)}${m.prilohy_chyba ? `<p class="small in-pozor" role="note" data-el="prilohy-chyba">${icon('alert', 16)}<span>Přílohy téhle zprávy se nepodařilo načíst. <button type="button" class="link" data-act="in-reload">Zkusit znovu</button></span></p>` : ''}<div class="msg-meta"><span class="msg-av" aria-hidden="true">${esc(((m.od || 'Z').trim()[0] || 'Z').toUpperCase())}</span><b class="msg-who">${esc(m.od || 'Zákazník')}</b> · ${tShort(m.kdy)}${(m.prilohy || []).length ? ' · ' + count(m.prilohy.length, 'příloha', 'přílohy', 'příloh') : ''}${ms.length > 1 ? ' ' + msgBadge(m.stav) : ''}</div>${refLine(all, m.id)}</li>`}
+      ${(m.koncepty || []).map(k => (k === live ? '' : draftHtml(k, !!live))).join('')}`; }).join('');
   return `<div class="conv-wrap">
   <div class="conv" data-el="konverzace" data-scroll="conv-${esc(c.key)}">
     <header class="conv-head">
@@ -341,7 +363,7 @@ function conversation(id, all) {
         ${WRITES && complete && data.supportSetStatus && openIds.some(x => ['new', 'awaiting_approval', 'needs_review'].includes(c.msgs.find(m => m.id === x)?.stav)) ? `<button type="button" class="btn btn-sm btn-quiet" data-act="in-answered" data-arg="${esc(openIds.join(','))}" data-el="oznacit-odpovezene">${icon('check', 16)}Vyřízeno bez odpovědi</button>` : ''}</div>
     </header>
     ${ZV.radek(c)}
-    ${note}
+    ${poznTel ? '' : note}
     ${c.objednavky.length ? adresaTodo(c.objednavky) : ''}
     <ol class="msgs" aria-label="Zprávy" data-scroll="msgs-${esc(c.key)}">
       ${timeline}
@@ -362,9 +384,9 @@ function conversation(id, all) {
       ${data.supportUpload && (e.files.length || e.busy) ? `<div class="att-pick">${files(e.files, live.id)}${e.busy ? '<span class="muted small">Nahrávám…</span>' : ''}</div>` : ''}
       ${tzPlan(c)}
       <div class="row composer-foot">${data.supportUpload ? `<label class="btn btn-icon foot-att${e.busy ? ' is-busy' : ''}" title="Přiložit obrázek" aria-label="Přiložit obrázek">${icon('plus', 18)}<input class="sr" type="file" accept="image/*,application/pdf" multiple data-change="in-file" data-draft="${esc(live.id)}" ${e.busy || e.sending || e.files.length >= 5 ? 'disabled' : ''}></label>` : ''}${PHONE.matches ? '' : tzBar(c, live.id, last.id)}
-        <button class="btn btn-primary" data-k="in-send" ${others.length ? `title="Označí jako odpovězené i ${others.length} další nevyřízené zprávy konverzace"` : ''} ${e.body.trim() && e.subject.trim() && !e.sending ? '' : 'disabled'} ${e.sending ? 'aria-busy="true"' : ''}>${icon('send', 18)}${e.sending ? 'Odesílám…' : 'Schválit a odeslat'}${(() => { const n = tz(c.key).kroky.filter(x => x.on && x.state !== 'done').length; return n ? ` + ${count(n, 'změna', 'změny', 'změn')}` : ''; })()}</button></div>
+        <button class="btn btn-primary" data-k="in-send" ${others.length ? `title="Označí jako odpovězené i ${others.length} další nevyřízené zprávy konverzace"` : ''} ${e.body.trim() && e.subject.trim() && !e.sending && !tz(c.key).busy ? '' : 'disabled'} ${e.sending ? 'aria-busy="true"' : ''}>${icon('send', 18)}${e.sending ? 'Odesílám…' : 'Schválit a odeslat'}${(() => { const n = tz(c.key).kroky.filter(x => x.on && x.state !== 'done').length; return n ? ` + ${count(n, 'změna', 'změny', 'změn')}` : ''; })()}</button></div>
     </form>` : complete && canCompose(last, allDrafts) ? newForm(last, c.key, c) : `<div class="composer" data-el="odpoved">
-      <div class="row wrap-row"><span class="muted small grow">${odchazi ? 'Odpověď odchází zákazníkovi, obvykle do minuty.' : !complete ? 'Odpovědět půjde, až se načtou všechny zprávy.' : selhalo ? 'Odeslání skončilo chybou. Ověřte ve schránce, jestli odpověď zákazníkovi neodešla. Když ne, napište mu odtamtud a dejte „Vyřízeno bez odpovědi“.' : pending ? 'Odpověď odchází až po schválení člověkem. Schválit a odeslat ji zatím jde jen v současném adminu.' : last.stav === 'drafting' ? 'Tužka právě píše koncept, objeví se tu sám.' : !last.email ? 'Zpráva nemá e-mail odesílatele, není kam odpovědět.' : 'Jen ke čtení.'}</span>
+      <div class="row wrap-row"><span class="muted small grow">${odchazi ? 'Odpověď odchází zákazníkovi, obvykle do minuty.' : !complete ? 'Odpovědět půjde, až se načtou všechny zprávy.' : selhalo ? 'Odeslání skončilo chybou. Podívejte se do schránky. Když tam odpověď je, dejte jen „Vyřízeno bez odpovědi“. Když tam není, napište zákazníkovi ze schránky a pak dejte totéž.' : pending ? 'Odpověď odchází až po schválení člověkem. Schválit a odeslat ji zatím jde jen v současném adminu.' : last.stav === 'drafting' ? 'Tužka právě píše koncept, objeví se tu sám.' : !last.email ? 'Zpráva nemá e-mail odesílatele, není kam odpovědět.' : 'Jen ke čtení.'}</span>
         ${selhalo && complete && !odchazi && (c.email || last.email) ? `<a class="btn btn-primary" href="${esc(MAIL_SEARCH + encodeURIComponent(c.email || last.email))}" target="_blank" rel="noopener">${icon('mail', 18)}Otevřít ve schránce</a>` : pending && complete && !odchazi ? `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/inbox" target="_blank" rel="noopener">Otevřít v${NB}současném adminu${icon('arrowR', 18)}</a>` : ''}</div>
     </div>`}
   </div>
@@ -410,10 +432,10 @@ const naDopis = box => { const ed = box?.querySelector('form.composer .rt-ed'), 
 let predem = null; // konverzace načtená dopředu
 let shownConv = null; // conversation on screen after the last render: on a phone it slides in once, not on every re-render
 export default {
-  title: () => 'Inbox',
+  title: () => 'Zprávy',
   render({ r }) {
     const res = use('inbox', data.inbox), all = res.data, cur = r.params[0];
-    const head = lede => `<header class="page-head in-head"><div class="titles"><h1>Inbox</h1><p class="sr">${lede}</p></div>
+    const head = lede => `<header class="page-head in-head"><div class="titles"><h1>Zprávy</h1><p class="sr">${lede}</p></div>
       <div class="actions">${WRITES ? '' : '<span class="muted small">Jen čtení</span>'}${(all || []).some(m => m.stav === 'awaiting_approval' && m.koncept?.stav === 'pending') ? `<button type="button" class="btn" data-act="ib-on" data-el="hromadna-kontrola">${icon('check', 18)}Hromadná kontrola</button>` : ''}${data.supportSeverityStats ? `<button type="button" class="btn btn-icon btn-quiet" data-act="sev-on" title="Závažnost zpráv" aria-label="Přehled závažnosti zpráv">${icon('pulse', 18)}</button>` : ''}<button type="button" class="btn btn-icon btn-quiet" data-act="in-reload" title="Obnovit" aria-label="Obnovit" ${res.busy ? 'disabled aria-busy="true"' : ''}>${icon('refresh', 18)}</button></div></header>`;
     if (!all) return `<div class="page inbox">${head(res.status === 'error' ? 'Zprávy se nepodařilo načíst.' : 'Načítám zprávy…')}
       <section class="card">${res.status === 'error' ? empty({ art: artSearch(), title: 'Data nejsou k dispozici', text: res.error?.message || '', action: '<button type="button" class="btn" data-act="in-reload">Zkusit znovu</button>' }) : '<div class="skeleton sk-block"></div>'}</section></div>`;
@@ -438,7 +460,13 @@ export default {
   },
   // Order panel beside the conversation: #/inbox/<message>/o/<order number>
   layer: ({ r }) => (r.params[1] === 'o' && r.params[2] ? orderDetail(r.params[2], '#/inbox/' + r.params[0]) : r.params[1] === 'z' && r.params[2] && data.sessionDetail ? custDetail(r.params[2], '#/inbox/' + r.params[0]) : ''),
-  escape: r => { if (r.params[1] !== 'o' && r.params[1] !== 'z') return false; location.hash = '#/inbox/' + r.params[0]; return true; },
+  escape: r => {
+    const a = document.activeElement; if (!r.params[1] && a?.closest?.('.page.inbox .composer')) { a.blur(); return true; } // Esc v dopise jen opustí pole
+    if (!r.params[1] && innerWidth > 1240) { // široké okno samo otevírá první konverzaci, Esc by tak hodil na jiného zákazníka
+      if (document.querySelector('.page.inbox .inbox-list')?.getClientRects().length) return true;
+      ui.f.inNoAuto = true; return false; // 1366 px: seznam je schovaný, Esc ho ukáže
+    }
+    if (r.params[1] !== 'o' && r.params[1] !== 'z') return false; location.hash = '#/inbox/' + r.params[0]; return true; },
   act: {
     ...IB.act,
     ...PT.act,
@@ -473,7 +501,7 @@ export default {
     'in-zb-dat': el => {
       const id = el.dataset.id, key = el.dataset.arg, nova = el.dataset.druh === 'new', e = (nova ? nw() : ed())[id], v = textKlic(key); if (!e || !v || e.sending || e.busy) return;
       if (e.body.trim() && e.body !== v.body) e.prev = e.body;
-      e.body = v.body; if (nova) { e.open = true; keepNew(id, e); } else ulozUpravu(id);
+      e.body = v.body; if (v.nejiste) e.nejiste = { msg: v.msg, ...v.nejiste }; if (nova) { e.open = true; keepNew(id, e); } else ulozUpravu(id);
       zahodZbytek(key); if (key.startsWith('atelier.inbox.new:')) delete nw()[key.slice(18)]; set({}); },
     'in-zb-pryc': el => { zahodZbytek(el.dataset.arg); if (el.dataset.arg.startsWith('atelier.inbox.new:')) delete nw()[el.dataset.arg.slice(18)]; set({}); },
     'in-file-x': el => { const e = ed()[el.dataset.draft]; if (!e || e.sending) return; e.files.splice(Number(el.dataset.arg), 1); ulozUpravu(el.dataset.draft); set({}); },
@@ -483,43 +511,51 @@ export default {
     'in-new-send': async form => {
       const id = form.dataset.arg, key = form.dataset.key, f = nw()[id]; if (!f || f.busy || !f.body.trim() || !f.subject.trim()) return;
       if (tz(key).sending) { toast('V konverzaci se právě odesílá, počkejte.', { ico: 'alert' }); return; } // one send per conversation
+      if (tuzkaPise(key)) return;
       const pole = nevyplneno(f.body, []); if (pole.length) { toast(`V textu zůstalo nevyplněné ${pole[0]}. Doplňte ho, nebo smažte.`, { tone: 'warn', ico: 'alert', ms: 7000 }); return; }
-      const m = zprava(id).data, to = m?.email || 'zákazníkovi';
-      if (!(await confirm({ title: 'Odeslat zprávu zákazníkovi?', ok: 'Odeslat', el: 'potvrdit-novou', body: `${planList(key)}<p>Zpráva odejde do minuty na <b>${esc(to)}</b>${m?.od ? ` (${esc(m.od)})` : ''}.</p>` }))) return;
+      const m = zprava(id).data, to = m?.email || 'zákazníkovi', subject = f.subject.trim(), body = f.body.trim(), pred = snimek(f, key); // zmrazeno před potvrzením
+      if (!(await confirm({ title: 'Odeslat zprávu?', ok: 'Odeslat', el: 'potvrdit-novou', body: `<p><b>${esc(to)}</b>${m?.od ? ` (${esc(m.od)})` : ''}</p>${notePotvrd(id)}${planList(key)}` }))) return;
       if (f.busy || tz(key).sending) return; // another send started while the dialog was open
-      const subject = f.subject.trim(), body = f.body.trim(), t = tz(key), dal = dalsi(id); // frozen at confirmation: a late Tužka rewrite must not change what is sent
+      if (nw()[id] !== f || tz(key).busy || snimek(f, key) !== pred) { zmenaTextu(); set({}); return; }
+      const t = tz(key), dal = dalsi(id);
       f.busy = 'send'; t.sending = true; set({});
-      const hotovo = () => { delete nw()[id]; unkeepNew(id); delete (ui.f.inTz || {})[key]; poVyrizeni(id, dal, 'Odesláno, zpráva odejde do minuty.'); };
+      const hotovo = () => { delete nw()[id]; unkeepNew(id); delete (ui.f.inTz || {})[key]; poVyrizeni(id, dal, 'Zpráva odejde do minuty.'); };
       let koncept = null;
       try {
         if (f.nejiste) { // minule se nedalo zjistit, jestli odešla: nejdřív to zjistit, teprve pak posílat
-          const je = await odeslo(id, f.nejiste.koncept); if (je === null) throw new Error(NEVIME);
-          const stejna = f.nejiste.body === body; f.nejiste = null; keepNew(id, f);
+          const kam = f.nejiste.msg || id, je = await odeslo(kam, f.nejiste.koncept); if (je === null) throw new Error(NEVIME);
+          const stejna = stejny(f.nejiste.body, body); f.nejiste = null; keepNew(id, f);
+          if (je && stejna && kam !== id) { delete nw()[id]; unkeepNew(id); reload('inbox'); obnov([kam, id]); toast('Tahle zpráva už zákazníkovi odešla, podruhé nic neodešlo. Čeká ještě jeho novější zpráva.', { ico: 'alert', ms: 9000 }); return; }
           if (je && stejna) { zmenaKonverzaci([id]); hotovo(); return; }
           if (je) { obnov([id]); throw new Error('Předchozí verze už odešla. Tuhle můžete poslat jako další zprávu.'); }
         }
         if (!(await runPlan(key))) return;
-        koncept = await vcas(data.supportCompose(id, subject, body));
+        koncept = await vcas(data.supportCompose(id, subject, body)); t.from = koncept;
         await schval(id, koncept, subject, body, []);
         zmenaKonverzaci([id], koncept); hotovo();
       } catch (err) {
-        if (err.nejiste) { f.nejiste = { koncept, body }; keepNew(id, f); obnov([id]); }
+        if (!koncept && vypadek(err)) { const k = await vcas(data.message(id), 15000).then(d => d.koncepty?.[0], () => null); if (k?.stav === 'pending' && stejny(k.text, body)) koncept = t.from = k.id; } // ztratila se jen odpověď serveru, koncept vznikl
+        if (err.nejiste) { f.nejiste = { msg: id, koncept, body }; keepNew(id, f); obnov([id]); }
         else if (koncept) { delete nw()[id]; unkeepNew(id); reload('inbox'); obnov([id]); } // text už je na serveru jako koncept, nabídne se k odeslání
         if (!koncept && vypadek(err)) obnov([id]);
-        toast((!koncept && vypadek(err) ? 'Spojení vypadlo. Zpráva neodešla, text tu zůstal.' : hlaska(err, 'Odeslání se nepovedlo.')) + (koncept && !err.nejiste ? ' Zpráva neodešla, text zůstal jako koncept.' : ''), { tone: 'warn', ico: 'alert', ms: 9000 });
+        toast((!koncept && vypadek(err) ? 'Spojení vypadlo. Zpráva neodešla, text tu zůstal.' : vypadek(err) ? 'Spojení vypadlo.' : hlaska(err, 'Odeslání se nepovedlo.')) + (koncept && !err.nejiste ? ' Zpráva neodešla, text zůstal jako koncept. Zkontrolujte ho a odešlete.' : ''), { tone: 'warn', ico: 'alert', ms: 9000 });
       } finally { f.busy = ''; t.sending = false; set({}); }
     },
     'in-tz': async el => {
       const key = el.dataset.arg, t = tz(key); if (t.busy) return;
       if (t.sending) { toast('Odpověď se právě odesílá, Tužka ji teď nepřepíše.', { ico: 'alert' }); return; }
-      if (!t.ask) { t.ask = true; set({}); return; } // first click only shows the optional instruction field
+      if (!t.ask) { // first click only shows the optional instruction field; kurzor hned do něj, jinak se pokyn napíše do dopisu zákazníkovi
+        const psal = !!document.activeElement?.closest?.('.rt-ed'); t.ask = true; set({});
+        if (psal || !matchMedia('(pointer: coarse)').matches) setTimeout(() => document.querySelector('.page.inbox [data-input="tz-note"]')?.focus(), 0);
+        return;
+      }
       t.busy = true; set({});
       try {
         const r = await data.tuzkaMail(el.dataset.ids.split(','), t.note.trim());
         if (!r.text) throw new Error('Tužka nevrátila text mailu.');
         if (t.sending || tz(key) !== t) { toast('Odpověď se mezitím odeslala, návrh Tužky jsem zahodil.', { ico: 'alert', ms: 6000 }); return; }
         t.shrnuti = r.shrnuti; t.kroky = r.kroky.map(p => ({ ...p, on: true, state: '' }));
-        const live = el.dataset.live, last = el.dataset.last;
+        const live = el.dataset.live, last = el.dataset.last; t.from = live || ''; // plán patří k tomuhle konceptu, další překreslení ho nesmí zahodit
         if (live && ed()[live]) { const e = ed()[live]; if (e.body.trim() && e.body !== r.text) e.prev = e.body; e.body = r.text; e.restored = false; keep(live, e); }
         else { const m = zprava(last).data; const f = nw()[last] ||= { subject: brandSubject(m?.predmet, m?.objednavka), body: '', hint: '', busy: '' }; if (f.body.trim() && f.body !== r.text) f.prev = f.body; f.open = true; f.body = r.text; keepNew(last, f); }
       } catch (err) { toast(hlaska(err, 'Tužka teď odpověď nepřipravila.'), { tone: 'warn', ico: 'alert', ms: 8000 }); }
@@ -533,7 +569,7 @@ export default {
     'in-unread': el => { const st = seenState(), k = pfx(el.dataset.arg); st.ids.delete(k); st.force.add(k); seenSave(); toast('Označeno jako nepřečtené', { ico: 'mail' }); ui.f.inNoAuto = true; location.hash = '#/inbox'; }, // no auto-open, it would mark it read again
     'in-answered': async el => {
       const ids = el.dataset.arg.split(',').filter(Boolean);
-      if (!(await confirm({ title: 'Označit jako odpovězené?', ok: 'Označit', el: 'potvrdit-odpovezene', body: '<p>Použijte, když jste zákazníkovi odpověděli jinak (telefon, vlastní mail). Neodeslaný koncept Tužky se zahodí a nic neodejde.</p>' }))) return;
+      if (!(await confirm({ title: 'Vyřídit bez odpovědi?', ok: 'Vyřídit', el: 'potvrdit-odpovezene', body: '<p>Zákazníkovi nic neodejde, neodeslaný koncept se zahodí.</p>' }))) return;
       const dal = dalsi(ids[0]), zamcene = [], ok = []; el.disabled = true;
       try { for (const id of ids) await vcas(data.supportSetStatus(id, 'answered')).then(() => ok.push(id), err => { if (err.code !== 'SUPPORT_STATUS_LOCKED') throw err; zamcene.push(id); });
         if (zamcene.length) { zmenaKonverzaci(ok); reload('inbox'); obnov(ids); toast('Vyřídit teď nejde všechno: odpověď se právě odesílá nebo ji Tužka zpracovává. Zkuste to za minutu.', { tone: 'warn', ico: 'alert', ms: 8000 }); return; }
@@ -543,26 +579,35 @@ export default {
     'in-approve': async form => {
       const id = form.dataset.draft, msg = form.dataset.arg, key = form.dataset.key, e = ed()[id]; if (!e || !e.body.trim() || !e.subject.trim()) return;
       if (e.sending || konceptOdeslan(id) || tz(key).sending) return; // one send per conversation
+      if (tuzkaPise(key)) return;
       if (e.busy) { toast('Počkejte, až se nahrají přílohy.', { ico: 'alert' }); return; } // otherwise the reply leaves without (some) attachments
       const pole = nevyplneno(e.body, e.actions); if (pole.length) { toast(`V textu zůstalo nevyplněné ${pole[0]}. Doplňte ho, nebo smažte.`, { tone: 'warn', ico: 'alert', ms: 7000 }); return; }
       if (PHONE.matches && !videl.has(id)) { videl.add(id); const box = form.closest('.inbox-conv'); if (box) box.scrollTop += form.getBoundingClientRect().top - (box.querySelector('.conv-head')?.offsetHeight || 0) - 8; toast('Tady je odpověď. Zkontrolujte ji a odešlete.', { ico: 'eye', ms: 3000 }); return; }
       const m = zprava(msg).data, to = m?.email || 'zákazníkovi', others = (form.dataset.others || '').split(',').filter(Boolean);
       const nazev = a => (AKCE[a.druh] || a.druh) + akceCastka(a), navrzene = (m?.koncepty || []).find(k => k.id === id)?.akce?.filter(a => a.stav === 'proposed') || [], ano = navrzene.filter(a => e.actions.includes(a.id)), ne = navrzene.filter(a => !e.actions.includes(a.id));
-      if (!(await confirm({ title: 'Schválit a odeslat odpověď?', ok: 'Schválit a odeslat', el: 'potvrdit-odpoved', body: `${planList(key)}<p>Odpověď odejde do minuty na <b>${esc(to)}</b>${m?.od ? ` (${esc(m.od)})` : ''}.${others.length ? ' Ostatní nevyřízené zprávy v konverzaci se označí jako odpovězené a jejich koncepty se zahodí.' : ''}${e.files.length ? ` Přiloží se ${count(e.files.length, 'soubor', 'soubory', 'souborů')}.` : ''}${ano.length ? ` Provede se i: ${ano.map(nazev).join(', ')}.` : ''}</p>${ne.length ? `<p class="txt-bad">Neprovede se: ${ne.map(nazev).join(', ')}. Není to zaškrtnuté.</p>` : ''}` }))) return;
+      const subject = e.subject.trim(), body = e.body.trim(), actions = [...e.actions], files = [...e.files], pred = snimek(e, key); // zmrazeno před potvrzením
+      if (!(await confirm({ title: 'Odeslat odpověď?', ok: 'Odeslat', el: 'potvrdit-odpoved', body: `<p><b>${esc(to)}</b>${m?.od ? ` (${esc(m.od)})` : ''}</p>${notePotvrd(msg)}${planList(key)}${ano.length ? `<p>Provede se i: ${ano.map(nazev).join(', ')}.</p>` : ''}${ne.length ? `<p class="txt-bad">Nezaškrtnuto, neprovede se: ${ne.map(nazev).join(', ')}.</p>` : ''}${files.length ? `<p>Přiloží se ${count(files.length, 'soubor', 'soubory', 'souborů')}.</p>` : ''}${others.length ? '<p>Ostatní zprávy v konverzaci se označí jako odpovězené.</p>' : ''}` }))) return;
       if (e.busy) { toast('Počkejte, až se nahrají přílohy.', { ico: 'alert' }); return; } // an upload started while the dialog was open
       if (e.sending || tz(key).sending) return;
-      const subject = e.subject.trim(), body = e.body.trim(), actions = [...e.actions], t = tz(key), dal = dalsi(msg); // frozen at confirmation
+      if (ed()[id] !== e || tz(key).busy || snimek(e, key) !== pred) { zmenaTextu(); set({}); return; }
+      const t = tz(key), dal = dalsi(msg), cela = convOf(peek('inbox') || [], msg)?.ids || [msg];
       let odesila = false;
       e.sending = true; t.sending = true; set({}); // locks attachments and the send button for the whole operation (steps, files, approve)
       try {
+        if (e.nejiste?.koncept) { // text převzatý z odpovědi, u které se nevědělo, jestli odešla
+          const n = e.nejiste, je = await odeslo(n.msg || msg, n.koncept); if (je === null) throw new Error(NEVIME);
+          e.nejiste = null;
+          if (je && stejny(n.body, body)) { e.prev = null; e.body = e.puvodni; e.restored = false; ulozUpravu(id); throw new Error('Tenhle text už zákazníkovi odešel, podruhé nic neodešlo. V poli je zase koncept od Tužky.'); }
+          ulozUpravu(id); if (je) throw new Error('Předchozí verze textu už odešla. Zkontrolujte, jestli chcete poslat i tuhle.');
+        }
         if (!(await runPlan(key))) return;
-        if (data.supportDraftFiles) await vcas(data.supportDraftFiles(id, e.files)); // always, an empty list too: clears files saved by an earlier failed attempt
+        if (data.supportDraftFiles) await vcas(data.supportDraftFiles(id, files)); // always, an empty list too: clears files saved by an earlier failed attempt
         odesila = true;
         const jak = await schval(msg, id, subject, body, actions);
         if (jak === 'driv' && !e.nejiste) { reload('inbox'); obnov([msg, ...others]); zmenaKonverzaci([msg], id); if (e.body.trim() === (m?.koncepty?.[0]?.text || '').trim()) zapomenUpravu(id); toast('Na tuhle zprávu už odpověděl někdo jiný. Podruhé nic neodešlo.', { tone: 'warn', ico: 'alert', ms: 9000 }); return; }
         const k = (peek('message:' + msg)?.koncepty || []).find(x => x.id === id); if (k) Object.assign(k, { stav: 'approved', text: body, predmet: subject });
-        zapomenUpravu(id); delete (ui.f.inTz || {})[key]; zmenaKonverzaci([msg, ...others], id);
-        poVyrizeni(msg, dal, 'Schváleno, odpověď odejde do minuty.');
+        zapomenUpravu(id); zahodNove(cela, body); delete (ui.f.inTz || {})[key]; zmenaKonverzaci([msg, ...others], id);
+        poVyrizeni(msg, dal, 'Odpověď odejde do minuty.');
         // Ostatní zprávy konverzace až po přechodu na další, ať se nečeká; chybu ukázat.
         Promise.all(others.map(o => vcas(data.supportSetStatus(o, 'answered')).then(() => 0, () => 1))).then(ch => { const n = ch.reduce((x, y) => x + y, 0); if (n) toast(`Odpověď odešla, ale ${count(n, 'další zprávu', 'další zprávy', 'dalších zpráv')} téhož zákazníka se nepodařilo označit jako vyřízené.`, { tone: 'warn', ico: 'alert', ms: 9000 }); if (others.length) { reload('inbox'); obnov(others); } });
       } catch (err) {
@@ -578,7 +623,7 @@ export default {
     // Konverzace se otevře na nejnovější zprávě (Jakub 18. 12.); když je delší než okno, od jejího začátku. Nové zprávy se sledují, jen když jste dole.
     const ms = document.querySelector('.inbox .conv .msgs[data-scroll]'); if (!ms) return;
     const k = ms.dataset.scroll, tel = PHONE.matches, box = tel ? ms.closest('.inbox-conv') : ms, n = ms.children.length, st0 = OPENED.get(k), chybi = !!ms.querySelector('[data-el="zprava-chybi"]');
-    const id = r.params[0] || ui.f.inAuto, c = convOf(peek('inbox') || [], id), cil = c && ms.querySelector(`[data-m="${CSS.escape(c.open[0]?.id || c.last.id)}"]`);
+    const id = r.params[0] || ui.f.inAuto, c = convOf(peek('inbox') || [], id), uZpravy = c && ms.querySelector(`[data-m="${CSS.escape(c.open[0]?.id || c.last.id)}"]`), cil = uZpravy?.previousElementSibling?.matches('.in-pozn') ? uZpravy.previousElementSibling : uZpravy;
     const umisti = () => { const dolu = box.scrollHeight, hlava = tel ? box.querySelector('.conv-head')?.offsetHeight || 0 : 0, start = cil?.isConnected ? cil.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - hlava - 12 : dolu; box.scrollTop = tel ? start : Math.min(dolu, start); };
     const uDna = () => ms.scrollHeight - ms.scrollTop - ms.clientHeight < 160;
     const near = st0 && uDna();
@@ -592,7 +637,8 @@ export default {
   // J / K = další a předchozí konverzace, R = psát odpověď.
   keys(e) {
     if (IB.keys(e) || IB.isOn() || e.repeat && e.key.toLowerCase() === 'r') return;
-    const k = e.key.toLowerCase(), a = adresa(), id = a.id || ui.f.inAuto;
+    const k = e.key.toLowerCase(), a = adresa(), id = a.id || ui.f.inAuto, tady = convOf(peek('inbox') || [], id);
+    if (tady && tz(tady.key).ask) return; // otevřený pokyn pro Tužku: písmena patří do něj, ne zkratkám
     if (k === 'r') { const x = document.querySelector('.inbox .rt-ed') || document.querySelector('.inbox [data-act="in-new"]'); if (x) { e.preventDefault(); x.matches('button') ? x.click() : x.focus(); } return; }
     if (k !== 'j' && k !== 'k') return;
     const cil = id ? dalsi(id, k === 'j' ? 1 : -1, false) : list(peek('inbox') || [], null).ms[0]; if (!cil) return;

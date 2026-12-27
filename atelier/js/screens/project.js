@@ -43,9 +43,9 @@ export function projectCard() {
   const profit = revenue - shown.reduce((a, p) => a + p.v, 0), w = v => revenue > 0 ? Math.max(0, Math.min(100, (v / revenue) * 100)).toFixed(2) : 0;
   return `<section class="card a-project" aria-labelledby="h-proj" data-el="projekt">
     ${head(`tržby <b>${flap('pj-revenue', kc(revenue))}</b>`)}
-    <span class="progress proj-bar" role="img" aria-label="${esc(shown.map(p => p.label + ' ' + kc(p.v)).join(', ') + ', zisk ' + kc(profit))}">${shown.map(p => `<span class="pj-${p.k}" data-css="width:${w(p.v)}%"></span>`).join('')}<span class="pj-profit" data-css="width:${w(Math.max(profit, 0))}%"></span></span>
+    <span class="progress proj-bar" role="img" aria-label="${esc(shown.map(p => p.label + ' ' + kc(p.v)).join(', ') + ', ' + (bezTymu ? 'zisk ' : 'zisk po našich výdajích ') + kc(profit))}">${shown.map(p => `<span class="pj-${p.k}" data-css="width:${w(p.v)}%"></span>`).join('')}<span class="pj-profit" data-css="width:${w(Math.max(profit, 0))}%"></span></span>
     <ul class="proj-legend">${shown.map(p => `<li><i class="cap-dot pj-${p.k}"></i>${p.label}<b class="tnum">${flap('pj-' + p.k, kc(p.v))}</b><span class="muted tiny tnum">${pct(revenue ? (p.v / revenue) * 100 : 0)}</span></li>`).join('')}
-      <li class="proj-profit"><i class="cap-dot pj-profit"></i>Zisk<b class="tnum">${flap('pj-profit', kc(profit))}</b><span class="muted tiny tnum">${pct(revenue ? (profit / revenue) * 100 : 0)}</span></li></ul>
+      <li class="proj-profit"><i class="cap-dot pj-profit"></i>${bezTymu ? 'Zisk' : 'Zisk po našich výdajích'}<b class="tnum">${flap('pj-profit', kc(profit))}</b><span class="muted tiny tnum">${pct(revenue ? (profit / revenue) * 100 : 0)}</span></li></ul>
     ${bezTymu ? `<p class="small os-stare">${icon('alert', 16)}<span>Naše výdaje se nepodařilo načíst, zisk je proto ukázaný vyšší, než opravdu je.</span></p>` : ''}
   </section>`;
 }

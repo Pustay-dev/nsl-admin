@@ -2,12 +2,12 @@
 // peníze a grafy až pod prací (na telefonu sbalené). Každé číslo = počet, který člověk uvidí po kliknutí.
 import * as store from '../store.js';
 import { ui, set, refresh, toast, empty, confirm } from '../ui.js';
-import { esc, num, count, pct, ago, weekday, dateLong, NB } from '../format.js';
+import { esc, num, count, plural, pct, ago, weekday, dateLong, NB } from '../format.js';
 import { osoba } from '../ucet.js';
 import { icon } from '../icons.js';
 import { artPrinted, artDone, artSearch } from '../art.js';
 import { data, mode } from '../data/index.js';
-import { use, reload, peek } from '../remote.js';
+import { use, reload, peek, typing } from '../remote.js';
 import { LIVE, OLD_ADMIN_URL, WRITES } from '../config.js';
 import { attention, tShort, dShort, age, hoursBetween, CO } from '../live.js';
 import { tasksState } from '../tasks-sync.js';
@@ -21,6 +21,7 @@ import { lightbox } from './objednavky.js';
 import { printCell, OUTCOME } from './gls.js';
 import { adresaDnes, adresaAct } from '../adresa-stav.js';
 import { waitingCount, conversations } from './inbox.js';
+import { kept, keep } from '../zpravy-data.js';
 import { keKontrole } from './tisk.js';
 
 // Telefon: méně řádků najednou, peníze a formulář sbalené. Otočení nebo jiná šířka stránku překreslí.
@@ -33,6 +34,7 @@ document.addEventListener('click', e => {
   if (/^#\/objednavky(\/s\/|$)/.test(h)) { ui.q.orders = ''; if (h === '#/objednavky') ui.f.ordStav = 'all'; }
   if (h === '#/inbox') { ui.f.inbox = 'open'; ui.q.inbox = ''; }
   if (h === '#/gls') ui.f.gls = { kolik: 60, ...(ui.f.gls || {}), q: '', v: 'zasilky', b: a.dataset.el === 'ukol-gls' ? 'bez' : '' };
+  if (a.dataset.otevri && ui.f.vd && !ui.f.vd.ret) { ui.f.vd.open = a.dataset.otevri; ui.f.vd.pick = null; } // Kontrola se otevře na schválené objednávce, rozepsané vrácení nechá být
   if (h === '#/tisk') { const v = a.dataset.el === 'ukol-tisk-chyby' ? 'kontrola' : 'ready'; if (ui.f.tisk) ui.f.tisk.v = v; else ui.f.tiskOtevri = v; }
 }, true);
 // Rozbalené seznamy zůstanou rozbalené i po překreslení, když se v nich změní počet.
@@ -120,7 +122,7 @@ function horiRow({ key, check, title, meta, summary, link, mailId, order, edit }
   const state = c ? '<span class="hori-state is-ready">Návrh</span>' : forClaude && !canAsk && !at ? '<span class="hori-state">Čeká</span>' : '';
   return `<li>${check}<button type="button" class="hori-main" data-act="hori-row" data-arg="${esc(key)}" aria-expanded="${open}">
       <span class="hori-text"><b>${esc(title)}</b><span class="muted small">${meta.filter(Boolean).map(esc).join(' · ')}</span></span>${state}<span class="hori-chev">${icon('chevR', 16)}</span></button>
-    ${canAsk ? `<button type="button" class="hori-ask" data-act="hori-ask" data-arg="${esc(key)}" aria-label="Zadat Claudovi: ${esc(title)}" title="Claude navrhne řešení">${icon('spark', 14)}<span class="m-hide">Claude</span></button>` : ''}
+    ${canAsk ? `<button type="button" class="hori-ask" data-act="hori-ask" data-arg="${esc(key)}" aria-label="Zadat Claudovi: ${esc(title)}" title="Claude navrhne řešení">${icon('spark', 14)}<span>Claude</span></button>` : ''}
     ${at ? `<div class="hori-run" role="status"><span class="small muted">Claude píše návrh…</span><span class="hori-bar"><i data-busy="${esc(key)}"></i></span></div>` : ''}
     ${open ? `<div class="hori-body">
       ${title.length > 40 && !edit ? `<p><b>${esc(title)}</b></p>` : ''}
@@ -141,9 +143,9 @@ function horiData() {
   const m = nacti('gls-mails', 'urgentMails'), u = nacti('gls-urgent', 'urgentList'), mails = m?.data || [], every = u?.data || [];
   const otevrene = new Set([...mails.map(x => 'm:' + x.id), ...every.filter(x => !x.done).map(x => 'u:' + x.id)]);
   for (const k of skryte) if (!otevrene.has(k)) skryte.delete(k); // server už to ví
-  // Nejdéle čekající první; ručně zapsané, u kterých už víme, jak dopadnou, až na konec.
-  const rows = [...mails.map(x => ({ key: 'm:' + x.id, at: Date.parse(x.at) || 0, mail: x })), ...every.filter(x => !x.done).map(x => ({ key: 'u:' + x.id, at: Date.parse(x.created_at) || 0, urg: x, konec: !!x.outcome }))]
-    .filter(x => !skryte.has(x.key)).sort((a, b) => !!a.konec - !!b.konec || a.at - b.at);
+  // Ručně zapsané nahoru a nejnovější první, ať je hned vidět, co někdo právě zapsal; pak maily od nejdéle čekajících. U čeho už víme, jak dopadne, až na konec.
+  const rows = [...mails.map(x => ({ key: 'm:' + x.id, at: Date.parse(x.at) || 0, mail: x })), ...every.filter(x => !x.done).map(x => ({ key: 'u:' + x.id, at: Date.parse(x.created_at) || 0, urg: x, konec: ['dorazi', 'vraceni'].includes(x.outcome) }))]
+    .filter(x => !skryte.has(x.key)).sort((a, b) => !!a.konec - !!b.konec || !!b.urg - !!a.urg || (a.urg ? b.at - a.at || b.urg.id - a.urg.id : a.at - b.at));
   const rs = [m, u].filter(Boolean);
   return { rows, done: every.filter(x => x.done), zapnuto: !!data.urgentList || mails.length > 0, nacitam: rs.some(x => x.status === 'loading'), selhalo: rs.find(x => x.error)?.error || null };
 }
@@ -182,8 +184,13 @@ function urgentCard(h) {
 document.addEventListener('input', e => { if (e.target.matches?.('.hori-new [name=order]')) ui.f.horiOrder = e.target.value; if (e.target.matches?.('.hori-new [name=note]')) ui.f.horiNote = e.target.value; if (e.target.matches?.('.hori-note')) horiNote()[e.target.dataset.arg] = e.target.value; });
 
 async function horiSave(args, ok) {
-  try { await data.urgentSave(...args); if (ok) toast(ok); reload('gls-urgent'); return true; }
+  try { const r = await data.urgentSave(...args); if (ok) toast(ok); reload('gls-urgent'); return r || true; }
   catch (e) { chyba('Uložení se nepovedlo.', e); reload('gls-urgent'); return false; }
+}
+// Nově zapsaný řádek přijde až s dalším načtením seznamu: počkat na něj a ukázat ho, i když je stránka odrolovaná.
+function ukaz(id, zbyva = 40) {
+  const li = document.querySelector(`.hori-main[data-arg="u:${CSS.escape(String(id))}"]`)?.closest('li');
+  if (li) li.scrollIntoView({ block: 'nearest' }); else if (zbyva && document.querySelector('.dnes')) setTimeout(() => ukaz(id, zbyva - 1), 150);
 }
 // Odškrtnutí řádku v Hoří: hned zmizí, fokus jde na další řádek, při chybě se řádek vrátí.
 async function odskrtni(el, key, uloz) {
@@ -197,21 +204,33 @@ async function odskrtni(el, key, uloz) {
 
 const greet = h => (h < 10 ? 'Dobré ráno' : h < 18 ? 'Dobrý den' : 'Dobrý večer');
 
-function heroCard(o) {
+// Kolik objednávek čeká na rozhodnutí: stejná data a stejné rozdělení jako stránka Kontrola (varka-dnes.js: decidable, inBatch), hlídá to zkouška.
+function varka() {
+  if (!WRITES || !data.batchToday) return null;
+  const r = use('varka-dnes', data.batchToday), D = ui.f.vd || {}, d = D.d && (D.okAt || 0) > r.okAt ? D.d : r.data; if (!d?.orders) return null;
+  const mge = d.auto?.enabled && !(d.auto.slots || []).length;
+  const velka = o => mge && (o.items || []).some(i => !(i.reasons || []).includes('už předáno tiskárně') && /^(90x135|135x90)$/.test(i.size || ''));
+  const cista = o => o.clean && !velka(o), jde = o => !o.clean && !velka(o) && !!o.plan?.forceable, znacka = o => (D.ov?.[o.order] ? D.ov[o.order].mark : o.mark);
+  const ve = o => (cista(o) ? znacka(o) !== 'out' : znacka(o) === 'in' && jde(o));
+  const ceka = d.orders.filter(o => jde(o) && !(o.plan.drop || []).some(x => x.size) && !ve(o)), samy = d.orders.filter(ve).length;
+  return { ceka: ceka.length, samy, zatim: d.orders.length - samy - ceka.length, auto: !!d.auto?.enabled, od: ceka.map(o => o.paid_at).filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b))[0] || null };
+}
+function heroCard(o, v) {
   const n = o.vyroba?.awaiting_qc || 0, days = o.qc_po_dnech || [], max = Math.max(1, ...days.map(d => d.n));
   // V Objednávkách se počítají objednávky, tady portréty: obě čísla vedle sebe, ať si neodporují.
   const obj = mode === 'api' ? (use('orders', data.orders).data || []).filter(x => (x.stavy || []).includes('awaiting_qc')).length : 0;
-  if (!n) return `<section class="card hero is-calm a-batch" data-el="fronta-kontroly" aria-labelledby="h-batch">
+  if (!n && !v?.ceka) return `<section class="card hero is-calm a-batch" data-el="fronta-kontroly" aria-labelledby="h-batch">
       <div class="hero-copy">
         <h2 id="h-batch">Nic nečeká na kontrolu</h2>
         <p class="hero-sub">${o.posledni_predani ? `Poslední předání tiskárně ${tShort(o.posledni_predani)}. ` : ''}Nové portréty se tu objeví, až bude hotový jejich tiskový soubor.</p>
         <div class="hero-actions"><a class="btn btn-lg btn-soft" href="#/objednavky/s/submitted">${icon('printer', 18)}Zobrazit v${NB}tiskárně</a></div></div>
       <div class="hero-art">${artDone()}</div></section>`;
-  const late = hoursBetween(o.qc_nejstarsi, o.at) > 48;
+  const od = v ? v.od : o.qc_nejstarsi, late = hoursBetween(od, o.at) > 48;
+  const zbytek = v && [v.samy && `${num(v.samy)} ${v.auto ? plural(v.samy, 'odejde sama', 'odejdou samy', 'odejde samo') : plural(v.samy, 'je připravená', 'jsou připravené', 'je připravených') + ' k odeslání'}`, v.zatim && `${num(v.zatim)} zatím ${plural(v.zatim, 'nejde', 'nejdou', 'nejde')} pustit`].filter(Boolean).join(', ');
   return `<section class="card hero a-batch" data-el="fronta-kontroly" aria-labelledby="h-batch">
     <div class="hero-copy">
-      <h2 id="h-batch">${count(n, 'portrét čeká', 'portréty čekají', 'portrétů čeká')} na kontrolu</h2>
-      <p class="hero-sub">${obj ? `Z${NB}${count(obj, 'objednávky', 'objednávek', 'objednávek')}. ` : ''}Nejstarší čeká od ${tShort(o.qc_nejstarsi)}${late ? `, už ${age(o.qc_nejstarsi, o.at)}` : ''}. ${o.posledni_predani ? `Poslední předání tiskárně ${tShort(o.posledni_predani)}.` : ''}</p>
+      <h2 id="h-batch">${!v ? `${count(n, 'portrét čeká', 'portréty čekají', 'portrétů čeká')} na kontrolu` : v.ceka ? `${count(v.ceka, 'objednávka čeká', 'objednávky čekají', 'objednávek čeká')} na vás` : 'Nic nečeká na vás'}</h2>
+      <p class="hero-sub">${v ? `${zbytek ? zbytek + '. ' : ''}${n ? `Celkem ${count(n, 'portrét', 'portréty', 'portrétů')}. ` : ''}` : obj ? `Z${NB}${count(obj, 'objednávky', 'objednávek', 'objednávek')}. ` : ''}${od ? `Nejstarší čeká od ${tShort(od)}${late ? `, už ${age(od, o.at)}` : ''}. ` : ''}${o.posledni_predani ? `Poslední předání tiskárně ${tShort(o.posledni_predani)}.` : ''}</p>
       <div class="hero-actions">
         ${WRITES ? `<a class="btn btn-lg btn-primary" href="#/varka" data-el="zkontrolovat" data-k="cta-batch">Zkontrolovat${icon('arrowR', 18)}</a>
           <a class="btn btn-lg btn-soft" href="#/objednavky/s/awaiting_qc">Zobrazit v${NB}objednávkách</a>`
@@ -254,7 +273,7 @@ function todoCard(o, all) {
     return `<li class="flow-li ${open ? 'is-open' : ''}">${tlac}
         <span class="flow-ico ${it.sev}">${icon(it.ico, 18)}</span>
         <span class="grow"><span class="flow-title">${esc(it.title)}</span>${it.sub ? `<span class="flow-meta">${esc(it.sub)}</span>` : ''}</span></${it.act ? 'button' : 'a'}>
-        ${it.go ? `<a class="btn btn-sm btn-soft flow-go" href="${it.go[0]}">${esc(it.go[1])}</a>` : ''}
+        ${it.go ? `<a class="btn btn-sm btn-soft flow-go" href="${it.go[0]}"${it.go[2] ? ` data-otevri="${esc(it.go[2])}"` : ''}>${esc(it.go[1])}</a>` : ''}
         <button type="button" class="btn btn-icon btn-sm btn-quiet m-only flow-vic" data-act="todo-vic" data-arg="${it.key}" data-k="vic-${it.key}" aria-expanded="${open}" aria-label="Další možnosti: ${esc(it.title)}">${icon('more', 18)}</button>
         <span class="flow-tools">${it.ask && !it.act ? `<button type="button" class="btn btn-sm btn-soft" data-act="discuss" data-arg="${esc(it.ask)}" title="Probrat s Tužkou">${icon('spark', 16)}Probrat</button>` : ''}
         <button type="button" class="btn btn-sm btn-quiet flow-skryt" data-act="todo-ignore" data-arg="${it.key}" data-sig="${esc(it.sig)}" title="Skrýt, dokud se počet nezmění" aria-label="Skrýt: ${esc(it.title)}">${icon('x', 14)}<span class="m-only">Skrýt</span></button></span></li>`; };
@@ -342,16 +361,29 @@ async function refundAct(el, outcome) {
   try { const r = await data.refundResolve(id, outcome);
     toast(outcome === 'cancel' ? `${name}: stornováno${r?.already_at_supplier ? `, ale ${r.already_at_supplier} už je v tiskárně` : ''}` : `${name}: pokračuje ve výrobě`, { ico: 'check', ms: 5000 });
   } catch (e) { vyrizeno.delete(id); chyba('Nepovedlo se.', e); }
-  reload('overview'); reload('orders');
+  reload('overview'); reload('orders'); reload('varka-dnes');
 }
 
 // Peníze a grafy: na telefonu sbalené (nenačítají se), volba se pamatuje v zařízení.
 const PENIZE = 'atelier.dnes.penize';
+// Staré nebo neobnovené číslo musí samo říct, z kdy je (společný pruh nahoře peníze mimo jejich stránku nehlídá).
+let stavy = [];
+const stavZ = rs => { const t = rs.filter(r => r.data != null && r.okAt && (r.error || Date.now() - r.okAt > 10 * 60e3)).map(r => r.okAt); if (!t.length) return '';
+  const od = Math.min(...t); return 'stav z ' + (dShort(od) === dShort(Date.now()) ? new Date(od).toLocaleTimeString('cs-CZ', { timeZone: 'Europe/Prague', hour: 'numeric', minute: '2-digit' }) : tShort(od)); };
+function seStavem(html, ...zdroje) {
+  const rs = html ? zdroje.map(([k, fn]) => nacti(k, fn)).filter(Boolean) : []; if (rs[0]?.data == null) return html;
+  const txt = stavZ(rs); stavy.push({ rs, txt });
+  return txt ? html.replace('<span class="meta">', `<span class="stav-z">${esc(txt)}</span>$&`) : html;
+}
+const FIN = ['finance', 'finance'], KAP = ['capital', 'capitalEntries'], VYP = ['payouts', 'teamPayouts'];
+const graf = () => seStavem(profitChart(), FIN);
+// Obnova beze změny čísel stránku nepřekreslí, údaj „stav z“ by tak zůstal viset (nebo se neobjevil).
+setInterval(() => { if (document.querySelector('.dnes') && !typing() && stavy.some(x => stavZ(x.rs) !== x.txt)) set({}); }, 5000);
 const penizeOpen = () => { try { return localStorage.getItem(PENIZE) === '1'; } catch { return !!ui.f.dnesPenize; } };
 function penizeCards(cards) {
   if (!tel.matches) return cards();
   const open = penizeOpen(), html = `<button type="button" class="btn btn-soft dnes-penize" data-act="dnes-penize" data-k="dnes-penize" aria-expanded="${open}">${icon('coins', 18)}Peníze a grafy<span class="cap-chev ${open ? 'is-open' : ''}">${icon('chevR', 16)}</span></button>`;
-  return html + (open ? cards() + profitChart() : '');
+  return html + (open ? cards() + graf() : '');
 }
 
 export default {
@@ -364,9 +396,10 @@ export default {
     if (!o) return `<div class="page dnes">${head(res.status === 'error' ? 'Stav výroby se nepodařilo načíst.' : 'Načítám stav výroby a podpory…')}
       <div class="dnes-grid"><div class="a-hori a-top">${urgentCard(h)}${adresaDnes()}</div><div class="a-prace">${res.status === 'error' ? `<section class="card">${empty({ art: artSearch(), title: 'Výroba a podpora nejdou načíst', text: duvod(res.error), action: '<button type="button" class="btn" data-act="dnes-reload">Zkusit znovu</button>' })}</section>` : '<div class="skeleton sk-block" aria-hidden="true"></div>'}</div><div class="a-side">${focusCard()}</div></div></div>`;
     for (const id of vyrizeno) if (!(o.refundy || []).some(r => String(r.id) === id)) vyrizeno.delete(id);
-    const q = o.vyroba?.awaiting_qc || 0, sup = { ...podpora(o, res.at), tiskChyby: data.mgeOverview ? (use('mge-overview', () => data.mgeOverview(21)).data?.orders || []).filter(keKontrole).length : 0 }, todo = attention(o, sup).filter(a => a.key !== 'kontrola'), adr = adresaDnes();
+    stavy = [];
+    const q = o.vyroba?.awaiting_qc || 0, v = varka(), sup = { ...podpora(o, res.at), tiskChyby: data.mgeOverview ? (use('mge-overview', () => data.mgeOverview(21)).data?.orders || []).filter(keKontrole).length : 0 }, todo = attention(o, sup).filter(a => a.key !== 'kontrola'), adr = adresaDnes();
     const msgs = todo.find(t => t.key === 'zpravy')?.sig || 0, tisk = todo.find(t => t.key === 'tisk')?.sig || 0;
-    const klid = !q && !todo.length && !nevime(o) && !h.rows.length && !refundy(o).length && !adr && !h.nacitam && !h.selhalo;
+    const klid = !q && !v?.ceka && !todo.length && !nevime(o) && !h.rows.length && !refundy(o).length && !adr && !h.nacitam && !h.selhalo;
     // Telefon: co čeká, na jeden pohled a jedno ťuknutí. Na počítači jsou stejná čísla v levém menu.
     const pocty = [['#/varka', 'Kontrola', q], ['#/inbox', 'Zprávy', msgs], ['#/objednavky/s/ready_to_print', 'K tisku', tisk]].filter(x => x[2]);
     const lede = `${greet(new Date(n).getHours())}. ${msgs ? `<b>${count(msgs, 'konverzace čeká', 'konverzace čekají', 'konverzací čeká')}</b> na odpověď.` : klid ? 'Všechno je vyřízené.' : ''}`;
@@ -374,13 +407,13 @@ export default {
       ${pocty.length ? `<nav class="dnes-pocty m-only" aria-label="Co čeká">${pocty.map(([href, l, c]) => `<a class="chip" href="${href}"><span>${l}</span><b class="tnum">${num(c)}</b></a>`).join('')}</nav>` : ''}
       ${res.error ? `<div class="note warn" role="alert">${icon('alert', 18)}<p><b>Obnovení se nepovedlo.</b> ${esc(duvod(res.error))} Zobrazuji stav z ${tShort(o.at)}.</p></div>` : ''}
       <div class="dnes-grid"><div class="a-hori a-top">${urgentCard(h)}${adr}</div>
-        <div class="a-prace">${heroCard(o)}${todoCard(o, todo)}${kpiCards(o)}</div>
-        <div class="a-side">${focusCard()}${penizeCards(() => projectCard() + capitalCard() + payoutsCard())}</div>${tel.matches ? '' : profitChart()}${workCard(o)}</div>
+        <div class="a-prace">${heroCard(o, v)}${todoCard(o, todo)}${kpiCards(o)}</div>
+        <div class="a-side">${focusCard()}${penizeCards(() => seStavem(projectCard(), FIN, KAP) + seStavem(capitalCard(), KAP) + seStavem(payoutsCard(), VYP))}</div>${tel.matches ? '' : graf()}${workCard(o)}</div>
     </div>`;
   },
   act: {
     ...adresaAct,
-    'dnes-reload': () => { for (const k of ['overview', 'orders', 'inbox', 'mge-overview', 'addr-todos', 'gls-mails', 'gls-urgent', 'hori-tags']) reload(k); },
+    'dnes-reload': () => { for (const k of ['overview', 'varka-dnes', 'orders', 'inbox', 'mge-overview', 'addr-todos', 'gls-mails', 'gls-urgent', 'hori-tags', ...(stavy.some(x => x.txt) ? ['finance', 'capital', 'payouts'] : [])]) reload(k); },
     'dnes-penize': () => { const o = !penizeOpen(); ui.f.dnesPenize = o; try { localStorage.setItem(PENIZE, o ? '1' : '0'); } catch { /* soukromý režim: jen do zavření */ } set({}); },
     'hori-vse': () => { ui.f.horiAll = !ui.f.horiAll; set({}); },
     'hori-new': () => { ui.f.horiNew = true; set({}); setTimeout(() => document.querySelector('.hori-new [name=order]')?.focus(), 30); },
@@ -388,16 +421,16 @@ export default {
     'task-vic': el => { ui.f.taskOpen = ui.f.taskOpen === el.dataset.arg ? null : el.dataset.arg; set({}); },
     'hori-row': el => { ui.f.horiRow = ui.f.horiRow === el.dataset.arg ? null : el.dataset.arg; ui.f.horiTag = null; set({}); },
     'hori-use': async el => {
-      // Text od Claude se jen předvyplní do odpovědi v Inboxu; odešle ho až člověk tlačítkem „Schválit a odeslat“.
+      // Text od Claude se jen předvyplní do odpovědi ve Zprávách; odešle ho až člověk tlačítkem „Schválit a odeslat“.
       const id = el.dataset.arg, key = el.dataset.key; if (pouziva) return;
       pouziva = key; set({});
       try {
         const reply = claudeParts((await data.horiTags())[key]?.reply).reply;
         const msg = await data.message(id), draft = (msg?.koncepty || []).find(k => k.stav === 'pending' && k.id);
         if (!draft || !reply) return toast('K mailu není koncept k odeslání. Otevřete mail a napište odpověď.', { tone: 'warn', ico: 'alert', ms: 7000 });
-        const k = 'atelier.inbox.edit:' + draft.id; let mam = ''; try { mam = JSON.parse(localStorage.getItem(k) || 'null')?.body || ''; } catch { /* poškozený záznam přepíšeme */ }
-        if (mam.trim() && mam.trim() !== reply && !await confirm({ title: 'Přepsat rozepsanou odpověď?', body: '<p>V Inboxu už máte k tomuhle mailu rozepsaný vlastní text. Návrh od Clauda ho nahradí.</p>', ok: 'Přepsat', el: 'prepsat-odpoved' })) return;
-        try { localStorage.setItem(k, JSON.stringify({ body: reply, at: Date.now() })); } catch { return toast('Text se nepodařilo předvyplnit.', { tone: 'warn', ico: 'alert' }); }
+        const psano = kept(draft.id), mam = psano?.body || '';
+        if (mam.trim() && mam.trim() !== reply && !await confirm({ title: 'Přepsat rozepsanou odpověď?', body: '<p>Ve Zprávách už máte k tomuhle mailu rozepsaný vlastní text. Návrh od Clauda ho nahradí.</p>', ok: 'Přepsat', el: 'prepsat-odpoved' })) return;
+        keep(draft.id, { subject: psano?.subject, body: reply, files: psano?.files || draft.soubory_odpovedi }, id);
         delete ui.f.inEdit?.[draft.id];
         location.hash = '#/inbox/' + id;
       } catch (e) { chyba('Odpověď se nepodařilo připravit.', e); }
@@ -431,7 +464,7 @@ export default {
       if (pridavam) return; // dvojklik nesmí zapsat dva řádky
       pridavam = true; set({});
       const ok = await horiSave([null, order, note, null], 'Přidáno');
-      pridavam = false; if (ok) { ui.f.horiOrder = ui.f.horiNote = ''; ui.f.horiNew = false; } set({});
+      pridavam = false; if (ok) { ui.f.horiOrder = ui.f.horiNote = ''; ui.f.horiNew = false; } set({}); if (ok?.id) ukaz(ok.id);
     },
     'hori-note': async el => { const id = el.dataset.arg, text = el.value;
       if (await horiSave([id, null, text, null], 'Poznámka uložena')) { if (horiNote()[id] === text) delete horiNote()[id]; }

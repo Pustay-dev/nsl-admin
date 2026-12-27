@@ -45,41 +45,53 @@ const KDE = {
   queued: ['clock', 'Příprava tisku', 'Připravujeme soubor pro tisk.'], preparing: ['clock', 'Příprava tisku', 'Připravujeme soubor pro tisk.'],
   ready_to_print: ['printer', 'Čeká na odeslání do tiskárny', 'Portrét je schválený, do tiskárny teprve půjde.', '', 'Portréty jsou schválené, do tiskárny teprve půjdou.'],
   blocked: ['alert', 'Blokováno', 'Do tisku teď nejde, musíme to dořešit.', 'is-bad'],
-  submitted: ['printer', 'V tiskárně', 'Portrét se vyrábí v tiskárně, dopravce ho ještě nemá.', '', 'Portréty se vyrábí v tiskárně, dopravce je ještě nemá.'],
+  submitted: ['printer', 'V tiskárně', 'Portrét se právě vyrábí. Jakmile ho převezme dopravce, půjde zásilka sledovat.', '', 'Portréty se právě vyrábějí. Jakmile je převezme dopravce, půjde zásilka sledovat.'],
   nejasne: ['alert', 'Odeslání do tiskárny není potvrzené', 'Ověřujeme u tiskárny, jestli objednávku má.', 'is-bad'],
-  cancelled: ['x', 'Zrušeno', 'Do tisku nepůjde.', 'is-bad'],
+  cancelled: ['x', 'Zrušeno', 'Objednávka je zrušená, do tisku nepůjde.', 'is-bad'],
 };
+const BEZ_KOPIE = ['awaiting_qc', 'blocked', 'nejasne']; // tohle zákazníkovi hotovou větou neříkat, nejdřív to musí někdo dořešit
+const maCislo = (n, kdo, cislo, gls) => ({ s: 'submitted', n, ico: 'truck', tone: '', co: `${kdo} má číslo`, veta: `${n > 1 ? 'Portréty už mají' : 'Portrét už má'} číslo zásilky ${kdo}`, balik: cislo, vVete: true, gls });
 export function kdeJe(o, items) {
   const zas = o?.adresa?.stav_zasilek?.zasilky || [], out = [], used = new Set();
   for (const z of zas) {
     const kody = (z.portrety || []).map(Number), n = kody.length; kody.forEach(k => used.add(k));
-    const kdo = z.dopravce || 'dopravce', gls = !z.dopravce || /gls/i.test(z.dopravce), ks = n > 1 ? 'Portréty' : 'Portrét', co = z.dotisk ? 'Dotisk' : ks, mn = !z.dotisk && n > 1;
-    if (z.stav === 'doruceno') out.push({ n, ico: 'check', tone: 'is-ok', co: 'Doručeno', veta: tecka(`${co} dopravce doručil${z.doruceno ? ' ' + dShort(z.doruceno) : ''}`), balik: z.cislo_baliku, gls });
-    else if (z.stav === 'dopravce') out.push({ n, ico: 'truck', tone: 'is-ok', co: 'Na cestě', veta: tecka(`${co} veze ${kdo}${z.predano_dopravci ? ', převzal ' + dShort(z.predano_dopravci) : ''}`), balik: z.cislo_baliku, gls });
-    else { const k = KDE[{ tiskarna: 'submitted', fronta: 'ready_to_print' }[z.stav] || 'nejasne']; out.push({ n, ico: k[0], tone: k[3] || '', co: z.dotisk ? k[1] + ' (dotisk)' : k[1], veta: mn && k[4] ? k[4] : k[2], tisk: z.stav === 'nejasne' }); }
+    const kdo = z.dopravce || 'dopravce', gls = !z.dopravce || /gls/i.test(z.dopravce), ks = n > 1 ? 'Portréty' : 'Portrét', co = z.dotisk ? 'Nový výtisk' : ks, mn = n > 1, st = { doruceno: 'fulfilled', dopravce: 'fulfilled', tiskarna: 'submitted', fronta: 'ready_to_print' }[z.stav] || 'nejasne', zaklad = { s: st, n: z.dotisk ? 0 : n };
+    if (z.stav === 'doruceno') out.push({ ...zaklad, ico: 'check', tone: 'is-ok', co: 'Doručeno', veta: tecka(`${co} dopravce doručil${z.doruceno ? ' ' + dShort(z.doruceno) : ''}`), balik: z.cislo_baliku, gls });
+    else if (z.stav === 'dopravce') out.push({ ...zaklad, ico: 'truck', tone: 'is-ok', co: 'Na cestě', veta: tecka(`${co} veze ${kdo}${z.predano_dopravci ? ', převzal ' + dShort(z.predano_dopravci) : ''}`), balik: z.cislo_baliku, gls });
+    else if (st === 'submitted' && z.cislo_baliku && !z.dotisk) out.push(maCislo(n, z.dopravce || 'GLS', z.cislo_baliku, gls));
+    else { const k = KDE[st], novy = { submitted: 'Nový výtisk se vyrábí v tiskárně.', ready_to_print: 'Nový výtisk teprve půjde do tiskárny.' }[st];
+      out.push({ ...zaklad, ico: k[0], tone: k[3] || '', co: z.dotisk ? k[1] + ' (dotisk)' : k[1], veta: z.dotisk && novy ? novy : mn && k[4] ? k[4] : k[2], tisk: st === 'nejasne' }); }
   }
-  const rest = items.filter(i => !used.has(Number(i.kod))), zbytek = rest.some(i => i.stav !== 'cancelled') || zas.length ? rest.filter(i => i.stav !== 'cancelled') : rest;
+  const rest = items.filter(i => !used.has(Number(i.kod))), jenCast = rest.some(i => i.stav !== 'cancelled') || zas.length > 0;
   const kde1 = i => (i.hold && !['submitted', 'fulfilled', 'cancelled'].includes(i.stav) ? 'blocked' : i.stav); // pozastavené do tisku nepůjde, i když je schválené
   for (const s of STAV_ORDER) {
-    const its = zbytek.filter(i => kde1(i) === s); if (!its.length) continue;
-    const baliky = s === 'fulfilled' ? [...new Set(its.map(i => i.gls || ''))] : [''];
-    for (const b of baliky) { const n = b ? its.filter(i => i.gls === b).length : its.filter(i => s !== 'fulfilled' || !i.gls).length;
-      if (s === 'fulfilled') out.push({ n, ico: 'truck', tone: 'is-ok', co: 'Odesláno', veta: `${n > 1 ? 'Portréty už odešly' : 'Portrét už odešel'} z tiskárny.`, balik: b || null, gls: true });
-      else { const k = KDE[s] || ['clock', (STAV[s] || [s])[0], '']; out.push({ n, ico: k[0], tone: k[3] || '', co: s === 'blocked' && its.every(i => i.hold) ? 'Pozastaveno' : k[1], veta: n > 1 && k[4] ? k[4] : k[2], proc: s === 'blocked' ? its.find(i => i.duvod && !i.hold)?.duvod : '' }); } }
+    const its = rest.filter(i => kde1(i) === s); if (!its.length) continue;
+    if (s === 'cancelled' && jenCast) { out.push({ s, n: 0, ico: 'x', tone: '', co: 'Zrušeno', veta: count(its.length, 'portrét je zrušený', 'portréty jsou zrušené', 'portrétů je zrušených') + '.' }); continue; }
+    const cislem = s === 'fulfilled' || s === 'submitted'; // zásilky s číslem se říkají zvlášť
+    const baliky = cislem ? [...new Set(its.map(i => i.gls || ''))] : [''];
+    for (const b of baliky) { const n = b ? its.filter(i => i.gls === b).length : its.filter(i => !cislem || !i.gls).length;
+      if (s === 'submitted' && b) out.push(maCislo(n, 'GLS', b, true));
+      else if (s === 'fulfilled') out.push({ s, n, ico: 'truck', tone: 'is-ok', co: 'Odesláno', veta: `${n > 1 ? 'Portréty už odešly' : 'Portrét už odešel'} z tiskárny.`, balik: b || null, gls: true });
+      else { const k = KDE[s] || ['clock', (STAV[s] || [s])[0], '']; out.push({ s, n, ico: k[0], tone: k[3] || '', co: s === 'blocked' && its.every(i => i.hold) ? 'Pozastaveno' : k[1], veta: n > 1 && k[4] ? k[4] : k[2], proc: s === 'blocked' ? its.find(i => i.duvod && !i.hold)?.duvod : '' }); } }
   }
   return out;
 }
 // Štítek kusu: výroba zná jen „V tiskárně“, i když už balík veze dopravce. Přednost má skutečný stav zásilky.
 const stavKusu = (o, i) => { const z = (o?.adresa?.stav_zasilek?.zasilky || []).find(x => (x.portrety || []).map(Number).includes(Number(i.kod)) && ['dopravce', 'doruceno'].includes(x.stav));
   return z ? `<span class="badge ok">${z.stav === 'doruceno' ? 'Doručeno' : 'Na cestě'}</span>` : stavBadge(i.stav); };
-const kdeHtml = (list, zeme, name) => (list.length ? `<section class="o-kde" data-el="kde-je" aria-label="Kde objednávka je">
-    <ul>${list.map(x => `<li class="${x.tone}">${icon(x.ico, 20)}<div class="grow"><b>${esc(x.co)}</b>${list.length > 1 && x.n ? `<span class="muted small"> · ${count(x.n, 'portrét', 'portréty', 'portrétů')}</span>` : ''}<p>${esc(x.veta)}${x.balik ? ` Číslo balíku ${x.gls ? `<a class="link tnum" href="${esc(glsUrl(x.balik, zeme))}" target="_blank" rel="noopener" title="Sledovat zásilku">${esc(x.balik)}</a>` : `<b class="tnum">${esc(x.balik)}</b>`}.` : ''}${x.tisk ? ' <a class="link" href="#/tisk">Dořešit v Tisku</a>' : ''}</p>${x.proc ? `<p class="muted small">Důvod: ${esc(DUVOD[x.proc] || x.proc)}</p>` : ''}</div></li>`).join('')}</ul>
-    <button type="button" class="btn btn-sm btn-quiet" data-act="o-copy" data-arg="${esc(name + ': ' + list.map(x => (list.length > 1 && x.n ? count(x.n, 'portrét', 'portréty', 'portrétů') + ': ' : '') + x.veta + (x.balik ? ` Číslo balíku ${x.balik}${x.gls ? ', sledování: ' + glsUrl(x.balik, zeme) : ''}` : '')).join(' '))}">${icon('link', 16)}Zkopírovat pro zákazníka</button></section>` : '');
+// kopie = víme to jistě (stav zásilek je načtený a čerstvý). Jinak tlačítko chybí: věta by mohla zákazníkovi tvrdit nepravdu.
+const kdeHtml = (list, zeme, name, kopie = false) => (list.length ? `<section class="o-kde" data-el="kde-je" aria-label="Kde objednávka je">
+    <ul>${list.map(x => `<li class="${x.tone}">${icon(x.ico, 20)}<div class="grow"><b>${esc(x.co)}</b>${list.length > 1 && x.n ? `<span class="muted small"> · ${count(x.n, 'portrét', 'portréty', 'portrétů')}</span>` : ''}<p>${esc(x.veta)}${x.balik ? `${x.vVete ? ' ' : ' Číslo balíku '}${x.gls ? `<a class="link tnum" href="${esc(glsUrl(x.balik, zeme))}" target="_blank" rel="noopener" title="Sledovat zásilku">${esc(x.balik)}</a>` : `<b class="tnum">${esc(x.balik)}</b>`}.` : ''}${x.tisk ? ' <a class="link" href="#/tisk">Dořešit v Tisku</a>' : ''}</p>${x.proc ? `<p class="muted small">Důvod: ${esc(DUVOD[x.proc] || x.proc)}</p>` : ''}</div></li>`).join('')}</ul>
+    ${kopie && list.every(x => x.veta && !BEZ_KOPIE.includes(x.s)) ? `<button type="button" class="btn btn-sm btn-quiet" data-act="o-copy" data-arg="${esc(name + ': ' + list.map(x => (list.length > 1 && x.n ? count(x.n, 'portrét', 'portréty', 'portrétů') + ': ' : '') + x.veta + (x.balik ? `${x.vVete ? ' ' : ' Číslo balíku '}${x.balik}${x.gls ? ', sledování: ' + glsUrl(x.balik, zeme) : ''}` : '')).join(' '))}">${icon('link', 16)}Zkopírovat pro zákazníka</button>` : ''}</section>` : '');
 
 // Delivery address: current one + change form (DB and Shopify together; parcels at the printer or carrier stay as an open step, see adresa-stav.js).
 const FIELDS = [['name', 'Jméno a příjmení'], ['company', 'Firma'], ['address1', 'Ulice a číslo'], ['address2', 'Doplněk adresy'], ['city', 'Město'], ['zip', 'PSČ'], ['country_code', 'Země (CZ/SK)'], ['phone', 'Telefon']];
 const oneLine = a => [a.name, a.company, a.address1, a.address2, [String(a.zip || '').replace(/\s/g, NB), a.city].filter(Boolean).join(' '), a.country_code].filter(Boolean).join(', ');
 const cista = f => { const a = Object.fromEntries(FIELDS.map(([k]) => [k, String(f?.[k] ?? '').trim()])); a.country_code = a.country_code.toUpperCase(); return a; };
+// Otevřený formulář do záběru. Kurzor jen na počítači: na telefonu by klávesnice zakryla půl obrazovky.
+const doZaberu = (el, kam) => requestAnimationFrame(() => { const f = document.querySelector(`[data-el="${el}"]`); if (!f) return;
+  if (!matchMedia('(pointer: coarse)').matches) f.querySelector(kam)?.focus({ preventScroll: true });
+  f.scrollIntoView({ block: 'nearest' }); });
 const stejna = (a, b) => FIELDS.every(([k]) => a[k] === b[k]);
 // Co je na adrese špatně (nejde uložit) a co jen divné (řekne se v potvrzení).
 function chybiAdrese(a) {
@@ -97,9 +109,11 @@ function adresa(o, oid, chybi) {
   const a = o?.adresa, name = o?.cislo;
   if (!a) return !o || !LIVE || !data.changeAddress ? '' : chybi ? `<div class="note warn" data-el="adresa-chybi">${icon('alert', 18)}<p class="grow"><b>Adresa a stav zásilky se nenačetly.</b> Kde objednávka je, píšeme jen podle výroby.</p><button type="button" class="btn btn-sm" data-act="o-reload">Zkusit znovu</button></div>`
     : `<div class="note" data-el="adresa-neni">${icon('truck', 18)}<p>Doručovací adresu u nás tahle objednávka nemá, najdete ji v${NB}Shopify.</p></div>`;
-  const f = (ui.f.addr ||= {})[name], zbyva = a.stav_zasilek?.zmena_adresy_zbyva;
-  const last = (a.changes || [])[0];
-  if (!f) return `<div class="note o-adr" data-el="adresa"><p><b>Doručovací adresa:</b> ${esc(oneLine(a))}${a.phone ? ' · tel. ' + esc(a.phone) : ''}${last ? `<br><span class="muted small">Změněno ${tShort(last.at)} (${esc(String(last.by || '').split('@')[0])})${last.shopify === 'done' ? ', v Shopify zapsáno' : last.shopify === 'failed' ? '' : ', Shopify čeká'}</span>` : ''}${last?.shopify === 'failed' ? `<br><b class="txt-bad">V${NB}Shopify je pořád stará adresa.</b> Opravte ji tam ručně.` : ''}</p>
+  const psana = (ui.f.addr ||= {})[name], zbyva = a.stav_zasilek?.zmena_adresy_zbyva;
+  const last = (a.changes || [])[0], uNas = !!psana?.nejiste && stejna(cista(psana), cista(a));
+  if (uNas) psana.zapsana = true; // odpověď se ztratila, ale zápis prošel: formulář už nemá co ukládat
+  const f = psana?.zapsana ? null : psana;
+  if (!f) return `<div class="note o-adr" data-el="adresa"><p><b>Doručovací adresa:</b> ${esc(oneLine(a))}${a.phone ? ' · tel. ' + esc(a.phone) : ''}${last ? `<br><span class="muted small">Změněno ${tShort(last.at)} (${esc(String(last.by || '').split('@')[0])})${last.shopify === 'done' ? ', v Shopify zapsáno' : last.shopify === 'failed' ? '' : ', Shopify čeká'}</span>` : ''}${last?.shopify === 'failed' ? `<br><b class="txt-bad">V${NB}Shopify je pořád stará adresa.</b> Opravte ji tam ručně.` : uNas && last?.shopify !== 'done' ? '<br><b class="txt-bad">U nás už je zapsaná, ověřte Shopify.</b>' : ''}</p>
     ${WRITES && data.changeAddress ? `<button type="button" class="btn btn-quiet" data-act="o-addr-edit" data-arg="${esc(name)}" data-oid="${esc(oid)}" data-k="o-addr-edit">${icon('truck', 18)}Změnit</button>` : ''}</div>${adresaTodo([name])}`;
   const jina = f.puvodni && !stejna(f.puvodni, cista(a));
   return `<form class="card addr-form" data-submit="o-addr-save" data-arg="${esc(name)}" data-oid="${esc(oid)}" data-el="zmena-adresy" novalidate>
@@ -119,26 +133,32 @@ const CANCEL_REASON = [['CUSTOMER', 'Zákazník si to rozmyslel'], ['STAFF', 'Ch
 function zrusit(o, items, oid) {
   if (!WRITES || !data.cancelOrder) return '';
   const name = o?.cislo || '#' + oid, f = (ui.f.cancel ||= {})[name];
-  const sent = items.filter(i => ['submitted', 'fulfilled'].includes(i.stav) || i.predano_tiskarne).length, bezi = RUSIM.has(name);
+  const sent = items.filter(i => ['submitted', 'fulfilled'].includes(i.stav) || i.predano_tiskarne).length, bezi = RUSIM.has(name), dlouho = RUSIM.get(name)?.dlouho ? `<div class="note" role="status" data-el="storno-dlouho">${icon('clock', 18)}<p>${DLOUHO}</p></div>` : '';
   const nejasne = LIVE && (!o?.adresa || (o.adresa.stav_zasilek?.zasilky || []).some(z => z.stav === 'nejasne'));
   const done = items.length && items.every(i => i.stav === 'cancelled');
-  if (done) return `<div class="note" data-el="zruseno"><p><b>Objednávka je zrušená.</b> Do tisku nepůjde. Pokud ji Shopify pořád ukazuje jako aktivní, zkuste zápis znovu.</p>
+  const shop = done && !bezi ? nezruseno()[name] : '';
+  if (done) return `${dlouho}<div class="note${shop ? ' warn' : ''}" data-el="zruseno">${shop ? icon('alert', 18) : ''}<p><b>Objednávka je zrušená.</b> Do tisku nepůjde. ${shop ? `<b data-el="storno-shopify">${shop === 'ne' ? 'V Shopify se zrušit nepovedlo.' : 'Nevíme, jestli se zrušila i v Shopify.'} Vrácení peněz ověřte v Shopify.</b>` : 'Pokud ji Shopify pořád ukazuje jako aktivní, zkuste zápis znovu.'}</p>
     <button type="button" class="btn btn-quiet" data-act="o-cancel-retry" data-arg="${esc(name)}" data-oid="${esc(oid)}" ${bezi ? 'disabled aria-busy="true"' : ''}>${icon('refresh', 18)}${bezi ? 'Zkouším…' : `Zrušit znovu v${NB}Shopify`}</button></div>`;
   if (sent) return `<div class="note warn" data-el="zrusit-nelze">${icon('alert', 18)}<p><b>Zrušit tady nejde:</b> ${count(sent, 'portrét už je', 'portréty už jsou', 'portrétů už je')} u tiskárny nebo dopravce. Domluvte se s tiskárnou a objednávku zrušte ručně v${NB}Shopify.</p></div>`;
   if (!f) return `<div class="row wrap-row" data-el="zrusit"><span class="grow"></span><button type="button" class="btn btn-quiet txt-bad" data-act="o-cancel-open" data-arg="${esc(name)}" data-oid="${esc(oid)}" data-k="o-cancel-open">${icon('x', 18)}Zrušit objednávku</button></div>`;
   return `<form class="card addr-form" data-submit="o-cancel-save" data-arg="${esc(name)}" data-oid="${esc(oid)}" data-el="zrusit-form">
-    <p class="section-title">Zrušit objednávku ${esc(name)}</p>
+    <p class="section-title" tabindex="-1" data-k="o-cancel-h">Zrušit objednávku ${esc(name)}</p>
     <ul class="adr-kde">${coSeStane(f, zaplaceno(oid))}</ul>
     ${nejasne ? `<div class="note warn">${icon('alert', 18)}<p><b>Není jisté, jestli už objednávku nemá tiskárna.</b> Nejdřív to dořešte v <a class="link" href="#/tisk">Tisku</a>, jinak se může vytisknout i po zrušení.</p></div>` : ''}
     <label class="label">Důvod<select class="input" data-change="o-cancel" data-arg="${esc(name)}" data-f="reason" data-k="o-cancel-reason">${CANCEL_REASON.map(([k, l]) => `<option value="${k}" ${f.reason === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="label">Poznámka (uloží se do Shopify jako interní)<input class="input" data-input="o-cancel" data-arg="${esc(name)}" data-f="note" data-k="o-cancel-note" value="${esc(f.note || '')}" maxlength="200" autocomplete="off"></label>
     <label class="row o-refund"><input type="checkbox" data-change="o-cancel" data-arg="${esc(name)}" data-f="refund" data-k="o-cancel-refund" ${f.refund ? 'checked' : ''}> Vrátit peníze na původní platební metodu</label>
-    ${f.chyba ? `<div class="note warn" role="alert" data-el="storno-chyba">${icon('alert', 18)}<p>${esc(f.chyba)}</p></div>` : ''}
-    <div class="row wrap-row"><span class="grow"></span><button type="button" class="btn" data-act="o-cancel-close" data-arg="${esc(name)}" ${f.busy ? 'disabled' : ''}>Zpět</button>
-      <button class="btn btn-danger" data-k="o-cancel-ok" ${f.busy ? 'disabled aria-busy="true"' : ''}>${f.busy ? 'Ruším…' : 'Zrušit objednávku'}</button></div></form>`;
+    ${f.chyba ? `<div class="note warn" role="alert" data-el="storno-chyba">${icon('alert', 18)}<p>${esc(f.chyba)}</p></div>` : ''}${dlouho}
+    <div class="row wrap-row"><span class="grow"></span><button type="button" class="btn" data-act="o-cancel-close" data-arg="${esc(name)}" ${bezi ? 'disabled' : ''}>Zpět</button>
+      <button class="btn btn-danger" data-k="o-cancel-ok" ${bezi ? 'disabled aria-busy="true"' : ''}>${bezi ? 'Ruším…' : 'Zrušit objednávku'}</button></div></form>`;
 }
 const CANCEL_ERR = { ALREADY_AT_SUPPLIER: 'Část objednávky už je u tiskárny, tady ji zrušit nejde.', SUPPLIER_SEND_IN_PROGRESS: 'Zrovna se odesílá do tisku (nebo čeká na kontrolu odeslání). Zkuste to za minutu.', ALREADY_CANCELLED: 'Objednávka už je zrušená.', ORDER_NOT_FOUND: 'Objednávku jsem nenašel.' };
-const RUSIM = new Set(); // právě běžící storna: druhý klik nesmí poslat druhé
+const RUSIM = new Map(); // právě běžící storna, drží až do konce volání (i 150 s): druhý klik nesmí poslat druhé
+const DLOUHO = 'Trvá to déle než obvykle, čekáme na odpověď. Neposílejte to znovu, výsledek se tu ukáže.';
+// Shopify storno nevzalo ('ne') nebo se odpověď ztratila ('nevime'). Detail to ze serveru nedostává, proto si to pamatuje prohlížeč, i po načtení stránky.
+const NEZRUSENO = 'atelier.storno-shopify'; let nezrPamet = {};
+const nezruseno = () => { try { return JSON.parse(localStorage.getItem(NEZRUSENO)) || nezrPamet; } catch { return nezrPamet; } };
+const zapisNezruseno = (name, v) => { const m = { ...nezruseno() }; if (v) m[name] = v; else delete m[name]; nezrPamet = m; try { localStorage.setItem(NEZRUSENO, JSON.stringify(m)); } catch { /* zůstane aspoň do zavření stránky */ } };
 const zaplaceno = oid => { const t = data.invoice ? use('order-paid:' + oid, () => data.invoice(oid)).data?.order : null; return t?.total ? new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: t.currency || 'CZK', maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(t.total) : ''; };
 const radek = (tone, ico, t) => `<li class="${tone}">${icon(ico, 16)}<span>${t}</span></li>`;
 const coSeStane = (f, castka) => radek('is-ok', 'check', 'Do tisku nepůjde a zruší se v Shopify')
@@ -146,17 +166,19 @@ const coSeStane = (f, castka) => radek('is-ok', 'check', 'Do tisku nepůjde a zr
   + radek('', 'mail', 'Zákazníkovi nic neodejde, napište mu sami');
 async function runCancel(name, oid, body, f) {
   if (RUSIM.has(name)) return;
-  RUSIM.add(name); if (f) { f.busy = true; f.chyba = ''; } set({});
+  RUSIM.set(name, { dlouho: false }); if (f) { f.busy = true; f.chyba = ''; } set({});
+  const t = setTimeout(() => { RUSIM.get(name).dlouho = true; set({}); }, 45_000);
   try {
-    const r = await sLimitem(data.cancelOrder({ order: name, ...body }));
+    const r = await data.cancelOrder({ order: name, ...body });
     if (ui.f.cancel) delete ui.f.cancel[name];
-    const ok = r?.shopify?.status === 'requested';
+    const ok = r?.shopify?.status === 'requested'; zapisNezruseno(name, ok ? '' : 'ne');
     toast(ok ? `${name} zrušena: do tisku nepůjde, Shopify ji ruší${r.refund ? ' i s vrácením peněz' : ''}.` : `${name} do tisku nepůjde, ale v Shopify se zrušit nepovedla: ${r?.shopify?.error || 'neznámá chyba'}.${r?.refund ? ' Peníze ověřte v Shopify.' : ''}`, { tone: ok ? undefined : 'warn', ico: ok ? 'check' : 'alert', ms: 10000 });
   } catch (err) {
+    if (nejiste(err) && !nezruseno()[name]) zapisNezruseno(name, 'nevime');
     const text = nejiste(err) ? NEJISTE.replace('se změna zapsala', 'se objednávka zrušila') : cesky(err, CANCEL_ERR, 'Zrušení se nepovedlo.');
     if (f) f.chyba = text;
     toast(text, { tone: 'warn', ico: 'alert', ms: 9000 });
-  } finally { RUSIM.delete(name); if (f) f.busy = false; reload('order'); } // i po chybě: ať je vidět skutečný stav
+  } finally { clearTimeout(t); RUSIM.delete(name); if (f) f.busy = false; reload('order'); } // i po chybě: ať je vidět skutečný stav
 }
 
 // Mails sent to KvikTisk before 19. 12. (history only): nothing new is written to them, print runs through the MGE API.
@@ -184,7 +206,7 @@ if (!window.__lbKeys) {
 }
 export const lightbox = (url, alt, note = '', nav = null) => { Object.assign(lb, { url, alt, note, nav }); const html = () => `<div class="layer-back lb-back" data-act="modal-cancel"></div>
   <div class="lightbox${lb.nav ? ' has-nav' + (lb.nav.busy ? ' is-busy' : '') : ''}" role="dialog" aria-modal="true" aria-label="${esc(lb.alt)}" data-el="nahled" data-layer>${lb.nav && !lb.url ? '<p class="lb-fail">Fotku se nepodařilo načíst.</p>' : `<img class="zoomable" src="${esc(lb.url)}" alt="${esc(lb.alt)}" data-act="modal-cancel" title="Kolečkem přiblížit, tažením posunout, dvojklik zpět">`}
-    ${lb.note ? `<span class="lb-note tiny">${esc(lb.note)}</span>` : ''}${lbNav(lb.nav)}<button type="button" class="btn btn-icon lb-x" data-act="modal-cancel" aria-label="Zavřít" ${lb.nav ? 'data-k="lb-x" ' : ''}data-autofocus>${icon('x')}</button></div>`; lb.html = html; set({ modal: { type: 'custom', over: true, html } }); return html; }; // returns this viewer's identity
+    ${lb.note ? `<span class="lb-note tiny">${esc(lb.note)}</span>` : ''}${lbNav(lb.nav)}<button type="button" class="btn btn-icon lb-x" data-act="modal-cancel" aria-label="Zavřít" data-k="lb-x" data-autofocus>${icon('x')}</button></div>`; lb.html = html; set({ modal: { type: 'custom', over: true, html } }); return html; }; // returns this viewer's identity
 async function openPrint(el) {
   const item = el.dataset.arg, thumb = el.dataset.thumb, alt = el.title || 'Portrét', me = ++lb.req; // a later click wins
   const pv = thumb && data.signed ? await data.signed(thumb).catch(() => null) : null;
@@ -206,7 +228,7 @@ const znovu = `<button type="button" class="btn" data-act="o-reload">${icon('ref
 const kontakt = (o, relace) => `<dl class="facts o-facts">
       <div><dt>Zákazník</dt><dd>${relace ? `<a class="link" href="#/zakaznici/${esc(relace)}" data-el="o-zakaznik" title="Otevřít účet zákazníka (galerie, všechny objednávky)">${esc(o?.jmeno || 'Účet zákazníka')}</a>` : esc(o?.jmeno || '—')}</dd></div>
       <div><dt>Telefon</dt><dd>${o?.telefon ? `<a class="link nowrap" href="tel:${esc(String(o.telefon).replace(/[^0-9+]/g, ''))}">${esc(o.telefon)}</a>` : '—'}</dd></div>
-      <div><dt>E-mail</dt><dd>${o?.email ? `<button type="button" class="link o-mejl" data-act="o-mail" data-arg="${esc(o.email)}" data-el="o-email" title="Zprávy s tímto zákazníkem v Inboxu">${esc(o.email)}</button>` : '—'}</dd></div>
+      <div><dt>E-mail</dt><dd>${o?.email ? `<button type="button" class="link o-mejl" data-act="o-mail" data-arg="${esc(o.email)}" data-el="o-email" title="Zprávy s tímto zákazníkem">${esc(o.email)}</button>` : '—'}</dd></div>
       <div><dt>Doručení</dt><dd>${esc([o?.mesto, o?.zeme].filter(Boolean).join(', ') || '—')}${o?.doprava ? `<span class="muted small o-doprava">${esc(o.doprava)}</span>` : ''}</dd></div>
     </dl>`;
 // Než dorazí celý detail (adresa a zprávy trvají i vteřiny), ukáže se hned to, co už víme ze seznamu.
@@ -214,7 +236,7 @@ function rychly(id, res, close) {
   const n = digits(id), o = (peek('orders') || []).find(x => x.id === n || digits(x.cislo) === n), chyba = res.status === 'error';
   if (!o) return drawer({ el: 'detail-objednavky', label: 'Objednávka', title: `<h2>${chyba ? 'Objednávku se nepodařilo načíst' : 'Načítám objednávku…'}</h2>`, body: chyba ? `<div class="note warn">${icon('alert', 18)}<p>${esc(res.error?.message || 'Zkuste to znovu.')}</p></div>${znovu}` : '<div class="skeleton sk-block"></div>', close });
   const items = (o.nahledy || []).map(x => ({ stav: (o.stavy || []).length === 1 ? o.stavy[0] : null, hold: o.hold }));
-  const kde = items.every(i => i.stav) ? kdeJe(null, items) : (o.stavy || []).flatMap(s => kdeJe(null, [{ stav: s }])).map(x => ({ ...x, n: 0 }));
+  const kde = items.every(i => i.stav) ? kdeJe(null, items) : (o.stavy || []).flatMap(s => kdeJe(null, [{ stav: s }])).map(x => ({ ...x, n: 0, ...(x.s === 'cancelled' ? { veta: 'Část objednávky je zrušená.' } : {}) }));
   return drawer({ el: 'detail-objednavky', label: 'Objednávka ' + label(o), title: `<div class="row"><h2>${esc(label(o))}</h2>${stavBadge(mainState(o.stavy))}${flags(o)}</div>`, sub: `${count(o.polozek, 'portrét', 'portréty', 'portrétů')} · zaplaceno ${tShort(o.vytvoreno)}${chyba ? '' : ' · načítám podrobnosti…'}`,
     body: `${kdeHtml(kde, o.zeme, label(o))}${chyba ? `<div class="note warn">${icon('alert', 18)}<p><b>Podrobnosti se nepodařilo načíst.</b> ${esc(res.error?.message || '')}</p></div>${znovu}` : ''}${kontakt(o, '')}${strip(o)}${chyba ? '' : '<div class="skeleton sk-block"></div>'}`, close });
 }
@@ -229,20 +251,24 @@ function prubeh(d, items) {
   }
   return out.sort((a, b) => new Date(b.kdy) - new Date(a.kdy));
 }
+// Data z minula: když server potvrdí totéž, nic se samo nepřekreslí. „Obnovuji…“ by zůstalo a tlačítko ke zkopírování by chybělo.
+const cekaNa = new Set();
+const dokresli = res => { if (cekaNa.has(res)) return; cekaNa.add(res); const t = setInterval(() => { if (res.saved && !res.error) return; clearInterval(t); cekaNa.delete(res); set({}); }, 500); };
 export function detail(id, close = '#/objednavky') {
   const res = use('order:' + id, () => data.order(id)), d = res.data;
   if (!d) return rychly(id, res, close);
+  if (res.saved) dokresli(res);
   const o = d.objednavka, items = d.polozky || [];
   if (!items.length) return drawer({ el: 'detail-objednavky', label: 'Objednávka', title: '<h2>Objednávka nenalezena</h2>', body: empty({ art: artSearch(), title: 'Nic tu není', text: LIVE ? 'Ve výrobě není žádný portrét s tímhle číslem.' : 'Tahle objednávka patří do ukázkových dat jiné obrazovky.' }), close });
   const name = o?.cislo || '#' + id, stitky = [...new Set(items.map(i => stavKusu(o, i)))];
-  const hold = items.some(i => i.hold) || d.hold_shopify?.aktivni, reason = items.find(i => i.duvod)?.duvod;
+  const hold = items.some(i => i.hold) || d.hold_shopify?.aktivni, reason = items.find(i => i.hold && i.duvod)?.duvod;
   const kontaktni = o && { ...o, telefon: o.adresa?.phone || (peek('orders') || []).find(x => x.id === o.shopify_id)?.telefon || null }, kroky = prubeh(d, items);
   const body = `
-    ${kdeHtml(kdeJe(o, items), o?.zeme, name)}
+    ${kdeHtml(kdeJe(o, items), o?.zeme, name, !!o?.adresa?.stav_zasilek && !(d.nenacteno || []).includes('adresa') && !res.saved && !res.error)}
     ${hold ? `<div class="note warn">${icon('pause', 18)}<p><b>Pozastaveno${d.hold_shopify?.refund ? ' kvůli vrácení peněz' : d.hold_shopify?.zruseno ? ' kvůli stornu' : ''}.</b> ${esc(DUVOD[reason] || reason || 'Do tisku nepůjde, dokud ji někdo neuvolní.')}</p></div>` : ''}
     ${o?.poznamka_zakaznika ? `<div class="note">${icon('chat', 18)}<p><b>Poznámka zákazníka:</b> ${esc(o.poznamka_zakaznika)}</p></div>` : ''}
     ${kontakt(kontaktni, (o?.relace || [])[0])}
-    ${o?.email || (o?.relace || []).length ? `<div class="row wrap-row" data-el="o-zakaznik-akce">${(o.relace || []).map((r, k, all) => `<a class="btn btn-sm" href="#/zakaznici/${esc(r)}">${icon('people', 16)}Účet zákazníka${all.length > 1 ? ' ' + (k + 1) : ''}</a>`).join('')}${o.email ? `<button type="button" class="btn btn-sm" data-act="o-mail" data-arg="${esc(o.email)}">${icon('chat', 16)}Zprávy v${NB}Inboxu</button>` : ''}</div>` : ''}
+    ${o?.email || (o?.relace || []).length ? `<div class="row wrap-row" data-el="o-zakaznik-akce">${(o.relace || []).map((r, k, all) => `<a class="btn btn-sm" href="#/zakaznici/${esc(r)}">${icon('people', 16)}Účet zákazníka${all.length > 1 ? ' ' + (k + 1) : ''}</a>`).join('')}${o.email ? `<button type="button" class="btn btn-sm" data-act="o-mail" data-arg="${esc(o.email)}">${icon('chat', 16)}Zprávy se zákazníkem</button>` : ''}</div>` : ''}
     ${adresa(o, id, (d.nenacteno || []).includes('adresa'))}
     <div><p class="section-title">${count(items.length, 'portrét', 'portréty', 'portrétů')}</p>
       <ul class="items">${items.map((i, k) => { const u = sig(i.thumb); return `<li class="item item-pv" data-el="polozka-${k}">
@@ -279,6 +305,8 @@ export function najdi(all, dotaz, kody = {}) {
 // Kódy portrétů nejsou v seznamu objednávek, ale ve společném seznamu položek, který už je stažený: nic navíc se nevolá.
 const kodyPodle = its => { const m = {}; for (const i of its || []) if (i.code) (m[String(i.shopify_order_id)] ||= []).push(String(i.code)); return m; };
 let vysledek = []; // co je po hledání první: Enter to otevře
+let cipyStav = ''; // filtr, ke kterému je řádek stavů dorolovaný
+addEventListener('hashchange', () => { if (!/^#\/objednavky/.test(location.hash)) cipyStav = ''; });
 // Enter v hledání otevře první nález; Enter podržený po otevření potvrzení nesmí rovnou potvrdit storno nebo adresu.
 if (!window.__oKeys) {
   window.__oKeys = true;
@@ -338,6 +366,12 @@ export default {
     </div>`;
   },
   layer: ({ r }) => (r.params[0] && r.params[0] !== 's' ? detail(r.params[0]) : ''),
+  // Telefon: zapnutý filtr nesmí zůstat schovaný za okrajem posuvného řádku (odkaz z Dnes). Jen při změně filtru, ať řádek neskáče pod prstem.
+  after() {
+    const c = document.querySelector('.orders .status-chips'), a = c?.querySelector('[aria-pressed="true"]'); if (!a || cipyStav === cur()) return;
+    cipyStav = cur(); const x = a.getBoundingClientRect(), b = c.getBoundingClientRect();
+    if (x.right > b.right || x.left < b.left) c.scrollLeft += x.left - b.left - 16;
+  },
   shared: ['lb-nav', 'o-mail', 'o-copy', 'o-reload', 'adr-copy', 'adr-done'], // the fullscreen picture and the order panel also open over other screens
   act: {
     'lb-nav': el => lb.nav?.go(Number(el.dataset.arg)),
@@ -353,13 +387,13 @@ export default {
     ...adresaAct,
     'o-addr-edit': el => { const id = el.dataset.oid, o = use('order:' + id, () => data.order(id)).data?.objednavka;
       if (!o?.adresa) return toast('Adresa se ještě načítá, zkuste to za chvíli.', { tone: 'warn', ico: 'alert' });
-      const a = cista(o.adresa); (ui.f.addr ||= {})[el.dataset.arg] = { ...a, note: '', puvodni: a }; set({}); },
+      const a = cista(o.adresa); (ui.f.addr ||= {})[el.dataset.arg] = { ...a, note: '', puvodni: a }; set({}); doZaberu('zmena-adresy', 'input'); },
     'o-inv-open': el => openInvoice(el.dataset.arg),
     'o-inv-issue': invoiceActs['o-inv-issue'],
     'o-inv-reset': invoiceActs['o-inv-reset'],
     'o-inv-again': invoiceActs['o-inv-again'],
     'o-cancel': el => { const f = ui.f.cancel?.[el.dataset.arg]; if (f && !f.busy) { f[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value; set({}); } },
-    'o-cancel-open': el => { (ui.f.cancel ||= {})[el.dataset.arg] = { reason: 'CUSTOMER', note: '', refund: false }; set({}); },
+    'o-cancel-open': el => { (ui.f.cancel ||= {})[el.dataset.arg] = { reason: 'CUSTOMER', note: '', refund: false }; set({}); doZaberu('zrusit-form', '.section-title'); },
     'o-cancel-close': el => { delete (ui.f.cancel ||= {})[el.dataset.arg]; set({}); },
     'o-cancel-save': async form => {
       const name = form.dataset.arg, oid = form.dataset.oid, f = ui.f.cancel?.[name]; if (!f || f.busy || RUSIM.has(name)) return;
@@ -381,13 +415,13 @@ export default {
       if (!(await confirm({ title: 'Změnit doručení ' + name + '?', ok: 'Změnit', el: 'potvrdit-adresu', body: `<dl class="o-zmeny">${zmeny.map(([k, l]) => `<div><dt>${l.replace(/ \(.*/, '')}</dt><dd>${nyni[k] ? `<s>${esc(nyni[k])}</s> ` : ''}<b>${esc(addr[k] || 'smazat')}</b></dd></div>`).join('')}</dl>
         ${pozor.length ? `<p class="small txt-bad"><b>Zkontrolujte:</b> ${esc(pozor.join(', '))}.</p>` : ''}<ul class="adr-kde">${radek('is-ok', 'check', 'Změní se u nás a v Shopify')}${zbyva.length ? radek('is-todo', 'alert', `<b>Nezmění se ${esc(zbyvaText(zbyva))}</b>, zůstane vám to jako krok k dotažení`) : ''}${radek('', 'mail', 'Zákazníkovi nic neodejde')}</ul>` }))) return;
       if (ui.f.addr[name] !== f || f.busy) return;
-      f.busy = true; f.chyba = ''; set({});
+      f.busy = true; f.chyba = ''; f.nejiste = false; set({});
       try {
         const r = await sLimitem(data.changeAddress(name, addr, note)), hotovo = r?.shopify?.status === 'done', zb = r?.zbyva || [];
         delete ui.f.addr[name];
         toast(hotovo ? (zb.length ? `Adresa zapsaná u nás a v Shopify. Zbývá ${zbyvaText(zb)}.` : 'Adresa změněná u nás i v Shopify') : `Adresa je zapsaná u nás, v Shopify ne${r?.shopify?.error ? ' (' + r.shopify.error + ')' : ''}. Opravte ji tam ručně.`, { tone: hotovo && !zb.length ? undefined : 'warn', ico: hotovo && !zb.length ? 'check' : 'alert', ms: 10000 });
       } catch (err) {
-        f.busy = false; f.chyba = nejiste(err) ? NEJISTE : cesky(err, {}, 'Změna adresy se nepovedla.');
+        f.busy = false; f.nejiste = nejiste(err); f.chyba = f.nejiste ? NEJISTE : cesky(err, {}, 'Změna adresy se nepovedla.');
         toast(f.chyba, { tone: 'warn', ico: 'alert', ms: 8000 });
       }
       set({}); poZmene(name); // i po chybě: ať je vidět, co je opravdu zapsané

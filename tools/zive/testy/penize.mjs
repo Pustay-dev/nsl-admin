@@ -55,14 +55,14 @@ export const testy = {
     const t = await open({ route: 'finance' }), p = t.page; await obdobi(p, 'd7');
     const r = await p.locator('.fin-table tbody tr').allInnerTexts();
     ok(/zatím není/.test(r[0]) && /zatím/.test(r[0]), 'dnešek není označený: ' + r[0]); ok(/chybí/.test(r[3]) && !/\t0.Kč\t100/.test(r[3]), 'den bez reklamy: ' + r[3]); ok(/čeká/.test(r[6]), 'vratka na cestě: ' + r[6]);
-    const lede = await text(p, '.lede'); ok(/Dnešek ještě běží/.test(lede) && /Chybí útrata za reklamu za 1 den/.test(lede) && /2 kusy nemají/.test(lede), 'úvod stránky mlčí: ' + lede);
+    await p.click('.fin-chybi summary'); const lede = await text(p, '.fin-chybi'); ok(/Co chybí \(4\)/.test(lede) && /Dnešek ještě běží/.test(lede) && /Chybí útrata za reklamu za 1 den/.test(lede) && /2 kusy nemají/.test(lede), 'úvod stránky mlčí: ' + lede);
     const c = await csv(p); ok(c.rows.at(-1).reklama === '' && c.rows.at(-4).reklama === '' && c.rows.at(-1).poznamka, 'CSV má za neznámou reklamu číslo');
     await obdobi(p, 'today'); ok(/zatím není/.test(await text(p, '[data-el="fin-reklama"] .kpi-value')), 'karta Reklama za dnešek má být „zatím není“');
   },
   'den před spuštěním Mety bez útraty se hlásí jako chybějící': async ({ open, ok }) => {
     const f = finance(); f.meta_ads_from = dnes(); // dřív se takový den tiše počítal jako 0 Kč
     const t = await open({ route: 'finance', rpc: { admin_finance_summary_v3: () => f } }); await obdobi(t.page, 'd7');
-    ok(/Chybí útrata za reklamu za 1 den/.test(await text(t.page, '.lede')), 'chybějící den se tváří jako nula');
+    await t.page.click('.fin-chybi summary'); ok(/Chybí útrata za reklamu za 1 den/.test(await text(t.page, '.fin-chybi')), 'chybějící den se tváří jako nula');
   },
   'klik kamkoli do řádku ukáže rozpis dne, který vyjde na haléř': async ({ open, ok, eq }) => {
     const t = await open({ device: 'iPhone SE', route: 'finance' }), p = t.page; await obdobi(p, 'd7');
@@ -76,6 +76,30 @@ export const testy = {
     let jede = false; const t = await open({ route: 'finance', rpc: { admin_finance_summary_v3: () => { if (!jede) throw new RpcError('REQUEST_FAILED'); return finance(); } } }), p = t.page;
     await p.waitForSelector('.fin-err [data-act="fin-retry"]', { timeout: 8000 }); jede = true; await p.click('.fin-err [data-act="fin-retry"]'); await p.waitForSelector('.fin-kpis .kpi-value');
     jede = false; await p.evaluate(() => { const d = Date.now; Date.now = () => d() + 90000; }); await obdobi(p, 'd7'); await p.waitForSelector('.fin-stale', { timeout: 4000 }); ok(/nepodařilo obnovit/.test(await text(p, '.fin-stale')));
+  },
+  'uložená čísla z minulých dnů přiznají, z kterého dne jsou': async ({ open, RpcError, ok }) => {
+    let pada = false; const t = await open({ route: 'finance', rpc: { admin_finance_summary_v3: () => { if (pada) throw new RpcError('REQUEST_FAILED'); return finance(); } }, wait: 2600 }), p = t.page;
+    const zestarle = await p.evaluate(async () => { const d = await new Promise((o, x) => { const r = indexedDB.open('atelier-cache-11', 1); r.onsuccess = () => o(r.result); r.onerror = () => x(r.error); }); let v, tx, s;
+      for (let i = 0; i < 40 && !v; i++) { if (i) await new Promise(r => setTimeout(r, 200)); tx = d.transaction('r', 'readwrite'); s = tx.objectStore('r'); v = await new Promise(o => { const r = s.get('finance'); r.onsuccess = () => o(r.result); }); } if (!v) return null; v.at -= 3 * 864e5; s.put(v, 'finance'); await new Promise(o => { tx.oncomplete = o; }); d.close(); return new Date(v.at).getDate() + '. ' + (new Date(v.at).getMonth() + 1) + '.'; });
+    ok(zestarle, 'čísla se do telefonu neuložila'); pada = true; await p.reload(); await p.waitForSelector('.fin-stale', { timeout: 8000 });
+    const s = await text(p, '.fin-stale'); ok(s.includes('jsou z ' + zestarle), `chybí datum ${zestarle}: ${s}`);
+  },
+  'telefon: jedna věta s částkou, výhrady schované a sloupec Zisk vidět i na 320 px': async ({ open, ok, eq }) => {
+    const t = await open({ device: 'iPhone SE', route: 'finance' }), p = t.page, lede = await text(p, '.lede');
+    ok(/^Zisk po nákladech za .+ je .+ Kč \(.+ z tržeb\)\.$/.test(lede), 'úvod: ' + lede); ok(!await p.locator('.fin-chybi li').first().isVisible(), 'výhrady mají být schované');
+    const w = await p.evaluate(() => { const b = document.querySelector('.fin-table').closest('.table-wrap'); return [b.scrollWidth, b.clientWidth, innerWidth]; }); eq(w[2], 320); ok(w[0] <= w[1], `tabulka je širší než obrazovka: ${w}`);
+    await p.click('.fin-chybi summary'); await obdobi(p, 'd7'); ok(await p.locator('.fin-chybi li').first().isVisible(), 'rozbalené se po překreslení zavřelo');
+    ok(!/AIPA/.test(await text(p, '.finance')) && /na objednávku · odhad/.test(await text(p, '[data-el="fin-ai"]')), 'karta AI');
+  },
+  'nejlepší den není ten, kterému chybí cena tisku nebo reklama; Kapitál říká, jaký zisk ukazuje': async ({ open, ok }) => {
+    const t = await open({ route: 'dnes' }), p = t.page; await p.waitForSelector('[data-act="zisk-range"][data-arg="d30"]', { timeout: 8000 }); await p.click('[data-act="zisk-range"][data-arg="d30"]'); await p.waitForTimeout(200);
+    const s = await text(p, '[data-el="graf-zisku"] .meta'); ok(/nejlepší den .* 4 680 Kč/.test(s), s); // 4 770 má dva kusy bez ceny, 6 700 nemá reklamu
+    ok(/Zisk po našich výdajích/.test(await text(p, '.proj-profit')), 'Kapitál: ' + await text(p, '.proj-profit'));
+  },
+  'odkaz ze serveru v kalendáři vede jen na https': async ({ open, eq, ok }) => {
+    const { rpc } = await import('../data/20-penize.mjs'); let i = 0;
+    const t = await open({ route: 'kalendar', rpc: { admin_provoz_kalendar: (a, c) => { const r = structuredClone(rpc.admin_provoz_kalendar(a, c)); i = 0; r.radky.forEach(x => { x.zdroj_url = i++ ? 'javascript:window.__js=1' : 'https://gls.example/'; }); return r; } } });
+    eq(await t.page.locator('.kal a[href^="javascript"]').count(), 0); ok(await t.page.locator('.kal a[href="https://gls.example/"]').count() <= 1);
   },
   'přepínací číslice po zaseknutí stránky skončí na správném čísle': async ({ open, eq }) => {
     const t = await open({ route: 'finance', context: { reducedMotion: 'no-preference' }, wait: 2500 }), p = t.page;

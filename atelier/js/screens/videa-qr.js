@@ -16,6 +16,11 @@ const TABS = [['pending', 'Ke kontrole'], ['approved', 'Schválené'], ['rejecte
 const mb = b => (b ? (b / 1048576).toFixed(b < 10485760 ? 1 : 0).replace('.', ',') + NB + 'MB' : '');
 const MAIL = { pending: ['warn', 'Mail čeká ve Zprávách'], approved: ['', 'Mail se odesílá'], sending: ['', 'Mail se odesílá'], sent: ['ok', 'Mail odeslán'], failed: ['bad', 'Mail selhal'], needs_review: ['bad', 'Mail ke kontrole'], rejected: ['neutral', 'Mail zamítnut'] };
 
+// Vyřízená karta zůstane 2 s na místě a sekundu po každém posunu se Ano a Ne nepřijme: druhé ťuknutí by dalo Mini dalšímu zákazníkovi.
+const hotove = new Map(); let videt = [], posun = 0;
+function vyrizeno(x, text) { hotove.set(x.id, { x, text, kde: Math.max(0, videt.indexOf(x.id)) }); set({}); setTimeout(() => { hotove.delete(x.id); set({}); }, 2000); }
+const moment = () => { if (Date.now() - posun > 1000) return false; toast('Karty se právě posunuly. Podívejte se, u koho jste, a ťukněte znovu.', { ico: 'alert', ms: 3500 }); return true; };
+
 function card(x, hned) {
   const busy = zamceno('qrv:' + x.id);
   const order = x.order_name || x.known_order;
@@ -25,7 +30,8 @@ function card(x, hned) {
       <span class="muted small">${order ? 'Objednávka ' + esc(String(order).replace(/^#?/, '#')) + ' · ' : ''}${esc(ago(Date.parse(x.uploaded_at || x.created_at)))}${x.bytes ? ' · ' + mb(x.bytes) : ''}</span>
       <span class="badge ok qrv-consent" title="${esc('Souhlas dán ' + new Date(x.consent_at).toLocaleString('cs-CZ'))}">${icon('check', 13)}Souhlas se zveřejněním</span></div>`;
   let foot = '';
-  if (x.status === 'pending' || x.status === 'failed') {
+  if (x.hotovo) foot = `<div class="qrv-hotovo" role="status">${icon('check', 20)}Hotovo</div><p class="qrv-co muted small">${esc(x.hotovo)}</p>`;
+  else if (x.status === 'pending' || x.status === 'failed') {
     foot = `${x.status === 'failed' ? `<p class="qrv-warn">${icon('alert', 15)}${esc(x.error || 'Minulý pokus selhal.')}</p>` : ''}
       ${WRITES ? `<div class="qrv-btns">
         <button type="button" class="btn btn-primary qrv-yes" data-act="qrv-yes" data-arg="${esc(x.id)}" ${busy ? 'disabled' : ''}>${icon('check', 20)}${busy ? 'Pracuji…' : 'Ano, dát Mini'}</button>
@@ -78,7 +84,11 @@ function render() {
     const off = /PGRST202|Could not find/.test(String(r.error?.message) + r.error?.code);
     return `<div class="page">${head(r.status === 'error' ? (off ? 'Čeká na zapnutí v databázi.' : 'Nepodařilo se načíst.') : 'Načítám…')}${r.status === 'error' ? chybaKarta(r, 'qrv-reload', 'Videa se nepodařilo načíst') : '<section class="card"><div class="skeleton sk-block"></div></section>'}</div>`;
   }
-  const c = r.data.counts || {}, rows = (r.data.rows || []).filter(x => (f.tab === 'pending' ? ['pending', 'failed', 'approving'].includes(x.status) : x.status === f.tab));
+  const c = r.data.counts || {}, rows = (r.data.rows || []).filter(x => (f.tab === 'pending' ? !hotove.has(x.id) && ['pending', 'failed', 'approving'].includes(x.status) : x.status === f.tab));
+  if (f.tab === 'pending') {
+    for (const h of [...hotove.values()].sort((a, b) => a.kde - b.kde)) rows.splice(h.kde, 0, { ...h.x, hotovo: h.text });
+    const ted = rows.map(x => x.id); if (videt.length && ted.join() !== videt.join()) posun = Date.now(); videt = ted;
+  } else videt = [];
   const lede = c.pending ? `<b>${count(c.pending, 'video čeká', 'videa čekají', 'videí čeká')}</b> na ano/ne.`
     : 'Videa, která lidé nahráli přes QR štítek na obraze. Ano pošle Mini zdarma a video dá na Zeď.';
   const mode = `<p class="qrv-mode muted small">${icon('mail', 14)}${r.data.auto_send_mail ? 'Mail s odkazem na Mini odejde hned po „Ano“.' : 'Po „Ano“ čeká mail s odkazem na Mini ve Zprávách na schválení.'}
@@ -131,16 +141,18 @@ export default {
     'qrv-stuck-close': async el => { if (await run(el.dataset.arg, () => data.qrVideoStuckClose(el.dataset.arg))) toast('Vyřízeno'); },
     // Bez potvrzení jen běžný případ (mail ještě někdo uvidí ve Zprávách). Druhé Mini na stejný mail nebo mail, který odejde hned, se potvrzuje.
     'qrv-yes': async el => {
-      const id = el.dataset.arg, x = radek(id), hned = !!peek('qr-videos')?.auto_send_mail; if (!x || zamceno('qrv:' + id)) return;
+      const id = el.dataset.arg, x = radek(id), hned = !!peek('qr-videos')?.auto_send_mail; if (!x || zamceno('qrv:' + id) || moment()) return;
       if ((x.others_approved || hned) && !(await confirm({ title: x.others_approved ? 'Dát tomuhle člověku další Mini?' : 'Poslat Mini zdarma?', ok: 'Ano, dát Mini', el: 'qrv-potvrdit',
         body: `<p><b class="os-mail">${esc(x.email)}</b></p>${x.others_approved ? `<p>Mini za video už dostal ${x.others_approved}×.</p>` : ''}<p>Vznikne kód v${NB}ceně 1${NB}290${NB}Kč a video půjde na Zeď. ${hned ? 'Mail s odkazem odejde zákazníkovi hned.' : 'Mail počká ve Zprávách na schválení.'} Vzít zpět to nejde.</p>` }))) return;
       let d = null;
-      if (await run(id, async () => { d = await data.qrVideoApprove(id); }, 60_000)) toast(d.draft_status === 'approved' ? `Mini ${d.code} odchází zákazníkovi mailem` : `Kód ${d.code} hotový, mail čeká ve Zprávách`, { ms: 6000 });
+      if (!await run(id, async () => { d = await data.qrVideoApprove(id); }, 60_000)) return;
+      vyrizeno(x, `Mini pro ${x.email}`);
+      toast(d.draft_status === 'approved' ? `Mini pro ${x.email} odchází mailem (kód ${d.code})` : `Mini pro ${x.email} je hotové (kód ${d.code}), mail čeká ve Zprávách`, { ms: 6000 });
     },
     'qrv-no': async el => {
-      const id = el.dataset.arg; if (zamceno('qrv:' + id)) return;
-      const ok = await confirm({ title: 'Zamítnout video?', body: `<p><b class="os-mail">${esc(radek(id)?.email || '')}</b></p><p>Zákazník nic nedostane, ani mail, a video nepůjde na Zeď. Jde to vrátit v Zamítnutých.</p>`, ok: 'Zamítnout', tone: 'danger', el: 'qrv-zamitnout' });
-      if (ok && await run(id, () => data.qrVideoReject(id))) toast('Video zamítnuto');
+      const id = el.dataset.arg, x = radek(id); if (!x || zamceno('qrv:' + id) || moment()) return;
+      const ok = await confirm({ title: 'Zamítnout video?', body: `<p><b class="os-mail">${esc(x.email)}</b></p><p>Zákazník nic nedostane, ani mail, a video nepůjde na Zeď. Jde to vrátit v Zamítnutých.</p>`, ok: 'Zamítnout', tone: 'danger', el: 'qrv-zamitnout' });
+      if (ok && await run(id, () => data.qrVideoReject(id))) { vyrizeno(x, 'Zamítnuto, zákazník nic nedostane.'); toast(`Video zamítnuto: ${x.email}`); }
     },
     'qrv-reopen': async el => { if (await run(el.dataset.arg, () => data.qrVideoReopen(el.dataset.arg))) toast('Vráceno ke kontrole'); },
     'qrv-auto': async el => {

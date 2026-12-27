@@ -6,7 +6,91 @@ const nacteno = async t => { await t.page.waitForSelector('.cm'); return t.page;
 const pocet = (t, name) => t.calls.filter(c => c.name === name).length;
 const pockej = async (fn, ms = 6000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await new Promise(r => setTimeout(r, 60)); } return false; };
 
+const navrh = f => ({ 'atelier-tuzka': async (_, { state }) => { const { items } = await import('../data/10-objednavky.mjs'); const x = f(items(state)); return { text: 'Navrhuju:', looked: [], proposals: Array.isArray(x) ? x : [x] }; } });
+const mikrofon = p => p.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); window.__mic = d.stream; return d.stream; }; });
+const nahraj = async (p, ms = 1300) => { await p.click('[data-act="chat-rec"]'); await p.waitForSelector('.is-rec'); await p.waitForTimeout(ms); };
+
 export const testy = {
+  'krok pro celou objednávku: id jiné objednávky, než je v okně, nejde spustit': async ({ open, ok, eq }) => {
+    const t = await open({ route: 'tuzka', fn: navrh(its => { const id = its.find(i => i.order_name === '#3490').shopify_order_id;
+      return [{ typ: 'uvolnit_hold', cislo: '#3489', objednavka_id: id }, { typ: 'zastavit_auto', cislo: '#3489', objednavka_id: id }, { typ: 'gls_priradit', cislo: '#3489', cislo_cil: '#3490', gls_radek: 'r1' }]; }) }), p = t.page;
+    await zeptej(p, 'uvolni'); ok(await pockej(async () => (await p.locator('.tz-krok .txt-bad', { hasText: 'u objednávky #3490, ne u #3489' }).count()) === 3), 'kroky na jinou objednávku nejsou zastavené: ' + await p.locator('.tz-krok').allInnerTexts());
+    eq(await p.locator('[data-act="tz-run"]').count(), 0, 'nesmí jít provést');
+  },
+  'krok pro celou objednávku: správné id projde a okno ukáže zákazníka, neznámé id neblokuje, jen varuje': async ({ open, ok, eq }) => {
+    const t = await open({ route: 'tuzka', rpc: { admin_supplier_release_hold: () => ({ ok: true }) }, fn: navrh(its => [{ typ: 'uvolnit_hold', cislo: '#3489', objednavka_id: its.find(i => i.order_name === '#3489').shopify_order_id }, { typ: 'zastavit_auto', cislo: '#3489', objednavka_id: '123' }]) }), p = t.page;
+    await zeptej(p, 'uvolni'); ok(await pockej(async () => /Petr Kučera/.test(await p.locator('.tz-krok').first().innerText())), 'chybí zákazník');
+    ok(/Číslo objednávky se nepodařilo ověřit/.test((await p.locator('.tz-krok').last().innerText()).replace(/\u00a0/g, ' ')), 'chybí varování'); eq(await p.locator('[data-act="tz-run"]').count(), 2);
+    await p.locator('[data-act="tz-run"]').first().click(); ok(/Petr Kučera/.test(await p.innerText('.dialog'))); await potvrd(p);
+    ok(await pockej(() => pocet(t, 'admin_supplier_release_hold')), 'správný krok neprošel');
+  },
+  'Odeslat mail: okno ukáže jméno a adresu příjemce, i když se načtou až po otevření': async ({ open, ok, eq }) => {
+    const { support } = await import('../data/20-inbox.mjs'); let m;
+    const t = await open({ device: 'iPhone SE', route: 'tuzka', delay: { admin_support_get: 1200 }, fn: { 'atelier-tuzka': (_, { state }) => { m = support(state).find(x => x.order_name === '#3488'); return { text: 'Navrhuju:', looked: [], proposals: [{ typ: 'support_approve', cislo: '#3488', koncept: m.draft.id, predmet: 'Re: Dotaz', text: 'Dobrý den.', popis: 'Odpovědět.' }] }; } } }), p = t.page;
+    await zeptej(p, 'mail'); await p.click('[data-act="tz-run"]'); ok(/zjišťuji/.test(await p.innerText('.dialog')), 'při načítání se má říct, že se příjemce zjišťuje');
+    ok(await pockej(async () => { const d = await p.innerText('.dialog'); return d.includes(m.email) && d.includes(m.name); }), 'chybí příjemce: ' + await p.innerText('.dialog'));
+    await potvrd(p); ok(await pockej(() => pocet(t, 'admin_support_approve')), 'mail neodešel'); eq(t.calls.find(c => c.name === 'admin_support_approve').args.p_draft_id, m.draft.id);
+  },
+  'krok s jiným důvodem není „Už bylo hotové“': async ({ open, ok, eq }) => {
+    let n = 0; const t = await open({ route: 'tuzka', rpc: { admin_order_send_back: () => ({ ok: true }) }, fn: navrh(its => ({ typ: 'poslat_zpet', cislo: its[0].order_name, polozka: its[0].id, revize: its[0].revision, duvod: ++n === 1 ? 'Odstranit brýle' : 'Přidat psa' })) }), p = t.page;
+    await zeptej(p, 'a'); await p.waitForSelector('[data-act="tz-run"]'); await zeptej(p, 'b'); ok(await pockej(async () => await p.locator('[data-act="tz-run"]').count() === 2));
+    await p.locator('[data-act="tz-run"]').first().click(); await potvrd(p); ok(await pockej(() => p.locator('.tz-krok .badge.ok').count()), 'první krok neprošel');
+    await p.waitForTimeout(300); eq(await p.locator('.tz-krok', { hasText: 'Už bylo hotové' }).count(), 0); eq(await p.locator('[data-act="tz-run"]').count(), 1, 'druhá úprava zmizela');
+  },
+  'nová objednávka nejde založit dvakrát: ani souběžně, ani z další odpovědi': async ({ open, ok, eq }) => {
+    let n = 0; const t = await open({ route: 'tuzka', delay: { admin_order_followup: 1500 }, rpc: { admin_order_followup: () => ({ ok: true }) }, fn: navrh(() => ({ typ: 'nova_objednavka', cislo: n++ ? '3450' : '#3450', portrety: [], nove: [{ obrazek: '11111111-1111-4111-8111-111111111111', velikost: '40x60' }], popis: 'Založit ' + n })) }), p = t.page;
+    await zeptej(p, 'a'); await p.waitForSelector('[data-act="tz-run"]'); await zeptej(p, 'b'); ok(await pockej(async () => await p.locator('[data-act="tz-run"]').count() === 2));
+    for (let i = 0; i < 2; i++) { await p.locator('[data-act="tz-run"]').last().click(); await potvrd(p); await p.waitForTimeout(150); }
+    ok(await pockej(async () => await p.locator('.tz-krok .badge.ok').count() === 2), 'druhý návrh zůstal otevřený'); eq(pocet(t, 'admin_order_followup'), 1, 'založila se dvakrát');
+    await zeptej(p, 'c'); ok(await pockej(async () => await p.locator('.tz-krok').count() === 3)); eq(await p.locator('[data-act="tz-run"]').count(), 0, 'třetí návrh jde znovu provést');
+  },
+  'chat: odpojený mikrofon hlasovku neztratí': async ({ open, ok, eq }) => {
+    const t = await open({ device: 'iPhone 15 Pro', route: TISK }), p = await nacteno(t); await mikrofon(p); await nahraj(p);
+    await p.evaluate(() => __mic.getTracks().forEach(x => x.stop())); ok(await pockej(() => p.locator('[data-act="chat-vd-send"]:not([disabled])').count()), 'hlasovka není k odeslání');
+    eq(await p.locator('.is-rec').count(), 0, 'nahrávání jako by běželo dál'); await p.click('[data-act="chat-vd-send"]');
+    ok(await pockej(() => pocet(t, 'admin_chat_send')), 'neodešla'); eq(t.calls.find(c => c.name === 'admin_chat_send').args.p_kind, 'voice');
+  },
+  'chat: Odeslat u už zastaveného rekordéru pošle hlasovku, a jen jednou': async ({ open, ok, eq }) => {
+    const t = await open({ device: 'iPhone 15 Pro', route: TISK }), p = await nacteno(t); await mikrofon(p);
+    await p.evaluate(() => { const start = MediaRecorder.prototype.start; MediaRecorder.prototype.start = function (...a) { window.__rec = this; return start.apply(this, a); }; }); await nahraj(p);
+    await p.evaluate(() => { __rec.stop(); document.querySelector('[data-act="chat-rec-stop"]').click(); });
+    ok(await pockej(() => pocet(t, 'admin_chat_send')), 'hlasovka zmizela'); await p.waitForTimeout(500); eq(pocet(t, 'admin_chat_send'), 1);
+  },
+  'chat: čekající hlasovku widget nesmaže a před zavřením stránky se zeptá': async ({ open, ok, eq }) => {
+    const t = await open({ device: 'iPhone 15 Pro', route: TISK }), p = await nacteno(t); await mikrofon(p); await nahraj(p); await p.click('[data-act="chat-rec-review"]'); await p.waitForSelector('[data-act="chat-vd-send"]:not([disabled])');
+    await t.go('dnes'); await p.evaluate(async () => { (await import('/atelier/js/screens/chat.js')).quickVoice(); }); await p.waitForTimeout(900);
+    eq(await p.locator('.is-rec').count(), 0, 'začalo nové nahrávání'); eq(await p.locator('.is-vprev').count(), 1, 'hlasovka zmizela');
+    let dotaz = 0; p.on('dialog', d => { dotaz++; d.accept(); }); await p.reload(); eq(dotaz, 1, 'varování před zavřením'); ok(await pockej(() => p.locator('.cm').count()));
+    await p.reload(); eq(dotaz, 1, 'bez hlasovky se nemá ptát');
+  },
+  'chat: Zahodit při ověřování zprávu neodešle a tlačítka jsou vypnutá': async ({ open, ok, eq }) => {
+    const t = await open({ device: 'iPhone 15 Pro', route: TISK }), p = await nacteno(t); let bad = true;
+    await t.ctx.route('**/rpc/admin_chat_send', r => (bad ? r.abort() : r.fallback())); await p.fill('[data-k="chat-draft"]', 'Tohle zahodím'); await p.click('.chat-send-txt'); await p.waitForSelector('[data-act="chat-again"]');
+    bad = false; await t.ctx.route('**/rpc/admin_chat_messages', async r => { await new Promise(z => setTimeout(z, 1500)); r.fallback(); }); await p.click('[data-act="chat-again"]');
+    ok(await pockej(async () => /Ověřuji…/.test(await p.innerText('.cm-fail')), 800), 'chybí Ověřuji…'); eq(await p.locator('.cm-fail button:disabled').count(), 2);
+    await p.evaluate(() => { const b = document.querySelector('[data-act="chat-drop"]'); b.disabled = false; b.click(); }); await p.waitForTimeout(4500);
+    eq(await p.locator('.cm-txt', { hasText: 'Tohle zahodím' }).count(), 0); eq(t.state.chat.z.filter(m => m.body === 'Tohle zahodím').length, 0, 'odešla, i když ji člověk zahodil');
+  },
+  'chat: neodeslaný text přežije zahození stránky na pozadí a po odeslání se nevrací': async ({ open, ok, eq }) => {
+    const t = await open({ device: 'iPhone 15 Pro', route: TISK }), p = await nacteno(t); let bad = true; const ulozeno = () => p.evaluate(() => localStorage.getItem('atelier.chat.drafts') || '');
+    await t.ctx.route('**/rpc/admin_chat_send', r => (bad ? r.abort() : r.fallback())); await p.fill('[data-k="chat-draft"]', 'Neodešlo mi to'); await p.click('.chat-send-txt'); await p.waitForSelector('[data-act="chat-again"]');
+    ok((await ulozeno()).includes('Neodešlo mi to'), 'text není uložený'); eq(await p.inputValue('[data-k="chat-draft"]'), '');
+    await p.fill('[data-k="chat-draft"]', 'další'); await p.waitForTimeout(600); ok(/Neodešlo mi to.*další/.test(await ulozeno()), 'psaní neodeslaný text přepsalo');
+    bad = false; await p.click('[data-act="chat-again"]'); ok(await pockej(async () => !(await p.locator('.cm.temp').count())), 'zpráva visí'); ok(!(await ulozeno()).includes('Neodešlo'), 'odeslaný text zůstal v rozepsaných'); eq(await p.inputValue('[data-k="chat-draft"]'), 'další');
+  },
+  'chat na počítači sám neotevře nepřečtenou konverzaci': async ({ open, ok, eq }) => {
+    const t = await open({ route: 'dnes' }), p = t.page; await t.go('chat', 1500);
+    eq(await p.evaluate(() => location.hash), '#/chat'); ok(/Vyberte konverzaci/.test((await p.innerText('.chat-conv')).replace(/\u00a0/g, ' '))); eq(pocet(t, 'admin_chat_messages'), 0, 'zprávy se označily za přečtené');
+  },
+  'úkoly: změna kolegy mezitím moji neztratí, i s kurzorem v poli': async ({ open, ok, eq, RpcError }) => {
+    const U = (id, title) => ({ id, title, who: ['jakub'], pinned: false, done: false }), db = { revision: 1, tasks: [U('a', 'A')] };
+    const t = await open({ route: 'dnes', rpc: { admin_team_tasks_get: () => ({ ...db }), admin_team_tasks_save: ({ p_tasks, p_revision }) => { if (p_revision !== db.revision) throw new RpcError('TASKS_CHANGED'); db.tasks = p_tasks; return { revision: ++db.revision }; } } }), p = t.page;
+    await p.waitForTimeout(700); db.tasks = [...db.tasks, U('y', 'od kolegy')]; db.revision++;
+    await p.fill('[data-k="task-new"]', 'MŮJ'); await p.press('[data-k="task-new"]', 'Enter'); await p.keyboard.type('rozepsan');
+    ok(await pockej(() => ['A', 'od kolegy', 'MŮJ'].every(x => db.tasks.some(y => y.title === x))), 'na serveru je jen ' + db.tasks.map(x => x.title)); eq(await p.inputValue('[data-k="task-new"]'), 'rozepsan');
+    await p.fill('[data-k="task-new"]', ''); await p.focus('[data-k="task-new"]'); db.tasks = [...db.tasks, U('z', 'druhý od kolegy')]; db.revision++; await p.evaluate(() => dispatchEvent(new Event('visibilitychange')));
+    ok(await pockej(() => p.locator('.task-title', { hasText: 'druhý od kolegy' }).count()), 'prázdné pole s kurzorem zastavilo načtení');
+  },
   'krok: potvrzení ukáže objednávku i velikost z → na, dvojklik zapíše jednou se správnými hodnotami': async ({ open, ok, eq }) => {
     const t = await open({ route: 'tuzka', rpc: { admin_order_change_size: () => ({ changed: true }) }, delay: { admin_order_change_size: 700 } }), p = t.page;
     await zeptej(p, 'velikost 3489'); await p.click('[data-act="tz-run"]');

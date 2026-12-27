@@ -82,7 +82,7 @@ const SHOW = [['all', 'Vše'], ['video', 'Videa'], ['photo', 'Fotky'], ['quote',
 const W = {
   el: null, grid: null, waitBox: null, bar: null, lb: null, io: null, sig: '', d: null, tiles: new Map(), urls: new Map(),
   auto: read('atelier.zv.auto', '1') === '1', show: read('atelier.zv.show', 'all'), hidden: false,
-  ups: [], editing: null, koncept: new Map(), uklada: false, lbList: [], lbAt: -1, lbX: null, near: null,
+  ups: [], editing: null, koncept: new Map(), uklada: false, lbList: [], lbAt: -1, lbX: null, lbSamo: 0, near: null,
 };
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const isVid = x => x.kind === 'video';
@@ -373,7 +373,7 @@ function onClick(e) {
   else if (a === 'dl') { const y = x?.items ? x.items[t._cur || 0] : x || W.lbX; if (y) download(y); }
   else if (a === 'dl-orig') download(x || W.lbX, true);
   else if (a === 'png') shot(x).catch(err => toast(err.message || 'Obrázek se nepovedl.', { tone: 'warn', ico: 'alert' }));
-  else if (a === 'lb-del') { const y = W.lbX; if (!y) return; const n = W.lbList.length; if (n > 1) openLb(W.lbAt + 1); else closeLb(); setItem(y.ref, { hidden: true }, isVid(y) ? 'Video odstraněno ze zdi. Vrátit jde pod Skryté.' : 'Fotka odstraněna ze zdi. Vrátit jde pod Skryté.'); }
+  else if (a === 'lb-del') { const y = W.lbX; if (!y) return; if (Date.now() - W.lbSamo < 1000) return toast(`Právě naskočilo další: ${who(y)}. Podívejte se a ťukněte znovu.`, { ico: 'alert', ms: 3500 }); const n = W.lbList.length; if (n > 1) openLb(W.lbAt + 1); else closeLb(); setItem(y.ref, { hidden: true }, `${isVid(y) ? 'Video odstraněno' : 'Fotka odstraněna'} ze zdi: ${who(y)}. Vrátit jde pod Skryté.`); }
   else if (a === 'lb-x') closeLb();
   else if (a === 'lb-prev') openLb(W.lbAt - 1);
   else if (a === 'lb-next') openLb(W.lbAt + 1);
@@ -411,7 +411,7 @@ async function openLb(i) {
   if (m) m.addEventListener('error', () => { forgetUrl(x.play || x.path, x.play ? 'feedback-videos' : x.bucket); nejde(); });
   if (m && u) m.src = u; else nejde();
   if (m?.tagName === 'VIDEO') posterUrl(x).then(p => { if (p && W.lbX === x) m.poster = p; });
-  if (m?.tagName === 'VIDEO') m.addEventListener('ended', () => { if (n > 1 && W.lbX === x) openLb(W.lbAt + 1); });
+  if (m?.tagName === 'VIDEO') m.addEventListener('ended', () => { if (n > 1 && W.lbX === x) { W.lbSamo = Date.now(); openLb(W.lbAt + 1); } }); // „Odstranit“ mířené na předchozí video by smazalo tohle
 }
 function closeLb() {
   if (!W.lb || W.lb.hidden) return false;

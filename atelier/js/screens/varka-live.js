@@ -26,6 +26,7 @@ async function load(force) {
       .sort((a, b) => new Date(a.at) - new Date(b.at)); // oldest first: they are closest to the Christmas cutoff
     const was = S.list?.[S.idx], at = was ? q.findIndex(i => i.id === was.id) : 0;
     S.list = q; S.idx = at >= 0 ? at : Math.max(0, Math.min(S.idx, q.length - 1)); // otevřený portrét někdo vyřídil: zůstat na stejném místě fronty, neskákat na začátek
+    if (at < 0) { S.returning = false; S.reason = ''; S.text = ''; } // důvod vrácení patřil portrétu, který zmizel, ne tomu dalšímu
     if (at < 0) toast(`${was.order_name || 'Portrét'}: mezitím ho někdo vyřídil, tohle je další.`, { tone: 'warn', ico: 'alert', ms: 5000 });
     S.status = 'ok'; S.error = null;
   } catch (e) { S.status = 'error'; S.error = e.message; }
@@ -57,6 +58,12 @@ const ready = i => checks(i).every(c => c[0]);
 // Schválit jde jen portrét, jehož tiskový soubor je opravdu vykreslený, a ne dřív než 0,6 s po výměně obrazu (druhý klik dvojkliku).
 S.ok ||= {};
 document.addEventListener('load', e => { const k = e.target?.dataset?.vlPrint; if (k && !S.ok[k]) { S.ok[k] = true; scheduleSet(); } }, true);
+const vidim = r => Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= Math.min(r.height, innerHeight) * 0.6;
+addEventListener('scroll', () => { if (S.manual) dnes.sleduj(divam); }, { passive: true, capture: true });
+function divam() { const im = document.querySelector('.rv-print img'); if (im?.complete && S.ok[im.dataset.vlPrint] && !ui.modal) dnes.videt('vl' + im.dataset.vlPrint, im, 56, innerHeight); }
+// Obraz, který se stahuje přes 25 s, se přepne na chybu se „Zkusit znovu“; jinak by tlačítko navždy psalo „Načítám portrét…“.
+function pomale(k) { const u = k ? S.urls[k] : null; if (u === S.slowU) return; S.slowU = u; clearTimeout(S.slowT);
+  if (u && !u.failed && !S.ok[k] && (u.loading || u.print)) S.slowT = setTimeout(() => { if (S.urls[k] === u && !S.ok[k]) { S.urls[k] = { print: null, thumb: u.thumb, at: Date.now(), failed: true }; set({}); } }, 25e3); }
 const armed = k => S.vis === k && Date.now() - S.visAt > 600;
 const siblings = i => S.list.filter(x => x.shopify_order_id === i.shopify_order_id);
 
@@ -132,12 +139,13 @@ function itemView(i) {
       <p class="label" id="vl-reasons">Proč portrét vracíte?</p>
       <div class="chips" role="radiogroup" aria-labelledby="vl-reasons">${REASONS.map((x, k) => `<button type="button" class="chip" role="radio" aria-checked="${v.reason === x}" aria-pressed="${v.reason === x}" data-act="vl-reason" data-arg="${k}" data-k="vlr-${k}">${esc(x)}</button>`).join('')}</div>
       <textarea class="textarea" data-input="vl-text" data-k="vl-text" rows="2" maxlength="1800" placeholder="Co přesně opravit (nepovinné)">${esc(v.text)}</textarea>
-      <p class="muted tiny">Portrét se zablokuje a do tisku nepůjde, dokud ho někdo neopraví. Zákazníkovi se nic neposílá.</p>
+      <p class="muted tiny">Portrét počká na opravu. Zákazníkovi nic neodejde.</p>
       <div class="row"><button type="button" class="btn btn-quiet" data-act="vl-cancel">Zrušit</button><span class="grow"></span>
         <button class="btn btn-primary" ${v.reason && !v.busy ? '' : 'disabled'} data-k="vl-reject-ok">${icon('return', 18)}Vrátit k úpravě</button></div>
     </form>` : '';
   return `<div class="rv-grid">
     <section class="card rv-stage" data-el="tiskovy-soubor" aria-label="Tiskový soubor">
+      ${S.hint === ukey(i) ? '<p class="small vl-hint" role="status">Prohlédněte si portrét a klepněte na schválení znovu.</p>' : ''}
       <figure class="rv-portrait rv-print">${u.print ? `<button type="button" class="rv-zoom" data-act="vl-zoom" title="Otevřít na celou obrazovku"><img src="${esc(u.print)}" alt="Tiskový soubor ${esc(i.order_name || '')}" data-vl-print="${esc(ukey(i))}" draggable="false"></button>` : u.loading ? '<div class="skeleton sk-block"></div>' : `<div class="rv-noimg">${icon('alert', 22)}<span>${i.has_file ? 'Tiskový soubor se nepodařilo načíst.' : 'Tiskový soubor zatím není.'}</span>${u.failed ? '<button type="button" class="btn btn-sm" data-act="vl-reload">Zkusit znovu</button>' : ''}</div>`}
         <figcaption><span class="badge lilac">${esc(i.style || 'styl neuveden')}</span></figcaption></figure>
       ${(S.th[i.id] || u.thumb) ? `<figure class="rv-photo"><img src="${esc(S.th[i.id] || u.thumb)}" alt="Náhled, který viděl zákazník"><figcaption>Náhled zákazníka</figcaption></figure>` : ''}
@@ -202,7 +210,7 @@ export default {
     else if (!S.list) body = '<section class="card"><div class="skeleton sk-block"></div></section>';
     else if (!S.list.length) body = `<section class="card rv-done" data-el="fronta-prazdna">${artDone()}<h2>Všechno zkontrolováno</h2><p class="ink2">${okN ? `Schválili jste ${count(okN, 'portrét', 'portréty', 'portrétů')}. ZIPy pro KvikTisk odcházejí automaticky do pár minut.` : 'Nové portréty se tu objeví po přípravě tiskového souboru.'}</p>
         <div class="row center"><a class="btn btn-lg btn-primary" href="#/dnes">Zpět na Dnes</a><a class="btn btn-lg" href="#/objednavky/s/submitted">Zobrazit v${NB}tiskárně</a></div></section>`;
-    else if (top && !S.manual) body = `<section class="card row vl-manual" data-el="kontrola-jednotlive"><div class="grow"><h2>Všechny portréty po jednom</h2><p class="muted small">${count(S.list.length, 'portrét', 'portréty', 'portrétů')} s hledáním, i ty, které odejdou samy. Pro běžné schvalování není potřeba.</p></div><button type="button" class="btn" data-act="vl-manual" data-el="otevrit-kontrolu">${icon('eye', 18)}Otevřít</button></section>`;
+    else if (top && !S.manual) body = `<section class="card row vl-manual" data-el="kontrola-jednotlive"><div class="grow"><h2>Všechny portréty po jednom</h2><p class="muted small">Celý seznam (${S.list.length}) s hledáním. Jsou v něm i portréty, které odejdou samy.</p></div><button type="button" class="btn" data-act="vl-manual" data-el="otevrit-kontrolu">${icon('eye', 18)}Otevřít</button></section>`;
     else { thumbs(); body = (avail ? `<div class="row vl-manual-head"><h2 class="grow">Všechny portréty po jednom</h2><button type="button" class="btn" data-act="vl-manual" data-k="vl-manual">${icon('arrowL', 16)}Zpět na schvalování</button></div>` : '') + groups() + itemView(S.list[S.idx]); }
     return `<div class="page varka">${head}${top}${S.error && S.list ? `<div class="note warn">${icon('alert', 18)}<p>${esc(S.error)}</p></div>` : ''}${body}</div>`;
   },
@@ -214,7 +222,8 @@ export default {
     'vl-go': el => { const n = Number(el.dataset.arg); if (n < 0 || n >= S.list.length) return; S.idx = n; S.returning = false; S.reason = ''; S.text = ''; set({}); if (el.classList?.contains('rv-tile')) setTimeout(() => document.querySelector('.rv-stage')?.scrollIntoView({ block: 'start' }), 0); },
     'vl-approve': el => { const i = S.list[S.idx], k = i && ukey(i); if (!i || S.busy || !ready(i) || !S.urls[k]?.print || !S.ok[k] || !armed(k) || (el?.dataset?.arg && el.dataset.arg !== k)) return;
       const im = document.querySelector('.rv-print img'), r = im?.getBoundingClientRect(); if (!r) return;
-      if (Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) < Math.min(r.height, innerHeight) * 0.6) { im.scrollIntoView({ block: 'center' }); return; } // obraz není vidět: nejdřív ho ukázat
+      if (!dnes.videl('vl' + k, vidim(r))) { S.hint = k; S.visAt = Date.now(); set({}); // obraz ještě nebyl vidět: ukázat ho, další klepnutí už platí (na telefonu se tlačítko a obraz naráz nevejdou)
+        setTimeout(() => { document.querySelector('.rv-stage')?.scrollIntoView({ block: 'start' }); setTimeout(() => { const y = document.querySelector('.rv-print img'); if (y?.dataset.vlPrint === k) dnes.videl('vl' + k, vidim(y.getBoundingClientRect())); }, 400); }, 30); return; }
       decide('approve', '', i); },
     'vl-back': () => { if (dnes.marked(S.list[S.idx]?.shopify_order_id)) { toast('Objednávka je schválená do tisku. Nejdřív vezměte schválení zpět, jinak by odešla bez tohohle portrétu.', { tone: 'warn', ico: 'alert', ms: 7000 }); return; } S.returning = true; set({}); setTimeout(() => document.querySelector('[data-k="vlr-0"]')?.focus(), 0); },
     'vl-cancel': () => { S.returning = false; S.reason = ''; S.text = ''; set({}); },
@@ -231,7 +240,7 @@ export default {
       if (t.length && cur && !matches(cur, t)) { const n = S.list.findIndex(i => matches(i, t)); if (n >= 0) S.idx = n; }
       set({}); },
   },
-  after() { dnes.after(); const i = keysMine() && S.list?.[S.idx], k = i ? ukey(i) : null; if (S.vis !== k) { S.vis = k; S.visAt = Date.now(); } },
+  after() { dnes.after(); const i = keysMine() && S.list?.[S.idx], k = i ? ukey(i) : null; if (S.vis !== k) { S.vis = k; S.visAt = Date.now(); } pomale(k); if (i) dnes.sleduj(divam); },
   keys(e) {
     if (!keysMine()) return dnes.keys(e);
     if (!S.list?.length || !WRITES) return;

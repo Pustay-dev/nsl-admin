@@ -8,6 +8,7 @@ import { icon } from '../icons.js';
 import { flap } from '../flap.js';
 import { data } from '../data/index.js';
 import { use, reload } from '../remote.js';
+import { det } from './ostatni-spolecne.js';
 
 // Period like Shopify (Jakub 10. 12.): quick presets, more in the menu, or any from–to range in the calendar.
 // Every number on the screen comes from the days inside the range; tiles also compare with the previous period of the same length.
@@ -53,7 +54,7 @@ const kdy = iso => (iso ? ago(T(iso)) : 'zatím nikdy');
 // Kdy se čísla naposledy opravdu načetla. Neúspěšná obnova na pozadí nechá na obrazovce stará čísla, tak ať je to vidět.
 const last = { ok: 0, bad: false };
 const summary = () => use('finance', () => data.finance().then(d => { if (last.bad) setTimeout(refresh, 0); last.ok = Date.now(); last.bad = false; return d; }, e => { last.bad = true; setTimeout(refresh, 0); throw e; }));
-const staleNote = r => { if (r.status !== 'ok' || !r.error) return ''; const at = last.ok || r.savedAt;
+const staleNote = r => { if (r.status !== 'ok' || !r.error) return ''; const at = last.ok || r.okAt;
   return `<div class="fin-stale" role="status">${icon('alert', 18)}<span class="grow">Čísla se nepodařilo obnovit${at ? `, tahle jsou z${NB}${dayKey(at) === dayKey(Date.now()) ? time(at) : dateShort(at) + ' ' + time(at)}` : ''}.</span><button type="button" class="btn btn-sm" data-act="fin-retry">Zkusit znovu</button></div>`; };
 const payoutsR = () => data.payouts ? use('finance-payouts', () => data.payouts()) : null;
 const vatNote = s => (s.vat_rate ? `bez DPH ${pct(s.vat_rate * 100)}<br>` : s.vat_rate === 0 ? `s${NB}DPH<br>` : '');
@@ -183,7 +184,7 @@ export default {
   after: () => { const b = document.querySelector('.fin-period .seg [aria-pressed="true"]'), s = b?.parentElement; if (s && s.scrollWidth > s.clientWidth) s.scrollLeft += b.getBoundingClientRect().right + 12 - s.getBoundingClientRect().right; },
   render() {
     const r = summary(), st = rangeState(), rg = rangeOf(r.data);
-    const head = lede => `<header class="page-head"><div class="titles"><h1>Peníze</h1><p class="lede">${lede}</p></div>
+    const head = (lede, chybi = []) => `<header class="page-head"><div class="titles"><h1>Peníze</h1><p class="lede">${lede}</p>${chybi.length ? `<details class="fin-chybi small" ${det('fin-chybi')}><summary data-k="fin-chybi">Co chybí (${chybi.length})</summary><ul>${chybi.map(x => `<li>${x}</li>`).join('')}</ul></details>` : ''}</div>
       <div class="actions fin-period" data-el="filtr-obdobi-finance"><div class="seg" role="group" aria-label="Období">${QUICK.map(k => `<button type="button" aria-pressed="${st.preset === k}" data-act="fin-preset" data-arg="${k}">${PRESETS[k][0]}</button>`).join('')}</div>
         <select class="input fin-more" data-change="fin-more" aria-label="Další období"><option value="">${MORE.includes(st.preset) ? '' : 'Další…'}</option>${MORE.map(k => `<option value="${k}" ${st.preset === k ? 'selected' : ''}>${PRESETS[k][0]}</option>`).join('')}</select>
         <span class="fin-dates"><input class="input" type="date" data-change="fin-from" data-k="fin-from" aria-label="Od" min="${esc(r.data?.from || '2026-10-12')}" value="${esc(rg.from)}" max="${esc(todayKey())}"><span class="muted">–</span><input class="input" type="date" data-change="fin-to" data-k="fin-to" aria-label="Do" min="${esc(r.data?.from || '2026-10-12')}" value="${esc(rg.to)}" max="${esc(todayKey())}"></span>
@@ -202,13 +203,15 @@ export default {
     const per = v => (t.orders ? `${kc(v / t.orders)} na objednávku` : 'žádná objednávka'), pending = rows.some(x => x.adsPending);
     const label = rg.label;
     const tile = (el, lab, value, sub, cls = '', dl = '') => `<div class="card kpi fin-kpi ${cls}" data-el="${el}"><span class="kpi-label">${lab}${dl}</span><span class="kpi-value">${flap(el, value)}</span><span class="kpi-sub">${sub}</span></div>`;
-    const lede = `Za ${label} zůstalo po vratkách, reklamě, AI, výrobě${t.vat ? ', DPH' : ''} a ostatních výdajích <b>${signed(t.margin)}</b>${t.sales ? ` (${pct(mPct)} z tržeb)` : ''}.${rg.to === today && rg.from !== today ? ' Dnešek ještě běží.' : ''}${pending ? ' Dnešní reklama zatím nepřišla.' : ''}${miss ? ` <span class="warn-t">Chybí útrata za reklamu za ${count(miss, 'den', 'dny', 'dní')}, skutečný zisk je nižší.</span>` : ''}${t.noPrice ? ` <span class="warn-t">${count(t.noPrice, 'kus nemá', 'kusy nemají', 'kusů nemá')} v ceníku cenu tisku.</span>` : ''}${s.fees_error ? ' <span class="warn-t">Chybí poplatky Shopify, skutečný zisk je nižší.</span>' : ''}`;
-    return `<div class="page finance">${head(lede)}${staleNote(r)}
+    const lede = `Zisk po nákladech za ${label} je <b>${signed(t.margin)}</b>${t.sales ? ` (${pct(mPct)} z tržeb)` : ''}.`;
+    const chybi = [rg.to === today && rg.from !== today && 'Dnešek ještě běží, čísla porostou.', pending && 'Dnešní reklama zatím nepřišla.', miss && `Chybí útrata za reklamu za ${count(miss, 'den', 'dny', 'dní')}, skutečný zisk je nižší.`,
+      t.noPrice && `${count(t.noPrice, 'kus nemá', 'kusy nemají', 'kusů nemá')} v ceníku cenu tisku, skutečný zisk je nižší.`, s.fees_error && 'Chybí poplatky Shopify, skutečný zisk je nižší.'].filter(Boolean);
+    return `<div class="page finance">${head(lede, chybi)}${staleNote(r)}
       <div class="fin-kpis">
         ${tile('fin-trzby', 'Tržby', kc(t.sales), `${vatNote(s)}${t.orders ? `${count(t.orders, 'objednávka', 'objednávky', 'objednávek')} · průměr ${kc(t.sales / t.orders)}` : 'žádná objednávka'}`, '', delta('sales'))}
         ${tile('fin-vratky', 'Vratky', minus(t.refunds), t.pending ? `<span class="warn-t">dalších ${kc(t.pending)} Shopify teprve vrací</span>` : `podle dne vrácení${t.sales ? ` · ${pct((t.refunds / t.sales) * 100)} z tržeb` : ''}`, '', delta('refunds', -1))}
         ${tile('fin-reklama', 'Reklama', pending && rows.length === 1 ? 'zatím není' : miss === rows.length ? 'chybí' : kc(t.ads), miss ? `<span class="warn-t">${count(miss, 'den', 'dny', 'dní')} chybí</span>` : pending ? `za dnešek zatím nepřišla` : per(t.ads), '', delta('ads', -1))}
-        ${tile('fin-ai', 'AI generování', kc(t.ai), `${t.orders ? 'AIPA ' : ''}${per(t.ai)} · odhad`, '', delta('ai', -1))}
+        ${tile('fin-ai', 'AI generování', kc(t.ai), `${per(t.ai)} · odhad`, '', delta('ai', -1))}
         ${tile('fin-vyroba', 'Tisk a doprava', kc(t.prod), t.noPrice ? `<span class="warn-t">${count(t.noPrice, 'kus', 'kusy', 'kusů')} bez ceny v ceníku</span>` : 'ceník KvikTisku + doprava', '', delta('prod', -1))}
         ${tile('fin-marze', 'Zisk po nákladech', signed(t.margin), `${t.sales ? `${pct(mPct)} z tržeb${s.vat_rate ? ' bez DPH' : ''}` : 'bez tržeb'}${t.vat ? ` · DPH ${signed(t.vat)}` : ''}${t.other ? ` · poplatky a ostatní ${kc(t.other)}` : ''}`, 'is-accent', delta('margin'))}
       </div>

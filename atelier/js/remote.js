@@ -7,9 +7,10 @@ const cache = new Map();
 // Data stay on the device (Jakub 18. 12.): the last results are kept in IndexedDB per signed-in account, so the admin opens
 // instantly with what was on screen last time and refreshes in the background. Signing out wipes them.
 // Own store since version 11: the older admin runs on the same address and must not read data in the newer shape.
-const DB = 'atelier-cache-11', OLD_DB = 'atelier-cache', ST = 'r', MAX_CHARS = 8_000_000; // the order list has about 1 MB and grows; over the old 1.5 MB it silently stopped being saved
+const DB = 'atelier-cache-11', OLD_DB = 'atelier-cache', ST = 'r', MAX_CHARS = 8_000_000; // the order list grows: over the old, smaller limit it silently stopped being saved
 const LINKS = /^(sig|sigA|sbimg):/; // signed picture addresses die after an hour: saving them only brought broken pictures back
 const DETAIL = /^(message|cust|order|hori-order|sess|gal|pmgal|refs|smail|ship|fail|kukatko):/; // one customer, one order: kept for a day, the rest for a week
+const nobody = () => { try { return localStorage.getItem('nsl-admin-auth') === null; } catch { return false; } }; // really signed out, not just offline
 const owner = () => { try { return String(JSON.parse(localStorage.getItem('nsl-admin-auth') || 'null')?.user?.email || '').toLowerCase(); } catch { return ''; } };
 let dbp = null;
 const db = () => dbp || (dbp = new Promise((ok, no) => { try { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(ST); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); } catch (e) { no(e); } }));
@@ -26,7 +27,8 @@ function persist(key) {
 }
 // Before the first render: put the saved results back as stale data (shown at once, refreshed right away).
 export async function hydrate() {
-  const who = owner(); if (!who || typeof indexedDB === 'undefined') return 0;
+  if (typeof indexedDB === 'undefined') return 0;
+  const who = owner(); if (!who) { if (nobody()) clear(); return 0; } // signed out elsewhere (older admin, another tab): customers' data must not stay on the device
   try {
     let vals, keys;
     const saved = tx('readonly', s => { vals = s.getAll(); keys = s.getAllKeys(); }).then(() => { // cleaning runs even when the race below is lost, otherwise a big store would stay big and lose every time
@@ -71,7 +73,7 @@ function run(r) {
     r.data = d; r.status = 'ok'; r.error = null; r.again = r.saved = false; r.at = r.okAt = Date.now();
     if (changed || r.okAt - (r.keptAt || 0) > 10 * 60_000) persist(r.key); // unchanged data are still confirmed as of now
   }, e => { // keep cached data and say so (r.error, strip below), next try after RETRY (no hot loop)
-    changed = !r.error; r.error = e; r.again = false; r.at = Date.now(); if (r.data == null) r.status = 'error';
+    changed = !r.error || (r.data == null && r.status !== 'error'); /* a retry that failed too must take „Načítám“ away */ r.error = e; r.again = false; r.at = Date.now(); if (r.data == null) r.status = 'error';
   }).finally(() => {
     r.busy = false;
     if (r.stale) { r.at = 0; if (r.epoch === epoch) run(r); }

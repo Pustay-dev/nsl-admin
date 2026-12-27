@@ -2,6 +2,7 @@
 // Zápisy mění ctx.state, takže jde projít celá cesta: schválit, vrátit zpět, vrátit k úpravě, odeslat várku.
 import { items, now } from './10-objednavky.mjs';
 import { RpcError } from '../server.mjs';
+import { rpc as posta } from './20-inbox.mjs';
 const H = 36e5;
 const najdi = (s, id) => { const i = items(s).find(x => x.id === id); if (!i) throw new RpcError('ORDER_ITEM_NOT_FOUND'); return i; };
 const st = s => (s.varka ||= { marks: {}, sent: new Set(), errors: {} });
@@ -44,6 +45,10 @@ export function dnes(state) {
   return { at: new Date().toISOString(), auto: { enabled: true, delay_h: 2, slots: [], next_run: new Date().toISOString(), grace_min: 5 }, orders: out, sending: { queued: 0, leased: 0, last: null }, review: 0 };
 }
 export const rpc = {
+  // Celý dopis k objednávce ve várce (seznam posílá jen začátek); ostatní zprávy odpovídá 20-inbox.mjs.
+  admin_support_get: (a, ctx) => { const m = String(a.p_id).match(/^mail-(.+)-(\d+)$/); if (!m) return posta.admin_support_get(a, ctx);
+    const o = dnes(ctx.state).orders.find(x => String(x.order) === m[1]) || dnes(ctx.state).orders.find(x => x.mails.some(y => y.id === a.p_id)), x = o?.mails.find(y => y.id === a.p_id); if (!x) throw new RpcError('NOT_FOUND');
+    return { message: { id: x.id, direction: 'in', from_email: 'zakaznik@example.cz', from_name: 'Zákazník', subject: x.subject, snippet: x.snippet, body_text: x.snippet.length >= 200 ? DOPIS : x.snippet, received_at: x.at, shopify_order_id: o.order, shopify_order_name: o.name, session_id: null, match_kind: 'order', status: x.status }, thread: [], draft: null, actions: [], order: null }; },
   admin_batch_today: (_, { state }) => dnes(state),
   admin_batch_mark: ({ p_order, p_mark }, { state }) => { st(state).marks[p_order] = { mark: p_mark, at: Date.now() }; return { order: p_order, mark: p_mark, at: new Date().toISOString() }; },
   admin_batch_send: ({ p_orders, p_force }, { state }) => {

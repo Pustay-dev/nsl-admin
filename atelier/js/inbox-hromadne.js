@@ -31,7 +31,8 @@ const blockers = (k, d, m) => [
   ...(d.tuzka?.kroky || []).map(p => KROK[p.typ] || p.typ),
   ...(d.akce || []).filter(a => a.stav === 'proposed').map(a => 'Akce: ' + (AKCE[a.druh] || a.druh)),
   ...(/\{\{/.test(k.body) ? ['V textu je nevyplněné pole {{…}}'] : []),
-  ...(d.prilohy_odpovedi ? ['Odpověď má přiložené soubory'] : []), // shown and synced only in the conversation
+  ...(k.busy ? ['Nahrávají se přílohy'] : []),
+  ...(d.prilohy_odpovedi || k.files?.length ? ['Odpověď má přiložené soubory'] : []), // shown and synced only in the conversation
 ];
 
 export function render(all) {
@@ -39,10 +40,10 @@ export function render(all) {
   if (zmizela) { B.id = null; setTimeout(() => toast('Zprávu, kterou jste měli otevřenou, mezitím vyřídil někdo jiný nebo přišla novější. Tohle je další.', { ico: 'alert', ms: 7000 }), 0); }
   if (q.length && !q.some(x => x.id === B.id)) ukaz(q[Math.min(B.poz || 0, q.length - 1)].id);
   const idx = B.poz = pozice(q);
-  const head = `<header class="page-head"><div class="titles"><h1>Inbox · hromadná kontrola</h1><p class="lede">${q.length ? `<b>${count(q.length, 'odpověď čeká', 'odpovědi čekají', 'odpovědí čeká')}</b>, nejstarší první. ${WRITES ? '<span class="ib-klavesy">Schvalujte <kbd>A</kbd>, přeskočte <kbd>S</kbd>.</span>' : ''}` : 'Žádná odpověď nečeká na schválení.'}${B.done ? ` <span class="muted">Teď odesláno ${B.done}.</span>` : ''}</p></div>
-    <div class="actions"><button type="button" class="btn" data-act="ib-off" data-el="zpet-inbox">${icon('arrowL', 18)}Zpět do Inboxu</button></div></header>`;
+  const head = `<header class="page-head"><div class="titles"><h1>Zprávy · hromadná kontrola</h1><p class="lede">${q.length ? `<b>${count(q.length, 'odpověď čeká', 'odpovědi čekají', 'odpovědí čeká')}</b>, nejstarší první. ${WRITES ? '<span class="ib-klavesy">Schvalujte <kbd>A</kbd>, přeskočte <kbd>S</kbd>.</span>' : ''}` : 'Žádná odpověď nečeká na schválení.'}${B.done ? ` <span class="muted">Teď odesláno ${B.done}.</span>` : ''}</p></div>
+    <div class="actions"><button type="button" class="btn" data-act="ib-off" data-el="zpet-inbox">${icon('arrowL', 18)}Zpět do zpráv</button></div></header>`;
   if (!q.length) return `<div class="page inbox">${head}<section class="card rv-done"><h2>Hotovo</h2><p class="ink2">${B.skip.size ? `Přeskočeno ${count(B.skip.size, 'zpráva', 'zprávy', 'zpráv')}.` : 'Všechny koncepty jsou vyřízené.'}</p>
-    <div class="row center">${B.skip.size ? '<button type="button" class="btn" data-act="ib-reset">Projít přeskočené</button>' : ''}<button type="button" class="btn btn-primary" data-act="ib-off">Zpět do Inboxu</button></div></section></div>`;
+    <div class="row center">${B.skip.size ? '<button type="button" class="btn" data-act="ib-reset">Projít přeskočené</button>' : ''}<button type="button" class="btn btn-primary" data-act="ib-off">Zpět do zpráv</button></div></section></div>`;
   const m = q[idx], r = zprava(m.id), d = r.data?.koncepty?.[0];
   const strip = `<div class="ib-strip" role="tablist" aria-label="Fronta">${q.map((x, n) => `<button type="button" class="chip ${n === idx ? 'is-current' : ''}" aria-pressed="${n === idx}" data-act="ib-go" data-arg="${esc(x.id)}" title="${esc(x.predmet || '')}">${esc(x.objednavka || x.od || '?')}</button>`).join('')}</div>`;
   if (!r.data) return `<div class="page inbox">${head}${strip}<section class="card">${r.status === 'error' ? `<p>${esc(hlaska(r.error, 'Zprávu se nepodařilo načíst.'))}</p><div class="row"><button type="button" class="btn" data-act="ib-znovu" data-arg="${esc(m.id)}">Zkusit znovu</button><button type="button" class="btn" data-act="ib-skip" data-arg="${esc(m.id)}">Přeskočit</button></div>` : '<div class="skeleton sk-block"></div>'}</section></div>`;
@@ -93,7 +94,7 @@ export const act = {
     const { m, d, k } = u, r = peek('message:' + m.id);
     if (konceptOdeslan(d.id) || k.sending || blockers(k, d, m).length || !k.body.trim() || !k.subject.trim()) return;
     if (!B.ok && !(await confirm({ title: 'Schválit a odeslat odpověď?', ok: 'Odeslat', el: 'potvrdit-hromadne', body: `<p>Odejde do minuty na <b>${esc(r.email || 'zákazníka')}</b>. V téhle kontrole se už dál potvrzovat nebude, každé <kbd>A</kbd> rovnou odešle.</p>` }))) return;
-    if (B.busy || B.id !== m.id || k.sending) return; // během potvrzování se obrazovka změnila
+    if (B.busy || B.id !== m.id || k.sending || blockers(k, d, m).length || !k.body.trim() || !k.subject.trim()) return; // během potvrzování se obrazovka změnila
     B.ok = true; B.busy = true; k.sending = true; const subject = k.subject.trim(), body = k.body.trim(); set({});
     try {
       const jak = await schval(m.id, d.id, subject, body, []);

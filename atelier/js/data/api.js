@@ -3,6 +3,8 @@
 // each RPC checks role, revision and duplicates server-side.
 import { SUPABASE_URL, SUPABASE_KEY } from '../config.js';
 
+const KEY = 'nsl-admin-auth'; // same key as the current admin: on admin.pustay.cz one sign-in covers both
+const signedIn = () => { try { return !!localStorage.getItem(KEY); } catch { return true; } }; // storage is off: only the library knows
 let clientP = null;
 const loadLib = () => new Promise((res, rej) => {
   if (window.supabase) return res();
@@ -20,12 +22,12 @@ const lock = async (name, _timeout, fn) => {
   catch (e) { if (!ran && e?.name === 'AbortError') return fn(); throw e; }
   finally { clearTimeout(t); }
 };
+const sent = new WeakSet(); // requests that really left the page: the library first refreshes the sign-in and that can hang or fail
 // One client for the whole page: the first screen asks for several things at once, and each call used to create its own
 // client (they then refreshed the same sign-in against each other).
 const sb = () => (clientP ||= loadLib().then(() => window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { storageKey: 'nsl-admin-auth', // same key as the current admin: on admin.pustay.cz one sign-in covers both
-     persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, lock },
-  global: { headers: { 'x-client-info': 'nk-studio/1' } },
+  auth: { storageKey: KEY, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, lock },
+  global: { headers: { 'x-client-info': 'nk-studio/1' }, fetch: (u, o) => { if (o?.signal && !o.signal.aborted) sent.add(o.signal); return fetch(u, o); } },
 })).catch(e => { clientP = null; throw e; }));
 
 const MESSAGES = {
@@ -206,20 +208,36 @@ const READS = new Set(`access_requests address_todos attachment_links batch_toda
   supplier_tracking_review support_attachments support_get support_list support_order_notes support_severity_stats team_payouts team_tasks_get theme_backups tuzka_lessons urgent_list urgent_mails wall
   web_proposals whoami`.split(/\s+/).map(n => 'admin_' + n));
 const wait = t => new Promise(r => setTimeout(r, t));
+// Nothing left the page (library not loaded, sign-in could not be refreshed): a write may safely be tried again and says so.
+const unsent = read => (read ? new ApiError('OFFLINE') : Object.assign(new ApiError('OFFLINE'), { message: 'Spojení se serverem teď nejde, takže se nic neodeslalo. Zkuste to za chvíli znovu.' }));
 // The database gives up after 8 s, so an answer later than this is lost, not slow. Without the limit the page hung on „Načítám“.
+// The limit covers the whole way: abort() alone does not stop the library while it waits for a new sign-in token.
 async function send(name, args, read) {
-  let c; try { c = await sb(); } catch { throw new ApiError('OFFLINE'); } // the library itself did not load: nothing was sent
-  const ac = new AbortController(); let late = false;
-  const t = setTimeout(() => { late = true; ac.abort(); }, read ? 25_000 : 45_000);
-  try { const r = await c.rpc(name, args).abortSignal(ac.signal); return r.error ? { code: codeOf(r.error, r.status, read, late) } : { data: r.data }; }
-  finally { clearTimeout(t); }
+  const ac = new AbortController(); let late = false, t;
+  const limit = new Promise(ok => { t = setTimeout(() => { late = true; ac.abort(); ok({ error: {}, status: 0 }); }, read ? 25_000 : 45_000); });
+  try {
+    const r = await Promise.race([sb().then(c => c.rpc(name, args).abortSignal(ac.signal), () => { throw unsent(read); }), limit]);
+    if (!r.error) return { data: r.data };
+    if (!read && !r.status && !sent.has(ac.signal)) throw unsent(read);
+    return { code: codeOf(r.error, r.status, read, late) };
+  } finally { clearTimeout(t); }
 }
 let reauthAt = 0;
+const gate = () => { if (now() - reauthAt > 3_000) { reauthAt = now(); dispatchEvent(new CustomEvent('nk:reauth')); } }; // ten calls fail together, one check is enough
+const lost = e => !e.status || e.status >= 500; // no answer, or not from the sign-in service: the password (or the saved sign-in) may well be right
+async function current(read = true) { // the session for calls outside supabase-js
+  let t, r;
+  try { r = await Promise.race([sb().then(c => c.auth.getSession()), new Promise((_, no) => { t = setTimeout(no, 25_000); })]); } catch { throw unsent(read); } finally { clearTimeout(t); }
+  if (r.data.session) return r.data.session;
+  if (r.error && lost(r.error)) throw unsent(read); // still signed in, only the token could not be refreshed
+  gate(); throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+}
 async function ask1(name, args, read) {
   let r = await send(name, args, read);
   if (r.code === 'OFFLINE') { await wait(800); r = await send(name, args, read); } // phone just woke up: one more try, reads only
   if (!r.code) return r.data;
-  if (SIGNED_OUT.includes(r.code) && now() - reauthAt > 3_000) { reauthAt = now(); dispatchEvent(new CustomEvent('nk:reauth')); } // ten calls fail together, one check is enough
+  if (r.code === 'DB_42501' && !signedIn()) r.code = 'ADMIN_SIGN_IN_REQUIRED'; // signed out in another tab: the call went out without a person
+  if (SIGNED_OUT.includes(r.code)) gate();
   throw new ApiError(r.code, read);
 }
 // The same read asked twice at once (Dnes + menu, two parts of one screen) goes out once. Any write in between makes the key
@@ -234,8 +252,7 @@ function rpc(name, args = {}) {
 // Edge functions: same rules. errs = texts for the codes of that one function.
 async function edge(name, body, { errs = {}, missing = 'Tahle funkce ještě není nasazená na serveru.', read = false, headers = {}, ms = 150_000 } = {}) {
   if (!read) writes++;
-  let s = null; try { s = (await (await sb()).auth.getSession()).data.session; } catch { throw new ApiError('OFFLINE'); }
-  if (!s) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  const s = await current(read);
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
   let r, d;
   try {
@@ -249,17 +266,19 @@ async function edge(name, body, { errs = {}, missing = 'Tahle funkce ještě nen
 }
 
 export async function session() {
+  if (!signedIn()) return { step: 'login' };
   const c = await sb();
-  const { data: { session } } = await c.auth.getSession();
-  if (!session) return { step: 'login' };
+  const { data: { session }, error: off } = await c.auth.getSession();
+  if (!session) { if (off && lost(off)) throw new ApiError('OFFLINE'); return { step: 'login' }; } // no connection is not a sign-out
   const { data: aal, error } = await c.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (error) return { step: 'login' };
+  if (error) { if (lost(error)) throw new ApiError('OFFLINE'); return { step: 'login' }; }
   if (aal.currentLevel !== 'aal2') return { step: aal.nextLevel === 'aal2' ? 'challenge' : 'enroll' };
   const who = await rpc('admin_whoami');
   return who?.member ? { step: 'ok', who: { email: who.email, role: who.role } } : { step: 'denied', who };
 }
-const lost = e => !e.status || e.status >= 500; // no answer, or not from the sign-in service: the password may well be right
+let signIns = 0;
 export async function signIn(email, password) {
+  signIns++; reauthAt = 0; // a new sign-in that fails right away must show the gate too
   const { error } = await (await sb()).auth.signInWithPassword({ email: email.trim(), password });
   if (error) throw new ApiError(lost(error) ? 'OFFLINE' : error.status === 429 ? 'Příliš mnoho pokusů. Počkejte minutu.' : 'Nesprávný e-mail nebo heslo. Nemáte účet? Klepněte na Vytvořit účet.');
 }
@@ -271,7 +290,16 @@ export async function verifyTotp(code) {
   const { error } = await c.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
   if (error) throw new ApiError(lost(error) ? 'OFFLINE' : 'Kód nesedí. Zkuste aktuální kód z aplikace.');
 }
-export async function signOut() { dropItems(); itemsLast = null; signedCache.clear(); await (await sb()).auth.signOut(); } // nothing stays for the next person
+// false = signed out only on this device, the server does not know. The library keeps the session when the server does not answer
+// (scope 'local' asks the server too), so then it is removed here.
+export async function signOut() {
+  const n = signIns, p = sb().then(c => c.auth.signOut()), drop = () => { try { for (const x of ['', '-code-verifier', '-user']) localStorage.removeItem(KEY + x); } catch { /* storage is off */ } };
+  const r = await Promise.race([p.catch(error => ({ error })), wait(6_000).then(() => ({ error: 'late' }))]);
+  if (!r.error) return true;
+  drop(); p.catch(() => {}).then(() => { if (signIns === n) drop(); }); // a token refresh still on its way would write the session back
+  return false;
+}
+addEventListener('nk:signout', () => { dropItems(); itemsLast = null; itemsLastAt = 0; signedCache.clear(); flying.clear(); writes++; }); // nothing stays for the next person
 export async function userId() { const { data: { session } } = await (await sb()).auth.getSession(); return session?.user?.id || null; }
 
 export const styles = () => rpc('admin_styles');
@@ -285,8 +313,8 @@ let itemsP = null, itemsAt = 0, itemsLast = null, itemsLastAt = 0, itemsFrom = 0
 // After every write the list is asked for again, and an answer that was already on its way (from before the write) is thrown away:
 // a portrait just approved must not come back into the queue.
 const dropItems = () => { itemsP = null; itemsEpoch++; };
-// admin_orders_fast = the same rows and fields as admin_orders_with_fulfilment (compared on production 27. 12.: 1987 rows, equal
-// md5), about 0.2 s instead of 1.7 s. If it is missing or fails, the old one takes over for a while. Reads only, so asking twice is safe.
+// admin_orders_fast = the same rows and fields as admin_orders_with_fulfilment (compared on 27. 12., they
+// match), only faster. If it is missing or fails, the old one takes over for a while. Reads only, so asking twice is safe.
 let slowUntil = 0;
 async function fetchItems() {
   const args = { p_filter: 'live' };
@@ -580,8 +608,7 @@ export const ask = null;
 // Status of a creative batch Tužka started (n8n reads its own table; no AI, no cost). CORS on n8n allows admin.pustay.cz only.
 const KREATIVY_URL = 'https://n8n.pustay.cz/webhook/nsl-tondovy-kreativy-k7v2m9qx4t';
 export async function kreativyStav(plan_id) {
-  const session = (await (await sb()).auth.getSession()).data.session;
-  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  const session = await current();
   const r = await fetch(KREATIVY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ akce: 'stav', plan_id }) }).catch(() => { throw new ApiError('OFFLINE'); });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || d.ok === false) throw new Error(d.chyba || 'Stav várky nejde načíst (' + r.status + ').');
@@ -688,7 +715,7 @@ export const syncRetry = id => rpc('admin_shopify_sync_retry', { p_id: id });
 // Zákazníci: every session (gallery), with or without an order. Same RPCs as the old admin's Customers view.
 export const sessions = ({ q = '', filter = 'all', sort = 'recent', offset = 0, limit = 50 } = {}) =>
   rpc('admin_sessions', { p_search: q || null, p_filter: filter, p_limit: limit, p_offset: offset, p_sort: sort });
-// Order names come from the shared item list only if it is already loaded (never wait 2 s for it here).
+// Order names come from the shared item list only if it is already loaded (never wait for it here).
 export async function sessionDetail(id) {
   const d = await rpc('admin_session', { p_id: id });
   const names = new Map((itemsLast || []).map(i => [String(i.shopify_order_id), i.order_name]));
@@ -719,8 +746,7 @@ export async function feedbackUpload(file, onProgress) {
   const kind = /^image\//.test(file.type) ? 'image' : 'video';
   const ext = ((file.name.match(/\.([a-z0-9]{2,5})$/i) || [])[1] || (kind === 'image' ? 'jpg' : 'mp4')).toLowerCase();
   const path = `${crypto.randomUUID()}.${ext}`, mime = file.type || (kind === 'image' ? 'image/jpeg' : 'video/mp4');
-  const c = await sb(); const { data: { session: s } } = await c.auth.getSession();
-  if (!s) throw new Error(MESSAGES.ADMIN_SIGN_IN_REQUIRED);
+  const s = await current(false);
   await new Promise((res, rej) => {
     const x = new XMLHttpRequest();
     x.open('POST', `${SUPABASE_URL}/storage/v1/object/feedback-videos/${path}`);

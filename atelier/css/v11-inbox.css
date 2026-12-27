@@ -62,3 +62,22 @@
   .page.inbox .in-head [data-el="hromadna-kontrola"] svg { display: none; }
   .page.inbox .in-head [data-el="hromadna-kontrola"], .page.inbox .composer-foot .btn-primary { font-size: 14px; }
 }
+
+/* úzký sloupec s odpovědí (1440 px): „Schválit a odeslat + 1 změna“ se vejde celé, delší text se zalomí */
+@media (min-width: 1241px) {
+  .page.inbox .conv-side .composer-foot > .btn-primary { padding: 4px 10px; gap: 6px; font-size: 14px; line-height: 1.15; white-space: normal; height: auto; min-height: 44px; }
+}
+/* klávesnice: v seznamu musí být vidět, kde jsem */
+.page .thread.th2:focus-visible { box-shadow: inset 0 0 0 2px var(--lilac-600); } /* dovnitř: --ring by seznam po stranách uřízl */
+/* telefon: poznámka týmu těsně nad zprávou, na kterou se odpovídá */
+.page.inbox .msgs > .in-pozn { list-style: none; }
+.page.inbox .msgs > .in-pozn .conv-note { margin: 0 0 4px; }
+.dialog .in-pozor { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--warn-soft); color: var(--ink); }
+.dialog .in-pozor svg { flex: none; margin-top: 2px; color: var(--warn); }
+
+/* tablet na výšku: buď seznam, nebo konverzace, vedle sebe se nevejdou */
+@media (min-width: 641px) { @container page (max-width: 760px) {
+  .page.inbox .inbox-card, .page.inbox .inbox-card.has-conv { height: auto; grid-template-columns: minmax(0, 1fr); }
+  .page.inbox .inbox-card:not(.has-conv) .inbox-conv { display: none; }
+  .page.inbox .inbox-card.has-conv .inbox-conv { overflow: visible; }
+} }

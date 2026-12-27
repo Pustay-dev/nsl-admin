@@ -81,3 +81,91 @@ export const testy = {
     const orders = r.find(x => x[0] === 'orders'); ok(orders?.[1] > 1_500_000, 'seznam se neuložil: ' + JSON.stringify(orders)); ok(!r.some(x => /^sig/.test(x[0])), 'ukládají se podepsané odkazy');
   },
 };
+
+// ---- výpadky a přihlášení ----
+const KEY = 'nsl-admin-auth', HLAVICKY = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'content-type': 'application/json' };
+const mail = 'ukazka@example.cz', dokud = async (f, ms = 8000) => { const t0 = Date.now(); for (;;) { const v = await f().catch(() => false); if (v || Date.now() - t0 > ms) return v; await wait(120); } };
+const text = p => p.evaluate(() => document.getElementById('app').innerText);
+const brana = p => dokud(() => p.evaluate(() => !!document.querySelector('#app .gate input[type=email]')));
+const token = e => { const b = o => Buffer.from(JSON.stringify(o)).toString('base64url'), exp = Math.floor(Date.now() / 1000) + 36000, user = { id: '00000000-0000-4000-8000-00000000000' + (e === mail ? 1 : 2), email: e, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }] };
+  return { access_token: [b({ alg: 'HS256', typ: 'JWT' }), b({ sub: user.id, email: e, role: 'authenticated', aal: 'aal2', amr: [{ method: 'totp', timestamp: exp }], session_id: 's', exp }), 'x'].join('.'), refresh_token: 'x', token_type: 'bearer', expires_in: 36000, expires_at: exp, user }; };
+const vyprsi = p => p.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); s.expires_at = Math.floor(Date.now() / 1000) - 10; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+const zrychli = (p, z, na) => p.evaluate(([z, na]) => { const s = setTimeout; window.setTimeout = (f, ms, ...a) => s(f, ms === z ? na : ms, ...a); }, [z, na]); // časový limit nečekat doopravdy
+const ulozeno = p => p.evaluate(() => new Promise((res, rej) => { const o = indexedDB.open('atelier-cache-11', 1); o.onupgradeneeded = () => o.result.createObjectStore('r'); o.onerror = rej; o.onsuccess = () => { const v = o.result.transaction('r').objectStore('r').getAll(); v.onsuccess = () => { o.result.close(); res(v.result.map(x => x.who)); }; }; }));
+const jenJednou = t => t.ctx.addInitScript(k => { if (sessionStorage.getItem('bez')) localStorage.removeItem(k); }, KEY); // zkušební server jinak přihlašuje při každém načtení stránky
+const sit = t => t.errors.splice(0, 99, ...t.errors.filter(x => !/Failed to fetch/.test(x))); // výpadek si zkouška udělala sama
+async function prihlasit(t, e, heslo = 'x') {
+  await t.ctx.unroute('**/auth/v1/token**');
+  await t.ctx.route('**/auth/v1/token**', r => (r.request().method() === 'OPTIONS' ? r.fallback() : r.fulfill({ status: 200, headers: HLAVICKY, body: JSON.stringify(token(e)) })));
+  await t.ctx.route('**/auth/v1/user**', r => (r.request().method() === 'OPTIONS' ? r.fallback() : r.fulfill({ status: 200, headers: HLAVICKY, body: JSON.stringify(token(e).user) })));
+  await t.ctx.route('**/rpc/admin_whoami', r => (r.request().method() === 'OPTIONS' ? r.fallback() : r.fulfill({ status: 200, headers: HLAVICKY, body: JSON.stringify({ member: true, email: e, role: 'editor' }) })));
+  await t.page.fill('.gate input[type=email]', e); await t.page.fill('.gate input[type=password]', heslo); await t.page.press('.gate input[type=password]', 'Enter');
+}
+
+Object.assign(testy, {
+  'když se nepovede ani opakované načtení, „Načítám“ zmizí a zůstane hláška': async ({ open, RpcError, ok }) => {
+    const spatne = () => { throw new RpcError('BOOM_X'); };
+    for (const [route, rpc] of [['chat', 'admin_chat_threads'], ['inbox', 'admin_support_list'], ['objednavky', 'admin_orders_fast']]) {
+      const t = await open({ route, rpc: { [rpc]: spatne, admin_orders_with_fulfilment: spatne }, delay: { [rpc]: 200 } });
+      const stav = () => t.page.evaluate(() => { const m = document.querySelector('#app .main'); return { ceka: !!m.querySelector('.skeleton, [aria-busy="true"]') || /Načítám/.test(m.innerText), hlaska: /nepodařilo|nepovedl|nejde/i.test(m.innerText) }; });
+      const hotovo = async () => { const s = await stav(); return !s.ceka && s.hlaska; };
+      ok(await dokud(hotovo), route + ': první chyba není vidět'); const pocet = () => kolik(t, rpc) + kolik(t, 'admin_orders_with_fulfilment'), n = pocet();
+      await t.page.evaluate(async () => { (await import('./js/remote.js')).reload(); }); // tlačítko „Zkusit znovu“ i návrat připojení
+      ok(await dokud(async () => pocet() > n), route + ': nezkusilo se znovu'); await wait(700);
+      ok(await dokud(hotovo, 3000), route + ': po druhé chybě zůstalo načítání ' + JSON.stringify(await stav())); await t.page.close();
+    }
+  },
+  'odhlášení v jiné kartě ukáže přihlášení hned, nové přihlášení tam ji zase otevře': async ({ open, ok }) => {
+    const t = await open({ route: BEZ_OBJEDNAVEK, rpc: TAB }), druha = await t.ctx.newPage(); await druha.goto('https://admin.test/atelier/?data=api#/zalohy'); await druha.waitForSelector('#app .main');
+    const relace = await druha.evaluate(k => { const v = localStorage.getItem(k); localStorage.removeItem(k); return v; }, KEY);
+    ok(await brana(t.page), 'karta zůstala otevřená: ' + (await text(t.page)).slice(0, 60));
+    await druha.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, relace]); ok(await dokud(() => t.page.$('#app .main')), 'po přihlášení jinde se neotevřela');
+  },
+  'karta, která o odhlášení neví, ho pozná z odpovědi serveru': async ({ open, ok, eq }) => {
+    const t = await open({ route: BEZ_OBJEDNAVEK, rpc: TAB });
+    await t.ctx.route('**/rpc/admin_hori_tags', r => (r.request().method() === 'OPTIONS' ? r.fallback() : r.fulfill({ status: 401, headers: HLAVICKY, body: '{"code":"42501","message":"permission denied for function admin_hori_tags"}' })));
+    const kod = () => api(t, m => m.horiTags().then(() => '', e => e.code));
+    eq(await kod(), 'DB_42501'); ok(await t.page.$('#app .main'), 'přihlášený člověk skončil na přihlášení'); // odmítnuté právo není odhlášení
+    await t.page.evaluate(k => localStorage.removeItem(k), KEY); eq(await kod(), 'ADMIN_SIGN_IN_REQUIRED'); ok(await brana(t.page), 'přihlášení se neukázalo');
+  },
+  'zaseknutá obnova přihlášení: čtení i zápis skončí v limitu a zápis řekne, že neodešel': async ({ open, ok, eq }) => {
+    const t = await open({ route: BEZ_OBJEDNAVEK, rpc: { ...TAB, admin_support_approve: () => ({ ok: true }) } });
+    let pust; const mlci = new Promise(z => { pust = z; }); await t.ctx.route('**/auth/v1/token**', async r => { if (r.request().method() !== 'OPTIONS') await mlci; return r.fallback(); }); // server mlčí, dokud ho nepustíme
+    await zrychli(t.page, 25000, 900); await zrychli(t.page, 45000, 900); await vyprsi(t.page);
+    const r = await Promise.race([wait(9000).then(() => 'visí'), api(t, m => { const co = p => p.then(() => 'prošlo', e => [e.code, e.message]); return Promise.all([co(m.horiTags()), co(m.supportApprove('x', 'a', 'b')), co(m.mgeAction('send', {}))]); })]);
+    ok(r !== 'visí', 'volání se nevrátila'); eq(r[0][0], 'TIMEOUT', 'čtení');
+    for (const x of r.slice(1)) { eq(x[0], 'OFFLINE', 'zápis'); ok(/nic se neodeslalo|nic neodeslalo/.test(x[1]), x[1]); }
+    pust(); await wait(1500); eq((await api(t, m => m.horiTags().then(() => 1))), 1, 'po obnově přihlášení se nečte'); // opožděná obnova nesmí zápis dodatečně poslat
+    eq([kolik(t, 'admin_support_approve'), kolik(t, 'mge-handoff')], [0, 0], 'zápis odešel'); ok(await t.page.$('#app .main'), 'skončilo to na přihlášení');
+  },
+  'zápis, na který server neodpověděl včas, dál říká, že nevíme': async ({ open, ok, eq }) => {
+    const t = await open({ route: BEZ_OBJEDNAVEK, rpc: { ...TAB, admin_support_approve: () => ({ ok: true }) }, delay: { admin_support_approve: 6000 } }); await zrychli(t.page, 45000, 700);
+    const r = await api(t, m => m.supportApprove('x', 'a', 'b').then(() => 'prošlo', e => [e.code, e.message])); eq(r[0], 'UNSURE'); ok(/nevíme/.test(r[1])); eq(kolik(t, 'admin_support_approve'), 1);
+  },
+  'uložená data: bez přihlášeného se smažou, při výpadku sítě zůstanou': async ({ open, ok, eq }) => {
+    const t = await open({ route: 'objednavky', wait: 2200 }); ok(await dokud(async () => (await ulozeno(t.page)).length), 'nic se neuložilo');
+    await t.ctx.route('**/auth/v1/token**', r => r.abort()); await t.ctx.route('**/rest/v1/**', r => r.abort()); // síť pryč a přihlášení zrovna vyprší
+    await t.ctx.addInitScript(k => { if (sessionStorage.getItem('bez')) return; const s = JSON.parse(localStorage.getItem(k)); s.expires_at = 1; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+    await t.page.reload(); await wait(2500); ok(await t.page.$('#app .main'), 'výpadek vyhodil člověka na přihlášení'); ok((await ulozeno(t.page)).length, 'výpadek smazal uložená data');
+    await jenJednou(t); await t.page.evaluate(() => sessionStorage.setItem('bez', '1')); await t.page.reload(); ok(await brana(t.page), 'není přihlášení'); eq(await dokud(async () => (await ulozeno(t.page)).length === 0), true, 'data zůstala v zařízení'); sit(t);
+  },
+  'po vypršení a novém přihlášení se stránka hned načte, jiný účet po prvním nic nenajde': async ({ open, ok, eq }) => {
+    let pryc = false; const t = await open({ route: 'objednavky', wait: 1800 }); const p = t.page;
+    await t.ctx.route('**/rest/v1/rpc/**', r => (!pryc || r.request().method() === 'OPTIONS' ? r.fallback() : r.fulfill({ status: 401, headers: HLAVICKY, body: '{"code":"PGRST301","message":"JWT expired"}' })));
+    const odmitni = () => t.ctx.route('**/auth/v1/token**', r => (r.request().method() === 'OPTIONS' ? r.fallback() : r.fulfill({ status: 400, headers: HLAVICKY, body: '{"code":400,"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token"}' })));
+    await p.evaluate(async () => { localStorage.setItem('zk', '0'); addEventListener('nk:signout', () => localStorage.setItem('zk', '1')); const z = (await import('./js/tuzka.js')).chats; z[0].draft = 'rozepsáno prvním'; });
+    const znovu = async () => { pryc = true; await odmitni(); await vyprsi(p); await p.evaluate(async () => { (await import('./js/remote.js')).reload(); }); ok(await brana(p), 'přihlášení se neukázalo'); await wait(400); pryc = false; };
+    const stav = () => p.evaluate(async () => ({ uklid: localStorage.getItem('zk'), koncept: (await import('./js/tuzka.js')).chats.some(c => c.draft === 'rozepsáno prvním') }));
+    const nacteno = () => dokud(async () => { const x = await p.evaluate(() => document.querySelector('#app .main')?.innerText || ''); return /#\d{4}/.test(x) && !/Zkusit znovu|vypršelo/.test(x); }, 6000);
+    await znovu(); await prihlasit(t, mail); ok(await nacteno(), 'po přihlášení se objednávky nenačetly: ' + (await text(p)).slice(-160)); eq(await stav(), { uklid: '0', koncept: true }, 'stejnému člověku se smazala práce');
+    await znovu(); await prihlasit(t, 'druha@example.cz'); ok(await nacteno(), 'druhému účtu se objednávky nenačetly'); eq(await stav(), { uklid: '1', koncept: false }, 'druhý účet vidí práci prvního');
+    ok(await dokud(async () => (await ulozeno(p)).length), 'nic se neuložilo'); ok((await ulozeno(p)).every(x => x === 'druha@example.cz'), 'v zařízení zůstala data prvního');
+  },
+  'odhlášení bez spojení odhlásí aspoň tohle zařízení a řekne to': async ({ open, ok, eq }) => {
+    const t = await open({ route: 'objednavky', wait: 2200 }); await dokud(async () => (await ulozeno(t.page)).length);
+    await t.ctx.route('**/auth/v1/logout**', r => (r.request().method() === 'OPTIONS' ? r.fallback() : r.abort()));
+    await t.page.evaluate(async () => { (await import('./js/auth.js')).signOut(); }); ok(await brana(t.page), 'nic se nestalo');
+    ok(await dokud(async () => /Odhlášeno jen v tomhle zařízení/.test(await text(t.page))), 'chybí vysvětlení'); eq(await t.page.evaluate(k => localStorage.getItem(k), KEY), null, 'přihlášení zůstalo');
+    eq(await dokud(async () => (await ulozeno(t.page)).length === 0), true, 'data zůstala v zařízení'); sit(t);
+  },
+});

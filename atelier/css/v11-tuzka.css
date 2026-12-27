@@ -51,3 +51,4 @@
 }
 .tz-mail.vd-text { background-color: var(--bg); }
 .tuzka .tz-krok .tz-mail { --bg: color-mix(in srgb, var(--sheet) 55%, transparent); background-image: none; max-height: none; padding: 12px 14px; border-radius: 12px; }
+.tz-neover { color: var(--warn); font-weight: 600; }

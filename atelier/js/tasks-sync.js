@@ -9,6 +9,8 @@ import { toast, refresh } from './ui.js';
 import { typing } from './remote.js';
 
 const J = x => JSON.stringify(x);
+// Kurzor v prázdném poli (po přidání úkolu tam zůstává) není psaní: synchronizace by kvůli němu stála.
+const pise = () => typing() && !!String(document.activeElement.value ?? document.activeElement.textContent ?? '').trim();
 const clean = ts => (Array.isArray(ts) ? ts : []).map(t => ({ id: String(t.id), title: String(t.title || ''), who: Array.isArray(t.who) ? t.who : [], pinned: !!t.pinned, done: !!t.done }));
 const DONE_KEY = 'nk-studio:tasks-shared';
 // Last list known to be on the server: after a reload, a local list that differs from it holds unsent edits (merged, not dropped).
@@ -32,7 +34,7 @@ function merge(b, l, s) {
 function apply(list) { if (J(clean(store.get().tasks)) === J(list)) return; applying = true; try { store.actions.replaceTasks(list); } finally { applying = false; } }
 const later = ms => { clearTimeout(timer); timer = setTimeout(push, ms); };
 
-async function pull() {
+async function pull(vzdy = false) { // vzdy: server naši verzi odmítl, sloučit se musí hned (rozepsaný úkol drží ui.f.taskNew)
   if (busy || auth.step !== 'ok' || document.visibilityState !== 'visible') return;
   busy = true;
   try {
@@ -48,7 +50,7 @@ async function pull() {
       return;
     }
     if (r.revision === rev) { if (J(local) !== base) later(0); return; }
-    if (typing()) return; // don't wipe a half-typed task, next round
+    if (!vzdy && pise()) return; // don't wipe a half-typed task, next round
     const merged = J(local) === base ? s : merge(JSON.parse(base), local, s);
     base = J(s); rev = r.revision; saveBase(); apply(merged);
     if (J(merged) !== base) later(0);
@@ -62,7 +64,7 @@ async function push() {
   busy = true;
   try { const r = await data.tasksSave(local, rev); rev = r.revision; base = J(local); saveBase(); if (failed) { failed = false; refresh(); } }
   catch (e) {
-    if (/TASKS_CHANGED/.test(String(e?.code || e?.message))) { busy = false; await pull(); return; }
+    if (/TASKS_CHANGED/.test(String(e?.code || e?.message))) { busy = false; await pull(true); return; }
     if (!failed) toast(/TASKS_INVALID/.test(String(e?.code || e?.message)) ? 'Seznam úkolů je plný. Smažte prosím hotové úkoly, nové se zatím neukládají.' : 'Úkol se nepodařilo uložit pro tým. Zkusím to znovu.', { tone: 'warn', ico: 'alert', ms: 7000 });
     if (!failed) { failed = true; refresh(); }
   } finally { busy = false; }
@@ -75,7 +77,7 @@ export function startTasksSync() {
   // Úkoly jsou vidět jen na Dnes: jinde stačí jednou za 5 minut, neuložená změna se ale zkouší pořád á 20 s.
   const naDnes = () => /^(#\/(dnes)?)?$/.test(location.hash);
   setInterval(() => { if (naDnes() || base === null || Date.now() - naposledy > 5 * 60_000 || J(clean(store.get().tasks)) !== base) pull(); }, 20_000);
-  addEventListener('visibilitychange', pull);
+  addEventListener('visibilitychange', () => pull());
   addEventListener('hashchange', () => { if (naDnes()) pull(); });
   const first = setInterval(() => { if (auth.step === 'ok') { clearInterval(first); pull(); } }, 500);
 }

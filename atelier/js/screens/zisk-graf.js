@@ -34,7 +34,7 @@ export function profitChart() {
   const path = (a, b) => rows.slice(a, b).map((r, i) => `${i ? 'L' : 'M'}${x(a + i).toFixed(1)},${y(r.margin).toFixed(1)}`).join('');
   const line = path(0), open = rows[rows.length - 1].key === t; // úsek do dneška je čárkovaně, den ještě běží
   const zero = y(0).toFixed(1), area = `${line}L${W},${zero}L0,${zero}Z`;
-  const cele = rows.filter(r => !r.adsMissing && !r.adsPending), best = (cele.length ? cele : rows).reduce((a, r) => (r.margin > a.margin ? r : a)); // den bez známé reklamy vypadá lépe, než byl
+  const cele = rows.filter(r => !r.adsMissing && !r.adsPending && !r.noPrice), best = (cele.length ? cele : rows).reduce((a, r) => (r.margin > a.margin ? r : a)); // den bez známé reklamy nebo ceny tisku vypadá lépe, než byl
   const step = Math.ceil(rows.length / 8);
   // Popisky osy X: ~8 na šířku, na mobilu každý druhý (třída odd); poslední den vždy.
   const tickIdx = rows.map((_, i) => i).filter(i => i % step === 0 && rows.length - 1 - i >= step / 2).concat(rows.length - 1);

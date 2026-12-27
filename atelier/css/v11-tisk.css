@@ -3,7 +3,7 @@
 /* ---------- Tisk ---------- */
 .tisk .gls-table .tisk-stav, .tisk .gls-table .tisk-roz { white-space: normal; }
 .tisk .gls-table .tisk-stav { min-width: 190px; line-height: 1.7; }
-.tisk .gls-table .tisk-stav .badge { white-space: normal; }
+.tisk .gls-table .tisk-stav .badge { white-space: normal; height: auto; min-height: 24px; padding-block: 3px; line-height: 1.35; }
 .tisk .gls-table .tisk-roz { min-width: 96px; }
 .tisk .gls-table td[data-act="tisk-radek"] { cursor: pointer; }
 .tisk .gls-table tr.is-sel td { background: color-mix(in srgb, #EA653F 9%, transparent); }
@@ -18,11 +18,11 @@
 .tisk-sum { display: flex; align-items: center; gap: 12px; margin: 0 0 var(--s-3); padding: 8px 8px 8px 14px; border-radius: 12px; background: color-mix(in srgb, #EA653F 9%, transparent); }
 .tisk-sum p { flex: 1; min-width: 0; margin: 0; line-height: 1.5; }
 .tisk-sum .btn { flex: none; }
-.tisk-vysl { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 var(--s-4); padding: 14px 16px; border-radius: 16px; background: var(--warn-soft); }
+.tisk-vysl { scroll-margin: 88px 0 24px; display: flex; align-items: flex-start; gap: 12px; margin: 0 0 var(--s-4); padding: 14px 16px; border-radius: 16px; background: var(--warn-soft); }
 .tisk-vysl.is-ok { background: var(--ok-soft); }
 .tisk-vysl.is-bad { background: var(--bad-soft); }
-.tisk-vysl > div > span { flex: 1; min-width: 0; }
-.tisk-vysl > svg > svg { flex: none; margin-top: 1px; }
+.tisk-vysl > div { flex: 1; min-width: 0; }
+.tisk-vysl > svg { flex: none; margin-top: 1px; }
 .tisk-vysl p { margin: 0; line-height: 1.5; }
 .tisk-vysl ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; }
 .tisk-vysl .btn { margin-top: 10px; }
@@ -80,6 +80,23 @@
   .tisk .gls-table tr.is-kon > td:nth-child(4) { margin-left: auto; }
   .tisk-okno > .foot { grid-template-columns: 1fr !important; }
   .tisk-okno > .foot > .btn { min-height: 44px; }
+  .tisk-vysl { scroll-margin-bottom: 150px; } /* dole je menu */
+  .tisk-vysl .btn { min-height: 44px; }
+  /* vybráno: součet pod hledáním se vejde nad plovoucí Odeslat */
+  .tisk:has(.tisk-send.is-on) > .vysv { display: none; }
+  .tisk-sum p { font-size: 14px; line-height: 1.4; }
+}
+@media (max-width: 640px) and (max-height: 620px) {
+  .tisk .gls-tools .tisk-send.is-on { bottom: calc(94px + env(safe-area-inset-bottom)); height: 48px; }
+  /* na malém displeji by tlačítko součet zakrylo, proto je součet nad hledáním */
+  .tisk > .card:has(.tisk-send.is-on) { display: flex; flex-direction: column; }
+  .tisk > .card:has(.tisk-send.is-on) > * { min-width: 0; }
+  .tisk > .card > .tisk-sum { order: -1; }
+}
+@media (max-width: 400px) {
+  /* v okně před odesláním má jméno vlastní řádek, vedle čísla a rozměru se lámalo po písmenech */
+  .tisk-v-l li { grid-template-columns: minmax(0, 1fr) auto; }
+  .tisk-v-l li > span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
 }
 /* dlouhé jméno roztahovalo na telefonu celou stránku a tlačítko Odeslat pak zmizelo za okrajem */
 .gls .gls-table td.gls-cust { min-width: 0; }
@@ -104,13 +121,16 @@
 @media (max-width: 640px) {
   .gls:not(.tisk) .gls-tools .seg button, .gls:not(.tisk) .page-head .seg button { height: 40px; }
   .gls .gls-table .gls-stav { flex: 1 1 100%; min-width: 0; }
-  .gls .gls-table .gls-num { display: inline-flex; align-items: center; min-height: 36px; }
   .gls .gls-table td > a[href^="#/objednavky/"] { display: inline-flex; align-items: center; min-height: 36px; margin-block: -4px; }
   .urg .btn-icon { min-width: 44px; min-height: 44px; }
   .gls-hint-p { flex-basis: 100%; order: 3; }
 }
 .gls .gls-table .gls-cisla { white-space: normal; max-width: 190px; }
 .gls .gls-table .gls-num { display: inline-block; }
+.gls-vysv { margin: var(--s-3) 0 0; }
+@media (max-width: 640px) {
+  .gls .gls-table .gls-num, .gls .urg .gls-num { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; color: var(--info); text-decoration: underline; text-underline-offset: 3px; }
+}
 .gls .urg-note textarea { height: auto; line-height: 1.45; padding-block: 8px; }
 @media (max-width: 640px) {
   .gls .gls-table .gls-cisla { max-width: 100%; }

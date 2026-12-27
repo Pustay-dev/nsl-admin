@@ -40,13 +40,18 @@ const holdTxt = h => String(h).split(', ').map(x => HOLD[x] || (/^[A-Z0-9_]+$/.t
 const mge = () => !!D.d?.auto?.enabled && !(D.d.auto.slots || []).length;
 const tooBig = o => mge() && waiting(o).some(i => /^(90x135|135x90)$/.test(i.size || ''));
 const isClean = o => o.clean && !tooBig(o);
-// Celá zpráva zákazníka (seznam várky posílá jen začátek). Starší citovaná pošta pod ní se vynechá, celá je v Inboxu.
+// Celá zpráva zákazníka (seznam várky posílá jen začátek). Starší citovaná pošta pod ní se vynechá, celá je ve Zprávách.
 const unquote = x => { const t = String(x || '').trim(), i = t.search(/(^|\n)\s*(>|-{2,}\s*(Původní|Original|Pôvodná)|(Dne|Dňa|On|Od:)\s[^\n]{0,160}(napsal|napísal|wrote|uživatel|používateľ|:\s*$|@))/im); return (i > 0 ? t.slice(0, i) : t).trim() || t; };
+// Začátek dopisu se nikdy netváří jako celý: v tom zbytku může být „netiskněte to“.
 function mail(m) {
-  const c = (D.mail ||= {});
-  if (!(m.id in c)) { c[m.id] = null; if (data.message) data.message(m.id).then(r => { c[m.id] = unquote(r?.text_zakaznika); soon(); }, () => {}); }
-  return c[m.id] || m.snippet || m.subject || '';
+  const c = (D.mail ||= {}), kus = m.snippet || m.subject || '';
+  if (!data.message) return { st: 'ok', text: kus };
+  if (!c[m.id]) { const v = c[m.id] = { st: 'load', text: kus };
+    data.message(m.id).then(r => { const cely = unquote(r?.text_zakaznika); if (!r || (!cely && m.snippet)) throw new Error('bez dopisu'); v.text = cely || kus; v.st = 'ok'; }).catch(() => { v.st = 'err'; }).finally(soon); }
+  return c[m.id];
 }
+const dopisy = o => (o.mails || []).every(m => mail(m).st === 'ok');
+const txt = t => esc(t).replace(/\n/g, '<br>'); // text od zákazníka: žádné formátování, odkaz schovaný pod slovem by vedl na cizí web
 
 // Schválená objednávka, ze které se vrátí jeden portrét, by odešla bez něj a server by ho zrušil: nejdřív vzít zpět schválení.
 export const marked = k => available() && !!D.force[String(k)];
@@ -94,7 +99,7 @@ async function nacti() {
   const list = items(false).then(all => { if (all) soon(); });
   // Minule uložený stav: stránka se ukáže hned a obnoví se na pozadí. Stejné volání slouží i pro tohle první načtení.
   let first = null;
-  if (!D.d) { const r = use('varka-dnes', () => (first = data.batchToday())); r.loader = null; if (r.data) { D.old = true; take(r.data); D.okAt = r.savedAt || r.at || start; set({}); } }
+  if (!D.d) { const r = use('varka-dnes', () => (first = data.batchToday())); r.loader = null; if (r.data) { D.old = true; take(r.data); D.okAt = r.okAt || r.at || start; set({}); } }
   try {
     const [d, sel] = await Promise.all([first || data.batchToday(), !D.selLoaded && data.prefGet ? data.prefGet(SEL_KEY).catch(() => null) : null]);
     if (seq !== D.seq) return D.loading; // mezitím běží novější obnova: počkat na ni, volající chce čerstvý stav
@@ -108,17 +113,20 @@ async function nacti() {
     if (!D.marks && JSON.stringify([D.force, D.off]) !== before) saveSel();
     D.st = 'ok'; D.err = ''; D.at = D.okAt = Date.now();
     if (D.note?.k && D.force[D.note.k]) D.note = null;
+    for (const k of Object.keys(otisky())) if (!D.force[k] && !D.ov[k]?.pending) otisk(k, null); // už není schválená, otisk by mátl u dalšího schválení
     list.then(() => doplnit(d)).catch(() => {});
   } catch (e) { if (seq !== D.seq) return D.loading; D.st = 'error'; D.err = chyba(e); D.at = Date.now(); } // keeps cached data; stale() retries in 30 s
   set({});
 }
 // Nový nebo mezitím změněný portrét: seznam portrétů je starší než várka, načíst ho čerstvý.
-async function doplnit(d) {
-  const miss = (d?.orders || []).flatMap(o => o.items || []).filter(i => !(i.id in (D.paths || {})) || (i.revision != null && D.info[i.id] && D.info[i.id].rev !== i.revision)).map(i => i.id);
-  if (!miss.length || Date.now() - (D.missAt || 0) < 60e3) return;
-  D.missAt = Date.now(); if (await items(true)) { miss.forEach(id => { if (D.th[id] === null) delete D.th[id]; }); soon(); }
+async function doplnit(d, pokus = 0) {
+  const vse = (d?.orders || []).flatMap(o => o.items || []).filter(i => !(i.id in (D.paths || {})) || (i.revision != null && D.info[i.id] && D.info[i.id].rev !== i.revision)), miss = vse.map(i => i.id), co = vse.map(keyOf).join(), nove = co !== D.missCo;
+  if (!miss.length || (!pokus && !nove && Date.now() - (D.missAt || 0) < 60e3)) return; // totéž nejvýš jednou za minutu, nová revize hned
+  D.missCo = co; D.missAt = Date.now(); if (await items(true)) { miss.forEach(id => { if (D.th[id] === null) delete D.th[id]; }); soon(); }
+  if ((nove || pokus) && pokus < 3) setTimeout(() => doplnit(D.d, pokus + 1), 4000 * (pokus + 1)); // čerstvý seznam mohl být pár vteřin starý a novou revizi ještě neznat
 }
 // Hláška z prohlížeče při výpadku sítě je anglicky a nic neříká.
+const kdy = t => { const d = new Date(t); return d.toLocaleString('cs-CZ', { ...(d.toDateString() === new Date().toDateString() ? {} : { day: 'numeric', month: 'numeric' }), hour: '2-digit', minute: '2-digit' }); };
 const chyba = e => (/fetch|network|load failed|timeout|abort/i.test(e?.message || '') ? 'Vypadlo spojení.' : e?.message || 'Nepodařilo se načíst.');
 function thumb(id) {
   if (id in D.th) return D.th[id];
@@ -150,8 +158,10 @@ export function pic(it, retry = false) {
   for (const old of PIC.keys()) { if (PIC.size <= 6) break; if (old !== k && old !== D.vis) PIC.delete(old); }
   p.done = data.printUrl(it.id, retry || !!was).then(u => new Promise((res, rej) => {
     if (!u) return rej(new Error('bez souboru'));
-    const im = new Image(); im.draggable = false; im.decoding = 'async'; im.onload = () => { p.st = 'ok'; p.im = im; p.url = u; res(u); }; im.onerror = rej; im.src = u;
-  })).catch(() => { p.st = 'err'; p.at = Date.now(); return null; }).finally(soon);
+    const im = new Image(); im.draggable = false; im.decoding = 'async'; im.onload = () => { p.st = 'ok'; p.im = im; p.url = u; res(u); soon(); }; im.onerror = rej; im.src = u;
+  }));
+  // Soubor, který se zasekne, po 25 s nabídne „Zkusit znovu“. Když přesto dorazí, ukáže se.
+  p.done = Promise.race([p.done, new Promise((_, rej) => setTimeout(rej, 25e3))]).catch(() => { if (p.st !== 'ok') { p.st = 'err'; p.at = Date.now(); } return p.url; }).finally(soon);
   return p;
 }
 document.addEventListener('load', e => { const k = e.target?.dataset?.vdTh; if (k && !TH.has(k)) { TH.add(k); soon(); } }, true);
@@ -160,7 +170,7 @@ const has = (it, re) => (it.reasons || []).some(r => re.test(r));
 const noFile = it => has(it, /^chybí tiskový|^stav queued|^stav preparing/);
 // U upraveného portrétu je náhled zákazníka PŘED úpravou, proto musí být vidět samotný tiskový soubor. Jinde stačí i náhled.
 const must = it => it.revision > 1 || !!noteOf(it) || has(it, /^úprava od|^tiskový soubor byl měněn/);
-const chce = it => has(it, /^úprava od/) && !D.info[it.id]; // zákazník něco chtěl, ale text přání ještě nedorazil
+const chce = it => has(it, /^úprava od/) && (!D.info[it.id] || (it.revision != null && D.info[it.id].rev !== it.revision)); // zákazník něco chtěl, ale text přání k téhle revizi ještě nedorazil
 export const seenOk = it => !chce(it) && (PIC.get(keyOf(it))?.st === 'ok' || (!must(it) && TH.has(keyOf(it))));
 // Druhý klik dvojkliku, držená klávesa nebo výměna obrazu pod prstem nesmí rozhodnout o něčem, co člověk ještě neviděl.
 export const armed = k => D.vis === k && Date.now() - D.visAt > 600;
@@ -168,7 +178,8 @@ export function shown_(k) { if (D.vis !== k) { D.vis = k; D.visAt = Date.now(); 
 export function after() {
   for (const slot of document.querySelectorAll('[data-vd-slot]')) { const p = PIC.get(slot.dataset.vdSlot); if (p?.im && !slot.firstChild) { p.im.alt = slot.dataset.alt || ''; slot.append(p.im); } }
   const big = document.querySelector('[data-vd-big]'); if (!big) { D.vis = null; return; }
-  shown_(big.dataset.vdBig);
+  shown_(big.dataset.vdBig); if (D.hint && D.hint !== D.vis) D.hint = null; vyska(); sleduj(divam);
+  if (!D.vstup) { D.vstup = true; const c = D.cur && find(D.cur.order); if (narrow() && scrollY < 20 && c && decidable(c)) document.querySelector('#vd-focus')?.scrollIntoView({ block: 'start' }); } // telefon: hned po otevření celý portrét, ne jeho půlka
   // Předem: další portréty téže objednávky a první portrét další objednávky, až když je hotový ten na obrazovce.
   if (PIC.get(D.vis)?.st === 'load' || !D.cur || navigator.connection?.saveData) return;
   const o = find(D.cur.order); if (!o) return;
@@ -224,6 +235,11 @@ const decidable = o => canAdd(o) && !dropTxt(o) && !inBatch(o);
 function nextTodo(k) { const ex = (D.d?.orders || []).filter(o => !isClean(o)), i = ex.findIndex(o => o.order === k); return [...ex.slice(i + 1), ...ex.slice(0, Math.max(i, 0))].find(decidable) || null; }
 // Otisk toho, na co se člověk díval. Liší-li se od čerstvého stavu ze serveru, rozhodnutí se neuloží.
 const sig = o => JSON.stringify([waiting(o).map(i => [i.id, i.revision, noFile(i)]), [...dropIds(o)], o.hold || '', (o.mails || []).map(m => m.id), canAdd(o)]);
+// Značka schválení na serveru nenese revizi. Otisk schválených portrétů drží tenhle prohlížeč, přežije i obnovení stránky.
+const OT = 'atelier.varka.otisk';
+const otisky = () => { try { return D.ot ||= JSON.parse(localStorage.getItem(OT)) || {}; } catch { return D.ot = {}; } };
+function otisk(k, v) { const o = otisky(); if (v) o[k] = v; else delete o[k]; const ids = new Set((D.d?.orders || []).map(x => x.order)); D.ot = Object.fromEntries(Object.entries(o).filter(([x]) => x === String(k) || ids.has(x))); try { localStorage.setItem(OT, JSON.stringify(D.ot)); } catch { /* plné úložiště: platí jen do obnovení stránky */ } }
+const sedi = o => { const s = !isClean(o) && otisky()[o.order]; return !s || waiting(o).every(i => s.includes(keyOf(i))); };
 const CH = {}; // zápisy jedné objednávky jdou po sobě, nikdy se nepředběhnou
 export const pending = () => Object.values(D.ov).some(v => v.pending);
 addEventListener('beforeunload', e => { if (pending()) e.preventDefault(); });
@@ -233,11 +249,11 @@ async function write(k, name, m, check) {
   const p = CH[k] = (CH[k] || Promise.resolve()).catch(() => {}).then(run);
   let err = null; try { await p; } catch (e) { err = e; } finally { if (CH[k] === p) delete CH[k]; }
   if (D.ov[k] !== v) return !err; // mezitím padlo novější rozhodnutí
-  v.pending = false; v.done = Date.now(); if (err) delete D.ov[k];
+  v.pending = false; v.done = Date.now(); if (err) { delete D.ov[k]; apply(); } // výpadek: platí poslední známý stav ze serveru, ne naše přání
   await load();
-  const o = find(k);
-  if (err && !(o && (o.mark || null) === m)) { // odpověď se mohla ztratit, i když se zápis povedl: rozhoduje čerstvý stav
-    const t = err.vlastni ? err.message : `${chyba(err)} Rozhodnutí se neuložilo.`;
+  const o = find(k), jiste = D.st === 'ok';
+  if (err && !(jiste && o && (o.mark || null) === m)) { // odpověď se mohla ztratit, i když se zápis povedl: rozhoduje čerstvý stav
+    const t = err.vlastni ? err.message : jiste ? `${chyba(err)} Rozhodnutí se neuložilo.` : `${chyba(err)} Nevíme, jestli se rozhodnutí uložilo. Až se stránka obnoví, zkontrolujte ji.`;
     if (o) D.fail[k] = t; if (D.last?.order === k) D.last = null; warn(name, t, o ? k : null); return false;
   }
   return true;
@@ -246,7 +262,7 @@ async function write(k, name, m, check) {
 function warn(name, text, k = null) { D.note = { name, text, k }; set({}); }
 const stop = t => Object.assign(new Error(t), { vlastni: true });
 function release(o, s) {
-  const k = o.order, n = nextTodo(k); D.last = { order: k, name: o.name, prev: o.mark || null, at: Date.now() }; D.gone = null; D.ret = null;
+  const k = o.order, n = nextTodo(k); otisk(k, waiting(o).map(keyOf)); D.said = null; D.last = { order: k, name: o.name, prev: o.mark || null, at: Date.now() }; D.gone = null; D.ret = null;
   D.open = n?.order || null; D.pick = null; D.done = !n;
   setTimeout(() => { if (narrow() || (n && !inView())) reveal(true); }, 60); // na telefonu vždy: nahoře je „Vzít zpět“
   if (!D.marks) { D.force[k] = true; saveSel(); set({}); return; }
@@ -258,9 +274,11 @@ function release(o, s) {
 }
 async function undo(k) {
   const o = find(k), l = D.last?.order === k ? D.last : null, name = o?.name || l?.name; if (!name || Date.now() - (D.tap['u' + k] || 0) < 800) return; D.tap['u' + k] = Date.now();
-  D.last = null; D.done = false; D.open = k; D.pick = null; need(o || {}).forEach(i => D.seen.delete(keyOf(i)));
+  D.last = null; D.said = null; D.done = false; D.open = k; D.pick = null; need(o || {}).forEach(i => D.seen.delete(keyOf(i)));
   if (!D.marks) { delete D.force[k]; saveSel(); set({}); return; }
-  if (await write(k, name, l ? l.prev : null) && !find(k)) warn(name, 'Už mezitím odešla do tisku, vrátit ji odtud nejde. Zrušení řešte hned na stránce Tisk.');
+  if (!(await write(k, name, l ? l.prev : null))) return;
+  if (find(k)) { otisk(k, null); D.said = { name, text: 'schválení vzato zpět.', at: Date.now(), ico: 'undo' }; set({}); return; }
+  warn(name, 'Už mezitím odešla do tisku, vrátit ji odtud nejde. Zrušení řešte hned na stránce Tisk.');
 }
 function chosen() {
   const os = (D.d?.orders || []).filter(o => (isClean(o) && !D.off[o.order]) || (D.force[o.order] && canAdd(o)));
@@ -293,7 +311,7 @@ function row(o, cur) {
   const [t, tone, pill] = label(o), on = inBatch(o), first = waiting(o)[0] || (o.items || [])[0], its = (o.items || []).length, me = cur?.order === o.order;
   return `<li class="vd-row ${me ? 'is-open' : ''} ${on ? 'is-in' : ''}"><button type="button" class="vd-row-main" data-act="vd-open" data-arg="${esc(o.order)}" data-k="vd-row-${esc(o.order)}" ${me ? 'aria-current="true"' : ''}>${first ? img(first.id, 'vd-th') : '<span class="vd-th vd-ph"></span>'}
     <span class="grow"><b>${esc(o.name)}</b><span class="muted tiny">${esc(t)}${its > 1 ? ' · ' + its + NB + 'ks' : ''}</span>
-    <span class="vd-pill ${on ? (o.error ? 'bad' : 'ok') : tone}">${esc(on ? inTxt(o) : pill)}</span></span></button></li>`;
+    <span class="vd-pill ${on ? (o.error || !sedi(o) ? 'bad' : 'ok') : tone}">${esc(on ? (sedi(o) ? inTxt(o) : 'Změnila se po schválení') : pill)}</span></span></button></li>`;
 }
 function list(ex, cur) {
   const todo = ex.filter(decidable), inn = ex.filter(inBatch), rest = ex.filter(o => !decidable(o) && !inBatch(o));
@@ -309,7 +327,7 @@ function returnForm(o, it) {
   return `<form class="rv-return vd-ret" data-submit="vd-ret-ok" data-el="duvod-vraceni"><p class="label" id="vd-ret-t">Proč portrét${code(it) ? ' ' + code(it) : ''} vracíte?</p>
     <div class="chips" role="radiogroup" aria-labelledby="vd-ret-t">${REASONS.map((x, k) => `<button type="button" class="chip" role="radio" aria-checked="${r.reason === x}" data-act="vd-ret-why" data-arg="${k}" data-k="vd-why-${k}"><kbd>${k + 1}</kbd>${esc(x)}</button>`).join('')}</div>
     <textarea class="textarea" data-input="vd-ret-text" data-k="vd-ret-text" data-ctrl-enter rows="2" maxlength="1800" aria-label="Co přesně opravit" placeholder="Co přesně opravit (nepovinné)">${esc(r.text)}</textarea>
-    ${r.err ? `<p class="small txt-bad" role="alert">${esc(r.err)}</p>` : `<p class="muted small">Portrét se zablokuje a ${(o.items || []).length > 1 ? 'celá objednávka' : 'objednávka'} počká na opravu. Zákazníkovi se nic neposílá.</p>`}
+    ${r.err ? `<p class="small txt-bad" role="alert">${esc(r.err)}</p>` : `<p class="muted small">Objednávka počká na opravu. Zákazníkovi nic neodejde.</p>`}
     <div class="row"><button type="button" class="btn btn-quiet" data-act="vd-ret-x">Zrušit</button><span class="grow"></span><button class="btn btn-primary" data-k="vd-ret-ok" ${r.reason && !r.busy ? '' : 'disabled'} ${r.busy ? 'aria-busy="true"' : ''}>${icon('return', 18)}${r.busy ? 'Vracím…' : 'Vrátit k úpravě'}</button></div></form>`;
 }
 // Dvě tlačítka pod sebou na telefonu drží u palce, na počítači A a R.
@@ -318,17 +336,17 @@ function decision(o, it) {
   if (D.ret?.id === it.id) return returnForm(o, it);
   const ret = back ? `<button type="button" class="btn btn-lg" data-act="vd-back" data-arg="${esc(k)}" data-k="vd-back" data-el="vratit" title="Vrátit k úpravě" aria-label="Vrátit k úpravě">${icon('return', 18)}<span>Vrátit</span><kbd>R</kbd></button>` : '';
   if (on && isClean(o) && wish(it) && !D.seen.has(k)) return `<div class="vd-decide is-on" data-el="rozhodnuti"><div class="vd-acts2"><button type="button" class="btn btn-lg btn-primary" data-act="vd-ok" data-arg="${esc(k)}" data-k="vd-ok" ${seenOk(it) ? '' : 'disabled'}>${icon('check', 18)}<span>${seenOk(it) ? 'V' + NB + 'pořádku' : 'Načítám portrét…'}</span><kbd>A</kbd></button>${ret}</div>
-    <p class="muted small">Úpravu ještě nikdo nemusel vidět a objednávka odejde ${esc(sama(o) || 's várkou')}. <button type="button" class="vd-r" data-act="vd-off" data-arg="${esc(o.order)}" data-k="vd-off" ${lock(o)}>Zastavit, nepouštět</button></p></div>`;
+    <p class="muted small">Úpravu možná ještě nikdo neviděl. Objednávka odejde ${esc(sama(o) || 's várkou')}. <button type="button" class="vd-r" data-act="vd-off" data-arg="${esc(o.order)}" data-k="vd-off" ${lock(o)}>Zastavit, nepouštět</button></p></div>`;
   if (on) return `<div class="vd-decide is-on" data-el="rozhodnuti"><div class="vd-acts2">${isClean(o)
     ? `<button type="button" class="btn btn-lg" data-act="vd-off" data-arg="${esc(o.order)}" data-k="vd-off" ${lock(o)}>${icon('pause', 18)}Zastavit, nepouštět</button>${ret}`
     : `<button type="button" class="btn btn-lg" data-act="vd-undo" data-arg="${esc(o.order)}" data-k="vd-undo" ${lock(o)}>${icon('undo', 18)}Vzít schválení zpět</button>`}</div>
-    <p class="muted small">${o.error ? `<span class="txt-bad">Poslední pokus o odeslání se nepovedl: ${esc(o.error)}.</span> Automat to do půl hodiny zkusí znovu.` : isClean(o) ? `Nic jí nebrání${sama(o) ? ', odejde ' + esc(sama(o)) : ', odejde s várkou'}.` : `Schváleno${autoOn() ? ', automat ji pošle do tisku během pár minut. Do té doby jde schválení vzít zpět.' : ', odejde s várkou.'}`}</p></div>`;
+    <p class="muted small">${sedi(o) ? '' : '<b class="txt-bad">Změnila se po schválení, podívejte se znovu.</b> '}${o.error ? `<span class="txt-bad">Poslední pokus o odeslání se nepovedl: ${esc(o.error)}.</span> Automat to zkusí znovu.` : isClean(o) ? `Nic jí nebrání${sama(o) ? ', odejde ' + esc(sama(o)) : ', odejde s várkou'}.` : `Schváleno, odejde ${autoOn() ? 'sama' : 's várkou'}. Do té doby jde schválení vzít zpět.`}</p></div>`;
   if (isClean(o)) return `<div class="vd-decide" data-el="rozhodnuti"><div class="vd-acts2"><button type="button" class="btn btn-lg btn-primary" data-act="vd-off" data-arg="${esc(o.order)}" data-k="vd-off" ${lock(o)}>${icon('check', 18)}Znovu pustit</button>${ret}</div><p class="muted small">Zastavená, sama teď neodejde.</p></div>`;
   if (!canAdd(o)) return `<div class="vd-decide" data-el="rozhodnuti">${ret ? `<div class="vd-acts2">${ret}</div>` : ''}<p class="small"><b>Do tisku zatím nejde.</b> ${esc(coDelat(o))}</p></div>`;
   const left = all.filter(i => i.id !== it.id && !D.seen.has(keyOf(i))), okNow = seenOk(it) && !lock(o), dr = dropTxt(o), at = all.findIndex(i => i.id === it.id), p = PIC.get(k);
   if (at < 0) return `<div class="vd-decide" data-el="rozhodnuti"><p class="small"><b>Tenhle portrét ${isSent(it) ? 'už odešel do tisku' : 'je vrácený a čeká na opravu'}.</b></p></div>`;
-  return `<div class="vd-decide" data-el="rozhodnuti"><div class="vd-acts2"><button type="button" class="btn btn-lg btn-primary" data-act="vd-ok" data-arg="${esc(k)}" data-k="vd-ok" data-el="schvalit" ${okNow ? '' : 'disabled'}>${icon('check', 18)}<span>${!okNow ? (p?.st === 'err' ? 'Nejde ověřit' : 'Načítám portrét…') : left.length ? `V${NB}pořádku, další portrét` : dr ? `Pustit bez${NB}${esc(dr)}` : `Pustit do${NB}tisku`}</span><kbd>A</kbd></button>${ret}</div>
-    <p class="muted small">${all.length > 1 ? `Portrét ${at + 1} z${NB}${all.length}${left.length ? ', objednávka odejde až po kontrole všech' : ', ostatní jste viděli'}. ` : ''}${dr ? `<span class="txt-bad">Vrácený portrét ${esc(dr)} se zruší a nevytiskne.</span> ` : ''}${left.length ? '' : autoOn() ? 'Po schválení ji automat pošle do tisku během pár minut.' : 'Po schválení počká na tlačítko Odeslat várku.'}</p></div>`;
+  return `<div class="vd-decide" data-el="rozhodnuti"><div class="vd-acts2"><button type="button" class="btn btn-lg btn-primary" data-act="vd-ok" data-arg="${esc(k)}" data-k="vd-ok" data-el="schvalit" ${okNow ? '' : 'disabled'}>${icon('check', 18)}<span>${!okNow ? (p?.st === 'err' ? 'Nejde ověřit' : 'Načítám portrét…') : left.length ? `V${NB}pořádku, další portrét` : dr ? `Pustit bez${NB}vráceného` : `Pustit do${NB}tisku`}</span><kbd>A</kbd></button>${ret}</div>
+    <p class="muted small">${all.length > 1 ? `Portrét ${at + 1} z${NB}${all.length}${left.length ? ', objednávka odejde až po kontrole všech' : ', ostatní jste viděli'}. ` : ''}${dr ? `<span class="txt-bad">Vrácený portrét ${esc(dr)} se zruší a nevytiskne.</span> ` : ''}${left.length ? '' : autoOn() ? 'Po schválení odejde sama.' : 'Po schválení počká na tlačítko Odeslat várku.'}</p></div>`;
 }
 const coDelat = o => { const b = [...(o.plan?.blockers || []), ...(o.reasons || [])], is = re => b.some(x => re.test(x));
   return tooBig(o) ? 'Tiskárna tenhle rozměr nemá: domluvte se zákazníkem jiný, nebo ho zadejte jinde ručně.' : is(/^podržená/) ? 'Rozhodněte o ní v objednávce, pak se uvolní.' : is(/^neúplná|^chybí telefon|^chybí číslo/) ? 'Doplňte údaje v objednávce.' : is(/^běží AI|^stav queued|^stav preparing|^chybí tiskový/) ? 'Nový soubor se připravuje, objeví se tu sám.'
@@ -338,8 +356,8 @@ const strip = () => noteStrip() + lastStrip();
 const noteStrip = () => (D.note ? `<div class="vd-strip is-warn" role="alert" data-el="varka-varovani">${icon('alert', 16)}<span class="grow"><b>${esc(D.note.name)}</b> ${esc(D.note.text)}</span>${D.note.k && D.note.k !== D.open && find(D.note.k) ? `<button type="button" class="vd-r" data-act="vd-open" data-arg="${esc(D.note.k)}">Ukázat</button>` : ''}<button type="button" class="vd-r vd-x" data-act="vd-note-x" aria-label="Zavřít varování">${icon('x', 16)}</button></div>` : '');
 function lastStrip() { // co se právě stalo a jak to vzít zpět
   if (D.last && Date.now() - D.last.at < 5 * 60e3) { const o = find(D.last.order), wait = D.ov[D.last.order]?.pending;
-    return `<div class="vd-strip" role="status">${icon('check', 16)}<span class="grow"><b>${esc(D.last.name)}</b> ${wait ? 'schvaluji…' : 'schválená do tisku'}</span>${o ? `<button type="button" class="vd-r" data-act="vd-undo" data-arg="${esc(D.last.order)}" data-k="vd-undo-s">${icon('undo', 16)}Vzít zpět<kbd>Z</kbd></button>` : ''}</div>`; }
-  if (D.said && Date.now() - D.said.at < 60e3) return `<div class="vd-strip" role="status">${icon('return', 16)}<span class="grow"><b>${esc(D.said.name)}</b> ${esc(D.said.text)}</span></div>`;
+    return `<div class="vd-strip" role="status">${icon('check', 16)}<span class="grow"><b>${esc(D.last.name)}</b> ${wait ? 'schvaluji…' : 'schválená'}</span>${o ? `<button type="button" class="vd-r" data-act="vd-undo" data-arg="${esc(D.last.order)}" data-k="vd-undo-s">${icon('undo', 16)}Vzít zpět<kbd>Z</kbd></button>` : ''}</div>`; }
+  if (D.said && Date.now() - D.said.at < 60e3) return `<div class="vd-strip" role="status">${icon(D.said.ico || 'return', 16)}<span class="grow"><b>${esc(D.said.name)}</b> ${esc(D.said.text)}</span></div>`;
   if (D.gone && Date.now() - D.gone.at < 60e3) return `<div class="vd-strip is-warn" role="status">${icon('alert', 16)}<span class="grow"><b>${esc(D.gone.name)}</b> mezitím odešla nebo ji vyřídil někdo jiný. Tohle je další.</span></div>`;
   return '';
 }
@@ -350,31 +368,33 @@ function curItem(o) { const its = o?.items || []; return its.find(i => i.id === 
 
 function mails(o) {
   const ms = [...(o.mails || [])].reverse(); if (!ms.length) return '';
-  return `<section class="vd-box" data-el="zprava-zakaznika"><h3>${icon('chat', 16)}Zákazník píše${ms.length > 1 ? ` (${ms.length})` : ''}</h3><div class="vd-text" tabindex="0" data-scroll="vd-m-${esc(o.order)}">${ms.map((m, i) => `<p class="tiny muted">${esc(tShort(m.at))} · ${m.status === 'answered' ? 'odpovězeno' : '<b class="txt-warn">bez odpovědi</b>'}</p>${rich(i < 3 ? mail(m) : m.snippet || m.subject || '')}`).join('')}</div></section>`;
+  return `<section class="vd-box" data-el="zprava-zakaznika"><h3>${icon('chat', 16)}Zákazník píše${ms.length > 1 ? ` (${ms.length})` : ''}</h3><div class="vd-text" tabindex="0" data-scroll="vd-m-${esc(o.order)}">${ms.map(m => { const v = mail(m); return `<p class="tiny muted">${esc(tShort(m.at))} · ${m.status === 'answered' ? 'odpovězeno' : '<b class="txt-warn">bez odpovědi</b>'}</p><p>${txt(v.text)}</p>${v.st === 'ok' ? '' : `<p class="small" role="status"><b class="txt-warn">Tohle je jen začátek dopisu.</b> ${v.st === 'err' ? '<button type="button" class="vd-r" data-act="vd-mail">Zkusit znovu</button>' : 'Zbytek se načítá…'}</p>`}`; }).join('')}</div></section>`;
 }
 
 function focus(o) {
   D.cur = null;
   if (!o) { const w = (D.d.orders || []).filter(x => !isClean(x) && !inBatch(x)).length;
     return `<section class="vd-focus vd-focus-empty" id="vd-focus" data-el="varka-hotovo">${strip()}<div class="empty">${icon('check', 28)}<h3>Všechno je rozhodnuté</h3><p class="muted">${w ? `${count(w, 'objednávka čeká', 'objednávky čekají', 'objednávek čeká')} na něco jiného (adresa, soubor, zákazník).` : 'Nové portréty se tu objeví samy.'}</p></div></section>`; }
-  const its = o.items || [], it = curItem(o), t = (D.tz[o.order] ||= { note: '', busy: false, kroky: [], text: '' });
+  const its = o.items || [], it = curItem(o); if (D.ret && !D.ret.busy && D.ret.id !== it?.id) D.ret = null; // vracený portrét zmizel: formulář nesmí mlčky blokovat jiný
+  const t = (D.tz[o.order] ||= { note: '', busy: false, kroky: [], text: '' });
   if (it) D.cur = { order: o.order, key: keyOf(it) };
   const [lt, tone] = split(o) ? ['Zbytek čeká', 'warn'] : isClean(o) ? ['Bez problému', 'ok'] : label(o), on = inBatch(o);
-  const alt = `Portrét ${o.name}`, s = it ? stage(it, alt) : null, note = noteOf(it), W = why(o), ms = o.mails || [];
-  const msg = !s ? '' : s.p.st === 'none' ? 'Tiskový soubor ještě není, tohle je náhled zákazníka.' : s.p.st === 'err' ? 'Tiskový soubor se nepodařilo načíst, tohle je náhled zákazníka.' : s.p.st === 'load' ? 'Načítám tiskový soubor…' : '';
+  const alt = `Portrét ${o.name}`, s = it ? stage(it, alt) : null, note = it && chce(it) ? '' : noteOf(it), W = why(o), ms = o.mails || [];
+  const hint = it && D.hint === keyOf(it) ? 'Prohlédněte si celý portrét a klepněte znovu.' : '';
+  const msg = !s ? '' : s.p.st === 'none' ? 'Tiskový soubor ještě není, tohle je náhled zákazníka.' : s.p.st === 'err' ? 'Tiskový soubor se nepodařilo načíst, tohle je náhled zákazníka.' : s.p.st === 'load' ? 'Načítám tiskový soubor…' : hint;
   return `<section class="vd-focus" data-el="varka-detail" id="vd-focus">${strip()}
     <div class="vd-f-head"><div class="grow"><h2>${esc(o.name)}</h2><span class="muted small">${esc(o.customer || '')}</span></div>
       <span class="vd-pill ${on ? (o.error ? 'bad' : 'ok') : tone}">${esc(on ? inTxt(o) : lt)}</span></div>
     <div class="vd-f-body">
       <div class="vd-f-stage">
-        <button type="button" class="vd-f-img" data-act="vd-zoom" data-arg="${esc(it?.id || '')}" data-k="vd-img" ${it ? `data-vd-big="${esc(keyOf(it))}"` : 'disabled'} title="Otevřít tiskový soubor na celou obrazovku" aria-label="${esc(alt)}, zvětšit">${s ? s.html : '<span class="vd-ph"></span>'}<span class="vd-f-zoom">${icon('search', 16)}</span></button>
-        ${msg ? `<p class="vd-f-msg small ${s.p.st === 'err' ? 'txt-bad' : 'muted'}" role="status">${msg}${s.p.st === 'err' ? ` <button type="button" class="vd-r" data-act="vd-retry">Zkusit znovu</button>` : ''}</p>` : ''}
-        ${it ? `<div class="vd-f-cap">${esc(size(it))} ${pcode(code(it))}${isSent(it) ? '<span class="vd-pill">Už odesláno</span>' : ''}${note && s.p.st === 'ok' && thumb(it.id) ? `<button type="button" class="vd-r" data-act="vd-before" data-arg="${esc(it.id)}">${icon('eye', 16)}Před úpravou</button>` : ''}</div>` : ''}
         ${its.length > 1 ? `<div class="vd-f-strip">${shown(o).map(i => `<button type="button" class="vd-f-th ${i.id === it?.id ? 'is-on' : ''} ${isSent(i) ? 'is-sent' : ''} ${D.seen.has(keyOf(i)) ? 'is-seen' : ''}" data-act="vd-pick" data-order="${esc(o.order)}" data-arg="${esc(i.id)}" data-k="vd-p-${esc(i.id)}" ${i.id === it?.id ? 'aria-current="true"' : ''} title="${esc([code(i), size(i), isSent(i) ? 'už odesláno' : noteOf(i) ? 'úprava od zákazníka' : ''].filter(Boolean).join(' · '))}" aria-label="Portrét ${esc(code(i))} ${esc(size(i))}${D.seen.has(keyOf(i)) ? ', zkontrolovaný' : ''}">${img(i.id, 'vd-mini')}${noteOf(i) ? '<span class="vd-dotn" aria-hidden="true"></span>' : ''}</button>`).join('')}</div>` : ''}
+        <button type="button" class="vd-f-img" data-act="vd-zoom" data-arg="${esc(it?.id || '')}" data-k="vd-img" ${it ? `data-vd-big="${esc(keyOf(it))}"` : 'disabled'} title="Otevřít tiskový soubor na celou obrazovku" aria-label="${esc(alt)}, zvětšit">${s ? s.html : '<span class="vd-ph"></span>'}<span class="vd-f-zoom">${icon('search', 16)}</span></button>
+        ${msg ? `<p class="vd-f-msg small ${s.p.st === 'err' ? 'txt-bad' : 'muted'}" role="status">${msg}${hint && hint !== msg ? ' ' + hint : ''}${s.p.st === 'err' ? ` <button type="button" class="vd-r" data-act="vd-retry">Zkusit znovu</button>` : ''}</p>` : ''}
+        ${it ? `<div class="vd-f-cap">${esc(size(it))} ${pcode(code(it))}${isSent(it) ? '<span class="vd-pill">Už odesláno</span>' : ''}${note && s.p.st === 'ok' && thumb(it.id) ? `<button type="button" class="vd-r" data-act="vd-before" data-arg="${esc(it.id)}">${icon('eye', 16)}Před úpravou</button>` : ''}</div>` : ''}
       </div>
       <div class="vd-side" data-el="tuzka-varka">
         ${D.fail[o.order] ? `<p class="vd-new" role="alert"><b>${esc(D.fail[o.order])}</b></p>` : ''}
-        ${it && chce(it) ? '<section class="vd-box is-wish"><p class="muted small">Načítám přání zákazníka…</p></section>' : ''}${note ? `<section class="vd-box is-wish" data-el="uprava-zakaznika"><h3>${icon('pencil', 16)}Zákazník si přál upravit</h3><div class="vd-text" tabindex="0" data-scroll="vd-w-${esc(it.id)}">${rich(note)}</div></section>` : ''}
+        ${it && chce(it) ? '<section class="vd-box is-wish"><p class="muted small">Načítám přání zákazníka… <button type="button" class="vd-r" data-act="vd-wish">Zkusit znovu</button></p></section>' : ''}${note ? `<section class="vd-box is-wish" data-el="uprava-zakaznika"><h3>${icon('pencil', 16)}Zákazník si přál upravit</h3><div class="vd-text" tabindex="0" data-scroll="vd-w-${esc(it.id)}">${txt(note)}</div></section>` : ''}
         ${mails(o)}
         ${W.length && !isClean(o) ? `<div class="vd-whys" data-el="proc-neodejde"><b class="small">Proč neodejde sama</b><ul class="vd-why">${W.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
         ${split(o) ? `<section class="vd-new"><p><b>Původní portréty už odešly.</b> ${count(waiting(o).length, 'zbylý portrét potřebuje', 'zbylé portréty potřebují', 'zbylých portrétů potřebuje')} vlastní objednávku.</p>
@@ -416,7 +436,7 @@ async function zoom(id, step = false) {
     if (to) zoom(to, true);
   };
   const nav = list.length > 1 || step ? { i: k, n: list.length, busy: false, go } : null;
-  const show = (u, note) => { if (step) { D.open = o.order; D.pick = id; } zoomNav = nav; lightbox(u, alt, `${alt} · ${note}`, nav); }; // po zavření je v panelu naposledy prohlížený
+  const show = (u, note) => { if (step && !D.ret) { D.open = o.order; D.pick = id; } zoomNav = nav; lightbox(u, alt, `${alt} · ${note}`, nav); }; // po zavření je v panelu naposledy prohlížený
   const hot = PIC.get(keyOf(it))?.url;
   if (hot) { show(hot, fileNote(it)); return; }
   if (thumb(id)) show(thumb(id), 'Načítám tiskový soubor…');
@@ -439,7 +459,7 @@ export function render() {
   else if (stale()) { D.at = Date.now(); queueMicrotask(load); }
   if (!D.d) return D.st === 'error' ? `<section class="vd-hero"><div class="grow muted">${esc(D.err)}</div><button type="button" class="vd-r" data-act="vd-reload">Zkusit znovu</button></section>` : '<section class="vd-hero"><div class="skeleton sk-block"></div></section>';
   const os = D.d.orders || [], clean = os.filter(isClean), ex = os.filter(o => !isClean(o));
-  const warn = D.st === 'error' ? `<p class="warn-t small vd-stale">${icon('alert', 14)} Obnova se nepovedla (${esc(D.err)}), ukazuji data z ${new Date(D.okAt || D.at).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}. Zkusím to znovu za chvíli.</p>` : '';
+  const warn = D.st === 'error' ? `<p class="warn-t small vd-stale">${icon('alert', 14)} Obnova se nepovedla (${esc(D.err)}), ukazuji data z ${kdy(D.okAt || D.at)}. Zkusím to znovu za chvíli.</p>` : '';
   const cur = find(D.open) || (D.done && !ex.some(decidable) ? null : ex.find(decidable) || ex.find(o => !inBatch(o)) || ex[0] || clean[0]);
   if (cur) { D.open = cur.order; D.done = false; } // připnout: obnova na pozadí nesmí vyměnit objednávku pod rukama
   return `<div class="vd ${cur && !inBatch(cur) ? 'has-todo' : ''}" data-el="varka-dnesni">${warn}${hero()}${result()}<div class="vd-split">${list(ex, cur)}${focus(cur)}</div>${grid(clean, cur)}</div>`;
@@ -461,20 +481,22 @@ export const act = {
     const jenVidet = isClean(o) && inBatch(o) && wish(it); // odejde sama, tady se jen potvrdí, že úprava sedí (nikam se nezapisuje)
     if (!jenVidet && (inBatch(o) || !canAdd(o) || D.ov[o.order]?.pending)) return;
     if (!need(o).some(i => i.id === it.id)) return;
-    if (!seenOk(it)) { toast(PIC.get(c.key)?.st === 'err' ? 'Tiskový soubor se nepodařilo načíst, bez něj schválit nejde.' : 'Portrét se ještě načítá.', { tone: 'warn', ico: 'alert', ms: 3000 }); return; }
-    if (!inView()) { reveal(true, '[data-vd-big]'); return; } // obraz je odrolovaný: nejdřív ho ukázat, schválí až další klepnutí
+    if (!seenOk(it)) { toast(PIC.get(c.key)?.st === 'err' ? 'Tiskový soubor se nepodařilo načíst. Zkuste to znovu pod obrazem.' : 'Portrét se ještě načítá.', { tone: 'warn', ico: 'alert', ms: 3000 }); return; }
+    if (!videl(c.key, inView())) { D.hint = c.key; D.visAt = Date.now(); set({}); reveal(true, '[data-vd-big]'); return; } // obraz je odrolovaný: nejdřív ho ukázat, další klepnutí schválí
+    if (!jenVidet && PIC.get(c.key)?.st === 'err' && !(await confirm({ title: 'Schválit podle náhledu?', ok: 'Schválit podle náhledu', el: 'potvrdit-bez-souboru', body: '<p>Tiskový soubor se nenačetl. Vidíte náhled, který viděl zákazník. Portrét je bez úprav, takže má být stejný.</p>' }))) return;
     D.seen.add(c.key);
-    if (jenVidet) { const w = waiting(o).find(i => wish(i) && !D.seen.has(keyOf(i))), n = w ? o : wishes()[0] || nextTodo(o.order); D.open = n?.order || null; D.pick = w?.id || null; D.done = !n; set({}); return; }
+    if (jenVidet) { const w = waiting(o).find(i => wish(i) && !D.seen.has(keyOf(i))), n = w ? o : wishes()[0] || nextTodo(o.order); D.open = n?.order || null; D.pick = w?.id || null; D.done = !n; set({}); reveal(); return; }
     const next = need(o).find(i => !D.seen.has(keyOf(i)));
-    if (next) { D.pick = next.id; set({}); return; }
+    if (next) { D.pick = next.id; set({}); reveal(); return; }
     const s = sig(o), dr = dropTxt(o);
-    if (dr && !(await confirm({ title: `Pustit ${o.name} bez ${dr}?`, ok: `Pustit bez ${dr}`, tone: 'danger', el: 'potvrdit-bez-portretu', body: `<p>Vrácený portrét ${esc(dr)} se tím zruší a nevytiskne, i když ho zákazník zaplatil. Zbytek objednávky půjde do tisku.</p>` }))) return;
+    if (dr && !(await confirm({ title: `Pustit ${o.name} bez vráceného portrétu?`, ok: 'Pustit bez vráceného', tone: 'danger', el: 'potvrdit-bez-portretu', body: `<p>Vrácený portrét ${esc(dr)} se tím zruší a nevytiskne, i když ho zákazník zaplatil. Zbytek objednávky půjde do tisku.</p>` }))) return;
+    if (!dopisy(o) && !(await confirm({ title: 'Dopis se nenačetl celý. Pustit i tak?', ok: 'Pustit i tak', tone: 'danger', el: 'potvrdit-bez-dopisu', body: '<p>Vidíte jen začátek toho, co zákazník napsal. Ve zbytku může být změna nebo zrušení objednávky.</p>' }))) return;
     if (find(o.order) && !inBatch(find(o.order))) release(o, s);
   },
   'vd-undo': el => undo(el?.dataset?.arg || D.last?.order),
   'vd-back': el => { const c = D.cur, o = c && find(c.order), it = o && (o.items || []).find(i => keyOf(i) === c.key);
     if (!it || D.ret || !canReturn(o, it) || (el?.dataset?.arg && el.dataset.arg !== c.key) || !armed(c.key)) return;
-    D.ret = { order: o.order, name: o.name, id: it.id, rev: it.revision, reason: '', text: '', busy: false, err: '' }; set({});
+    D.ret = { order: o.order, name: o.name, id: it.id, rev: it.revision, reason: '', text: '', busy: false, err: '' }; D.pick = it.id; set({});
     setTimeout(() => { document.querySelector('[data-k="vd-why-0"]')?.focus({ preventScroll: true }); document.querySelector('.vd-ret')?.scrollIntoView({ block: narrow() ? 'end' : 'nearest' }); }, 0); },
   'vd-ret-x': () => { escape(); },
   'vd-ret-why': el => { if (!D.ret || D.ret.busy) return; D.ret.reason = REASONS[Number(el.dataset.arg)]; set({}); },
@@ -482,13 +504,19 @@ export const act = {
     const r = D.ret; if (!r || r.busy) return; if (!r.reason) { r.err = 'Vyberte důvod.'; set({}); return; }
     r.busy = true; r.err = ''; set({});
     try { await data.qcDecide(r.id, r.rev, 'reject', r.reason + (r.text.trim() ? ' – ' + r.text.trim() : '')); }
-    catch (e) { r.busy = false; r.err = `${chyba(e)} Portrét se nevrátil.`; set({}); if (e.code === 'STALE_PRINT_REVISION' || e.code === 'INVALID_PRODUCTION_STAGE') load(); return; }
-    D.last = null; D.said = { name: r.name, text: 'portrét vrácený k úpravě, do tisku nejde.', at: Date.now() };
+    catch (e) { r.busy = false; r.err = `${chyba(e)} Portrét se nevrátil.`; set({});
+      if (e.code !== 'STALE_PRINT_REVISION' && e.code !== 'INVALID_PRODUCTION_STAGE') return;
+      await load(); const n = find(r.order)?.items.find(i => i.id === r.id); // napsaný důvod zůstane, jen se převezme nový obraz
+      if (D.ret === r && n && n.revision !== r.rev) { r.rev = n.revision; r.err = 'Portrét se mezitím změnil, tohle je nový obraz. Podívejte se na něj a vraťte ho znovu, jestli je to pořád potřeba.'; set({}); }
+      return; }
+    D.last = null; D.said = { name: r.name, text: 'vrácená k úpravě.', at: Date.now() }; otisk(r.order, null);
     if (D.ret === r) { D.ret = null; const o = find(r.order), left = o && need(o).find(i => i.id !== r.id && !D.seen.has(keyOf(i))); // ostatní portréty objednávky ještě zkontrolovat
-      if (left) D.pick = left.id; else { const n = nextTodo(r.order); D.open = n?.order || null; D.pick = null; D.done = !n; } }
+      if (left) D.pick = left.id; else { const n = nextTodo(r.order); D.open = n?.order || null; D.pick = null; D.done = !n; } reveal(); }
     reload('overview'); reload('orders'); set({}); load();
   },
   'vd-retry': () => { const c = D.cur, o = c && find(c.order), it = o?.items.find(i => keyOf(i) === c.key); if (it) { pic(it, true); set({}); } },
+  'vd-mail': () => { for (const [k, v] of Object.entries(D.mail || {})) if (v.st === 'err') delete D.mail[k]; set({}); },
+  'vd-wish': () => { D.missAt = Date.now(); items(true).then(() => soon()); },
   'vd-before': el => { const u = thumb(el.dataset.arg); if (u) lightbox(u, 'Před úpravou', 'Před úpravou: takhle portrét viděl zákazník'); },
   'vd-note-x': () => { D.note = null; set({}); },
   'vd-res-x': () => { D.res = null; set({}); },
@@ -497,14 +525,14 @@ export const act = {
     // Telefon (jeden sloupec): klepnutí na portrét v mřížce = vyřadit/zařadit, stránka zůstane, kde je (Jakub 19. 12.). Podržení = zvětšit.
     const tile = el.closest('.vd-grid .vd-o');
     if (tile && narrow()) return act['vd-off'](tile);
-    D.open = el.dataset.order; D.pick = el.dataset.arg; D.ret = null; set({}); reveal();
+    D.open = el.dataset.order; D.pick = el.dataset.arg; D.ret = null; set({}); if (!el.closest('.vd-f-strip')) reveal(); // v proužku je obraz hned pod prstem, stránka neskáče
   },
   'vd-zoom': el => zoom(el.dataset.arg),
   'vd-tz': async el => {
     const FORM = 'Odpověz pro telefon: první řádek je výsledek (nejvýš 12 slov), pak nejvýš 3 krátké odrážky začínající „- “. Bez interních kódů, stavů a bez opakování toho, co je v kroku.';
     const o = (D.d?.orders || []).find(x => x.order === el.dataset.arg); if (!o) return;
     const t = D.tz[o.order]; if (t.busy) return; t.busy = true; set({});
-    const mails = (o.mails || []).map(m => `„${D.mail?.[m.id] || m.snippet || m.subject || ''}“ (${m.status})`).join(' ');
+    const mails = (o.mails || []).map(m => `„${mail(m).text}“ (${m.status})`).join(' ');
     const it = curItem(o), code = it && D.codes?.[it.id];
     const ask = (o.clean ? `Večerní várka: objednávka ${o.name} (shopify id ${o.order}) je čistá a jde do tisku.` : `Večerní várka: objednávka ${o.name} (shopify id ${o.order}) nejde automaticky do tisku. Důvody: ${(o.reasons || []).join(', ')}${o.hold ? '; hold ' + o.hold : ''}.`)
       + (it ? ` Právě se díváme na portrét ${code ? 'kód ' + code + ', ' : ''}položka ${it.id}, ${it.size || ''}.` : '')
@@ -540,14 +568,14 @@ export const act = {
     if (pending()) { toast('Ještě ukládám poslední rozhodnutí, zkuste to za chvíli.', { ms: 3000 }); return; }
     const sigs = new Map(c.os.map(o => [o.order, sig(o)]));
     if (!(await confirm({ title: `Odeslat ${count(c.n, 'objednávku', 'objednávky', 'objednávek')}?`, ok: 'Odeslat', el: 'potvrdit-varku',
-      body: `<p>${count(c.items, 'portrét', 'portréty', 'portrétů')} půjde hned do tisku. Nejde vrátit.</p>`
+      body: `<p>${count(c.items, 'portrét půjde', 'portréty půjdou', 'portrétů půjde')} hned do tisku. Nejde vrátit.</p>`
         + c.os.filter(o => !o.clean && D.force[o.order] && dropTxt(o)).map(o => `<p class="muted">${esc(o.name)}: vrácený portrét ${esc(dropTxt(o))} se zruší a nevytiskne</p>`).join('') }))) return;
     if (D.busy) return; D.busy = true; D.res = null; set({});
     let asked = false;
     try {
       // Seznam v potvrzení mohl zestárnout: pošle se jen to, co je na serveru pořád stejné jako na obrazovce.
-      const live = new Map(((await data.batchToday())?.orders || []).map(o => [o.order, o])), same = c.os.filter(o => live.has(o.order) && sig(live.get(o.order)) === sigs.get(o.order) && live.get(o.order).mark !== 'out');
-      const out = c.os.filter(o => !same.includes(o)).map(o => ({ name: o.name, why: live.has(o.order) ? 'mezitím se změnila, podívejte se na ni' : 'mezitím už odešla' }));
+      const live = new Map(((await data.batchToday())?.orders || []).map(o => [o.order, o])), same = c.os.filter(o => live.has(o.order) && sig(live.get(o.order)) === sigs.get(o.order) && live.get(o.order).mark !== 'out' && sedi(live.get(o.order)));
+      const out = c.os.filter(o => !same.includes(o)).map(o => ({ name: o.name, why: !live.has(o.order) ? 'mezitím už odešla' : sedi(live.get(o.order)) ? 'mezitím se změnila, podívejte se na ni' : 'změnila se po schválení, podívejte se znovu' }));
       if (same.length) {
         asked = true;
         const r = await data.batchSend(same.map(o => o.order), same.filter(o => !o.clean).map(o => o.order));
@@ -556,12 +584,12 @@ export const act = {
         if (r.queued) toast(`${count(r.queued, 'objednávka odchází', 'objednávky odcházejí', 'objednávek odchází')} do tisku.`, { ico: 'send', tone: 'ok', ms: 8000 });
       }
       if (out.length) D.res = out;
-    } catch (e) { D.res = [{ name: 'Odeslání', why: asked ? `${chyba(e)} Mohla odejít jen část. Níže je čerstvý stav: co odešlo, ve várce už není. Zkontrolujte ho, než pošlete znovu.` : `${chyba(e)} Nic se neodeslalo.` }]; }
+    } catch (e) { D.res = asked ? 'Nevíme, jestli odešlo všechno. Co odešlo, už ve várce není. Zkontrolujte zbytek a teprve pak ho pošlete.' : `${chyba(e)} Nic se neodeslalo.`; }
     finally { D.busy = false; load(); }
   },
 };
 // Neodeslané objednávky zůstanou vypsané, dokud je člověk nezavře (dřív jen pár vteřin v oznámení).
-const result = () => (D.res ? `<div class="vd-strip is-warn" role="alert" data-el="varka-neodeslano">${icon('alert', 16)}<div class="grow"><b>Neodešlo:</b> ${D.res.map(x => `${esc(x.name)} (${esc(x.why)})`).join('; ')}</div><button type="button" class="vd-r" data-act="vd-res-x">Rozumím</button></div>` : '');
+const result = () => (D.res ? `<div class="vd-strip is-warn" role="alert" data-el="varka-neodeslano">${icon('alert', 16)}<div class="grow">${typeof D.res === 'string' ? `<b>${esc(D.res)}</b>` : `<b>Neodešlo:</b> ${D.res.map(x => `${esc(x.name)} (${esc(x.why)})`).join('; ')}`}</div><button type="button" class="vd-r" data-act="vd-res-x">Rozumím</button></div>` : '');
 
 export function keys(e) {
   if (e.repeat) { if (/^[arz]$/i.test(e.key)) e.preventDefault(); return; }
@@ -591,11 +619,34 @@ document.addEventListener('touchend', e => { clearTimeout(lp.t); if (lp.fired &&
 document.addEventListener('click', e => { if (lp.fired && e.target.closest?.('.vd-grid')) { lp.fired = false; e.stopPropagation(); e.preventDefault(); } }, true);
 function reveal(always, what = '#vd-focus') { if (!always && !narrow()) return; setTimeout(() => document.querySelector(what)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }), 30); }
 // Vidí člověk aspoň většinu obrazu? Na telefonu ho zespodu kryjí tlačítka a lišta.
+const lista = () => (innerWidth <= 640 ? 56 : 0); // horní lišta je jen na úzkém telefonu, na šířku je menu vlevo
+const okno = () => ({ top: lista(), bar: Math.min(innerHeight, narrow() ? document.querySelector('.vd-acts2')?.getBoundingClientRect().top ?? innerHeight : innerHeight) });
 function inView() {
   const r = document.querySelector('[data-vd-big]')?.getBoundingClientRect(); if (!r) return false;
-  const bar = narrow() ? document.querySelector('.vd-acts2')?.getBoundingClientRect().top ?? innerHeight : innerHeight, top = narrow() ? 56 : 0;
-  return Math.min(r.bottom, r.top < bar ? bar : innerHeight, innerHeight) - Math.max(r.top, top) >= r.height * 0.6;
+  let { top, bar } = okno(); if (r.top >= bar) bar = innerHeight;
+  return Math.min(r.bottom, bar) - Math.max(r.top, top) >= Math.min(r.height, bar - top) * 0.6;
 }
+// Co z obrazu už bylo vidět, po dvacetinách výšky: na malém displeji se portrét prohlíží po částech a znovu se ukazovat nemusí.
+const VID = new Map();
+export function videt(k, el, top, bar) { if (!el) return; const r = el.getBoundingClientRect(), s = VID.get(k) || new Set(); VID.set(k, s);
+  for (let i = 0; i < 20; i++) { const y = r.top + (i + 0.5) * r.height / 20; if (y > top && y < bar) s.add(i); }
+  if (VID.size > 60) VID.delete(VID.keys().next().value); }
+// `ted` = většina je vidět právě teď. Jakmile byl obraz jednou ukázaný celý, další klepnutí platí.
+export const videl = (k, ted) => { if (ted) VID.set(k, new Set(Array(20).keys())); return (VID.get(k)?.size || 0) >= 18; };
+let vidT = 0;
+export const sleduj = f => { if (!vidT) vidT = setTimeout(() => { vidT = 0; f(); }, 120); };
+function divam() { const c = D.cur, it = c && find(c.order)?.items?.find(i => keyOf(i) === c.key), el = document.querySelector('[data-vd-big]'); if (!it || !el || ui.modal || document.hidden || !seenOk(it)) return; const { top, bar } = okno(); videt(c.key, el, top, bar); }
+addEventListener('scroll', () => sleduj(divam), { passive: true, capture: true });
+// Telefon: celý portrét se vejde nad tlačítka i s hlavičkou karty, na kterou stránka po rozhodnutí skočí.
+function vyska() {
+  const el = document.querySelector('[data-vd-big]'), f = el?.closest('.vd-focus'); if (!f) return;
+  if (!narrow()) { if (el.style.height) el.style.height = ''; return; }
+  const acts = document.querySelector('.vd-acts2'), spod = acts ? parseFloat(getComputedStyle(acts).bottom) + acts.offsetHeight : lista() ? 88 : 0, e = el.getBoundingClientRect();
+  const volne = innerHeight - spod - 8, odKarty = volne - lista() - 8 - (e.top - f.getBoundingClientRect().top), odZacatku = volne - (e.top + scrollY);
+  const h = Math.round(Math.max(130, odZacatku, Math.min(odKarty, 300))) + 'px'; if (el.style.height !== h) el.style.height = h;
+}
+addEventListener('resize', () => { if (document.querySelector('.vd-focus')) vyska(); });
+addEventListener('hashchange', () => { D.vstup = false; });
 document.addEventListener('keydown', e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-act="vd-ok"],[data-act="vl-approve"]')) e.preventDefault(); }, true); // držený Enter není série schválení
 // The order cards are div[role=button] (they hold portrait buttons): Enter / Space toggles like a click.
 document.addEventListener('keydown', e => { const el = e.target; if ((e.key === 'Enter' || e.key === ' ') && el.matches?.('.vd-o[role="button"]')) { e.preventDefault(); el.click(); } });

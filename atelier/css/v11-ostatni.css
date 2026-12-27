@@ -101,6 +101,7 @@
 
 /* Videa */
 .qrv-co { margin: 0; }
+.qrv-hotovo { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; margin-top: 4px; border-radius: 14px; background: var(--ok-soft, var(--mist)); color: var(--ok); font-size: 17px; font-weight: 600; } /* na místě tlačítek a stejně vysoké */
 .qrv-misto { width: 100%; }
 .qrv-player.is-chyba::after { content: "Video se nepodařilo přehrát. Zkuste ho stáhnout."; position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; color: #fff; text-align: center; pointer-events: none; }
 .qrv-player { position: relative; }

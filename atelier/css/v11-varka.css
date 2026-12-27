@@ -64,15 +64,26 @@
   .varka .vd-side > *, .varka .vd-decide > * { order: 3; }
   .varka .vd-f-stage { order: 2; scroll-margin-top: 64px; }
   .varka .vd-side > .vd-box, .varka .vd-side > [role="alert"] { order: 1; padding: 10px 12px; }
-  .varka .vd-side > .vd-box .vd-text { max-height: 104px; }
+  .varka .vd-side > .vd-box .vd-text { max-height: 76px; }
+  .varka .vd-f-strip .vd-f-th { width: 46px; height: 58px; }
+  .varka .vd-f-strip .vd-f-th .vd-mini { display: block; width: 100%; height: 100%; }
+  /* Proužek portrétů zůstává na místě hned pod číslem objednávky, přání k vybranému portrétu se ukáže až pod ním. */
+  .varka .vd-focus:has(.vd-f-strip) .vd-f-stage { display: contents; }
+  .varka .vd-focus:has(.vd-f-strip) .vd-f-stage > * { order: 2; margin-block: 0; }
+  .varka .vd-focus .vd-f-stage > .vd-f-strip { order: 0; }
+  .varka .vd-focus:has(.vd-f-strip) .vd-side > .is-wish { padding: 6px 12px 8px; }
+  .varka .vd-focus:has(.vd-f-strip) .vd-side > .is-wish .vd-text { max-height: 48px; }
+  .varka .vd-focus:is(:has(.is-wish), :has(.vd-f-strip)) .vd-side > [data-el="zprava-zakaznika"] { order: 3; } /* přání patří k obrazu, dopis hned pod něj: oboje nahoře by obraz odsunulo pod tlačítka */
   .varka .vd-ret { scroll-margin-bottom: 104px; }
   .varka .vd-ret .textarea { min-height: 64px; }
-  .varka .vd-f-img { height: clamp(240px, 62vh, 100vh - 300px); height: clamp(240px, 62svh, 100svh - 300px); max-height: none; }
-  .varka .vd-focus:has(.vd-box) .vd-f-img { height: clamp(230px, 50vh, 100vh - 340px); height: clamp(230px, 50svh, 100svh - 340px); }
+  .varka .vd-f-img { height: 50vh; height: 50svh; max-height: none; } /* přesnou výšku podle displeje dopočítá vyska() */
+  .varka .vd-f-img img { object-fit: contain; }
   .varka .vd-decide { display: contents; }
   .varka .vd-acts2 { position: sticky; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 5; margin: 0 -12px; padding: 8px 12px; background: var(--sheet); border-radius: 16px; }
   .varka .vd-acts2 .btn { padding: 8px; font-size: 16px; }
 }
 @container page (min-width: 861px) and (max-width: 1000px) { .varka .vd-split { grid-template-columns: 200px minmax(0, 1fr); } .varka .vd-f-body { grid-template-columns: minmax(0, 1fr) minmax(240px, 1fr); } }
 .varka .vd-focus, .varka .vd-f-img, .varka .rv-stage { scroll-margin-top: 16px; }
-@media (max-width: 860px) { .varka .vd-focus, .varka .vd-f-img { scroll-margin-top: 64px; } }
+@media (max-width: 640px) { .varka .vd-focus, .varka .vd-f-img, .varka .rv-stage { scroll-margin-top: 64px; } .varka .rv-return .row { gap: 6px; } .varka .rv-return .row .btn { padding-inline: 12px; } }
+@media (min-width: 641px) { .varka .vd-focus, .varka .vd-f-img, .varka .vd-f-stage { scroll-margin-top: 8px; } .varka .vd-acts2 { bottom: env(safe-area-inset-bottom); } .varka .vd-ret { scroll-margin-bottom: 16px; } } /* telefon na šířku a tablet: žádná horní lišta ani spodní menu */
+@media (max-width: 860px) and (max-height: 620px) { .varka .vd-focus > .vd-strip { min-height: 44px; padding: 2px 4px 2px 10px; font-size: 13px; line-height: 1.25; gap: 6px; } .varka .vd-focus > .vd-strip .vd-r { padding: 0 10px; white-space: nowrap; } .varka .vd-focus { gap: 8px; } .varka .vd-side > .vd-box .vd-text { max-height: 52px; } }

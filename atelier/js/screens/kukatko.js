@@ -154,7 +154,7 @@ function render() {
       ${big('kukatko-navstevy', 'eye', 'návštěv', num(F.sessions || 0), F.sessions ? `${p1(F.uploaded, F.sessions)} nahrálo fotku` : 'v tomhle výběru nikdo')}
       ${big('kukatko-portrety', 'spark', 'lidí dostalo portrét', num(F.generated || 0), `celkem ${num(gen)} portrétů, ${num(F.multi || 0)} zkusilo víc`, 'lilac')}
       ${big('kukatko-kosik', 'bag', 'v košíku', num(F.carted || 0), F.sessions ? `${p1(F.carted, F.sessions)} návštěv` : '', 'peach')}
-      ${big('kukatko-objednavky', 'box', 'zaplatilo', num(F.paid || 0), `${num(F.items || 0)} portrétů${F.sessions ? ` · ${p1(F.paid, F.sessions)} návštěv` : ''}`, 'mint')}
+      ${big('kukatko-objednavky', 'box', 'zaplatilo', num(F.paid || 0), `${count(F.items || 0, 'portrét', 'portréty', 'portrétů')}${F.sessions ? ` · ${p1(F.paid, F.sessions)} návštěv` : ''}`, 'mint')}
       ${big('kukatko-trzby', 'coins', 'tržby', kc(F.revenue || 0), `${F.paid ? `${kc((F.revenue || 0) / F.paid)} na zákazníka, ` : ''}s DPH, před vratkami`, 'mint')}
     </div>
     <div class="kk-two">

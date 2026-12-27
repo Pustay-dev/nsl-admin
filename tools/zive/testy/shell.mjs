@@ -100,4 +100,63 @@ export const testy = {
     await p.evaluate(async () => { const { default: k } = await import('./js/screens/kalendar.js'); window._k = 0; k.keys = e => { if (e.key === 'a') window._k++; }; document.activeElement?.blur(); });
     await p.keyboard.down('a'); await p.keyboard.down('a'); await p.keyboard.down('a'); await p.keyboard.up('a'); eq(await p.evaluate(() => window._k), 1);
   },
+  'dvojí ťuknutí nepotvrdí okno, které se pod prstem teprve otevřelo; jinde a později potvrzení projde hned': async ({ open, eq }) => {
+    const { page: p } = await open({ device: 'iPhone SE', route: 'kalendar' }); await klid(p);
+    const okno = async posun => { // tlačítko, které okno otevírá, leží přesně tam (nebo o kus výš), kde se objeví „Potvrdit“
+      await p.evaluate(async () => { const { confirm, settle } = await import('./js/ui.js'); confirm({ title: 'Odeslat?' }); window._zavri = () => settle(false); }); await p.waitForSelector('[data-act="modal-ok"]'); await p.waitForTimeout(500);
+      const b = await (await p.$('[data-act="modal-ok"]')).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+      await p.evaluate(async ([x, y]) => { window._zavri(); const { confirm } = await import('./js/ui.js'), { default: k } = await import('./js/screens/kalendar.js'); window._c = 'čeká'; k.act.zkO = () => { confirm({ title: 'Odeslat?' }).then(v => { window._c = v; }); };
+        document.querySelector('#zko')?.remove(); const el = document.createElement('button'); el.id = 'zko'; el.dataset.act = 'zkO'; el.textContent = 'x'; el.style.cssText = `position:fixed;left:${x - 25}px;top:${y - 25}px;width:50px;height:50px;z-index:40`; document.querySelector('.shell').append(el); }, [x, y - posun]); await krok(p);
+      await p.touchscreen.tap(x, y - posun); await p.waitForSelector('[data-act="modal-ok"]'); return [x, y];
+    };
+    const stav = () => p.evaluate(() => [window._c, !!document.querySelector('[data-act="modal-ok"]')]);
+    let [x, y] = await okno(0); await p.touchscreen.tap(x, y); await p.waitForTimeout(150); eq(await stav(), ['čeká', true], 'druhé ťuknutí');
+    await p.waitForTimeout(450); await p.touchscreen.tap(x, y); await krok(p); eq(await stav(), [true, false], 'potvrzení po přečtení');
+    [x, y] = await okno(120); await p.touchscreen.tap(x, y); await krok(p); eq(await stav(), [true, false], 'jinde na obrazovce hned');
+  },
+  'pod zvětšenou fotkou nejde klávesnicí schválit portrét: Tab zůstává ve fotce': async ({ open, ok }) => {
+    const { page: p, calls } = await open({ device: 'pc', route: 'varka', wait: 1500 });
+    await p.focus('.vd-f-img'); await p.keyboard.press('Enter'); await p.waitForSelector('.lightbox'); await krok(p); calls.length = 0;
+    for (const k of [...Array(8).fill('Tab'), ...Array(4).fill('Shift+Tab')]) { await p.keyboard.press(k); ok(await p.evaluate(() => !!document.activeElement.closest('.lightbox')), k + ' utekl na ' + await p.evaluate(() => document.activeElement.outerHTML.slice(0, 90))); }
+  },
+  'zvětšená fotka nad detailem objednávky: Tab nejde do detailu pod ní': async ({ open, ok }) => {
+    const { page: p } = await open({ device: 'pc', route: 'objednavky', wait: 1500 });
+    await p.focus('a.row-link'); await p.keyboard.press('Enter'); await p.waitForSelector('#layer .o-pv'); await krok(p); await p.focus('#layer .o-pv'); await p.keyboard.press('Enter'); await p.waitForSelector('.lightbox'); await p.waitForTimeout(600);
+    for (let i = 0; i < 8; i++) { await p.keyboard.press('Tab'); ok(await p.evaluate(() => !!document.activeElement.closest('.lightbox')), 'fokus utekl pod fotku'); }
+  },
+  'zkratky fungují i po zaškrtnutí políčka, v textu ne; nápověda zná Z a čísla důvodů': async ({ open, ok }) => {
+    const { page: p } = await open({ device: 'pc', route: 'tisk', wait: 1500 });
+    const box = p.locator('#main input[type=checkbox]').first(); await box.focus(); await p.keyboard.press('Space'); await krok(p);
+    ok(await p.evaluate(() => document.activeElement.type === 'checkbox'), 'fokus nezůstal na políčku'); await p.keyboard.press('?'); await krok(p);
+    const t = await p.innerText('.help'); ok(/vzít schválení zpět/.test(t) && /důvod vrácení/.test(t), 'v nápovědě chybí Z nebo čísla'); await p.keyboard.press('Escape'); await krok(p);
+    await p.focus('#main [data-search], #main input[type=search], #main input.input'); await p.keyboard.type('?'); await krok(p); ok(!(await p.$('.help')), 'psaní otazníku otevřelo nápovědu');
+  },
+  'fokus z klávesnice je na hlavních tlačítkách vidět ve tmě i ve světle': async ({ open, ok }) => {
+    for (const theme of ['dark', 'light']) {
+      const { page: p, close } = await open({ device: 'pc', route: 'varka', theme, wait: 1500 });
+      const krouzek = sel => p.evaluate(async sel => { const e = document.querySelector(sel); if (!e) return 'chybí ' + sel; e.focus({ focusVisible: true }); await new Promise(z => setTimeout(z, 350)); const c = document.createElement('i'); c.style.boxShadow = 'var(--ring)'; e.append(c); const chce = getComputedStyle(c).boxShadow; c.remove(); return getComputedStyle(e).boxShadow === chce ? '' : sel + ': ' + getComputedStyle(e).boxShadow; }, sel);
+      await p.keyboard.press('Shift');
+      for (const s of ['.vd-send:not([disabled])', '[data-act="vd-ok"]']) ok(!(await krouzek(s)), theme + ' ' + await krouzek(s));
+      await p.keyboard.press('?'); await krok(p); ok(!(await krouzek('.dialog .btn-primary')), theme + ' okno: ' + await krouzek('.dialog .btn-primary')); await close();
+    }
+  },
+  'kolečko v klidu: vybraná stránka a nejvýš jeden soused z každé strany, celé i s popiskem v obrazovce': async ({ open, ok, eq }) => {
+    for (const device of ['iPhone SE', 'iPhone 15 Pro']) {
+      const { page: p, close } = await open({ device, route: 'objednavky' });
+      await p.evaluate(() => localStorage.setItem('atelier.zkratky', JSON.stringify(['zakaznici', 'objednavky', 'chat', 'inbox', 'navrhy', 'menu', 'mini'])));
+      for (const [r, n] of [['objednavky', 3], ['zakaznici', 2], ['inbox', 3], ['mini', 2]]) {
+        await p.evaluate(x => { location.hash = '#/' + x; }, r); await p.waitForTimeout(900);
+        const v = await p.evaluate(() => [...document.querySelectorAll('.wi')].filter(e => getComputedStyle(e).opacity > .05).map(e => { const a = e.querySelector('.wi-ic').getBoundingClientRect(), b = e.querySelector('.wi-l').getBoundingClientRect(); return { t: e.textContent, l: Math.min(a.left, b.left), r: Math.max(a.right, b.right), d: b.bottom, bl: b.left, br: b.right }; }).sort((a, b) => a.l - b.l));
+        eq(v.length, n, `${device} ${r}: vidět je ${v.map(x => x.t)}`);
+        const [w, h] = await p.evaluate(() => [innerWidth, innerHeight]); for (const x of v) ok(x.l >= 0 && x.r <= w && x.d <= h, `${device} ${r}: ${x.t} je uříznutý (${Math.round(x.l)}–${Math.round(x.r)}, dole ${Math.round(x.d)} z ${h})`);
+        for (let i = 1; i < v.length; i++) ok(v[i].bl >= v[i - 1].br, `${device} ${r}: popisky ${v[i - 1].t} a ${v[i].t} se překrývají o ${Math.round(v[i - 1].br - v[i].bl)} px`);
+      }
+      await close();
+    }
+  },
+  'tablet: připomínka „?“ v levé liště nezakrývá žádnou stránku': async ({ open, ok }) => {
+    const { page: p } = await open({ device: 'tablet', route: 'dnes' });
+    const zle = await p.evaluate(() => { const r = document.querySelector('.rail'), ven = []; for (const y of [0, 1e6]) { r.scrollTop = y; const f = document.querySelector('.nav-foot').getBoundingClientRect(); for (const a of r.querySelectorAll('a.nav-item')) { const b = a.getBoundingClientRect(); if (b.bottom > f.top + 1 && b.top < f.bottom - 1) ven.push(a.title); } } return ven; });
+    ok(!zle.length, 'zakrývá ' + zle.join(', '));
+  },
 };

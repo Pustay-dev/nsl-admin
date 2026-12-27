@@ -13,6 +13,11 @@
 
 .dnes .hori-text > b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; line-height: 1.35; }
 .dnes .hori-foot .btn, .dnes .hori-vic { color: var(--ink-2); }
+.dnes .hori > li { scroll-margin: 80px 0 120px; } /* nově zapsaný řádek neschová horní ani spodní lišta */
+.dnes .hori-state.is-ready { background: #C2481F; } /* bílé písmo na oranžové značky má jen 3,3 : 1, tady 4,9 : 1 */
+.dnes .card-head:has(.stav-z) { flex-wrap: wrap; gap: 0 var(--s-3); }
+.dnes .stav-z { margin-left: auto; font-size: var(--fs-13); font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.dnes .stav-z + .meta { margin-left: 0; } .dnes .stav-z + .meta:empty { display: none; }
 .dnes .hori-vic { margin-top: 4px; }
 .dnes .hori-vic .i { transition: transform var(--t) var(--ease); } .dnes .hori-vic[aria-expanded="true"] .i { transform: rotate(180deg); }
 .dnes .note { flex-wrap: wrap; } .dnes .note > p { flex: 1 1 220px; min-width: 0; }
@@ -39,7 +44,7 @@ button.flow-row { flex: 1 1 300px; border: 0; background: none; font: inherit; c
   /* celé políčko pro palec, i když je čtvereček malý */
   .dnes .hori > li > .check { position: relative; min-width: 24px; }
   .dnes .hori > li > .check::after { content: ""; position: absolute; inset: -14px -10px -14px -14px; }
-  .dnes .hori-ask { width: 44px; padding: 0; justify-content: center; }
+  .dnes .hori-ask { padding: 0 10px; }
   .dnes .hori-old .check { min-height: 44px; } .dnes .done-list summary { min-height: 44px; }
   .dnes .hori-chip { min-height: 44px; }
   .dnes .hori-foot { margin-top: 4px; justify-content: space-between; }

@@ -21,9 +21,11 @@ const ucet = () => { try { return JSON.parse(localStorage.getItem('nsl-admin-aut
 const ulozene = () => { try { const v = JSON.parse(localStorage.getItem(DRAFTS) || 'null'); return v && v.kdo === ucet() ? v.d || {} : {}; } catch { return {}; } };
 const st = () => (ui.f.chat ||= { draft: ulozene() });
 let draftT = 0;
+// Neodeslaný text se ukládá k rozepsanému: iPhone zahodí stránku na pozadí bez varování a zpráva by zmizela.
+const neodeslane = id => (S.conv.get(id)?.list || []).filter(m => m.failed && m.kind === 'text').map(m => m.body);
 function ulozDrafty(hned = false) {
   clearTimeout(draftT);
-  const f = () => { try { const d = Object.fromEntries(Object.entries(st().draft).filter(([, v]) => v?.trim())); if (Object.keys(d).length) localStorage.setItem(DRAFTS, JSON.stringify({ kdo: ucet(), d })); else localStorage.removeItem(DRAFTS); } catch { /* plné nebo zakázané úložiště */ } };
+  const f = () => { try { const d = Object.fromEntries([...new Set([...Object.keys(st().draft), ...S.conv.keys()])].map(id => [id, [...neodeslane(id), st().draft[id] || ''].filter(x => x.trim()).join('\n')]).filter(([, v]) => v)); if (Object.keys(d).length) localStorage.setItem(DRAFTS, JSON.stringify({ kdo: ucet(), d })); else localStorage.removeItem(DRAFTS); } catch { /* plné nebo zakázané úložiště */ } };
   if (hned) f(); else draftT = setTimeout(f, 400);
 }
 const setDraft = (id, v) => { st().draft[id] = v; ulozDrafty(); };
@@ -62,7 +64,9 @@ async function pull(id, full = false) {
     const old = full ? have.filter(m => rows.length >= 150 && m.id < min) : have;
     const next = [...old, ...rows.filter(r => !old.some(m => m.id === r.id))], fresh = next.filter(m => !have.some(h => h.id === m.id));
     const key = l => l.map(m => m.id).join(), changed = key(next) !== key(have);
+    const cekaly = neodeslane(id).length;
     c.list = [...next, ...c.list.filter(m => m.temp && !dorazila(m, fresh, next))];
+    if (neodeslane(id).length !== cekaly) ulozDrafty(true);
     if (rows.length) c.last = Math.max(c.last, ...rows.map(r => r.id));
     if (fresh.length) { reload('chat-unread'); reload('chat-threads'); }
     if (changed || bad || !have.length) soft();
@@ -132,6 +136,7 @@ function bodyHtml(m) {
 
 function messagesHtml(list, reads = [], newFrom = null) {
   let out = '', prev = null, day = '';
+  const over = list.some(m => m.overuji);
   // přečtení: každého člověka ukážeme jen u poslední zprávy, kterou viděl
   const seenAt = new Map();
   for (const r of reads) { let at = null; for (const m of list) if (!m.temp && m.id <= r.last_read_id) at = m.id; if (at != null && !(list.find(m => m.id === at)?.author === r.email)) (seenAt.get(at) || seenAt.set(at, []).get(at)).push(r); }
@@ -146,7 +151,7 @@ function messagesHtml(list, reads = [], newFrom = null) {
       <div class="cm-col">
         <div class="cm-b" title="${esc(time(t))}">${bodyHtml(m)}${m.mine && !m.temp ? `<button type="button" class="cm-del" data-act="chat-hide" data-arg="${m.id}" aria-label="Smazat zprávu" title="Smazat">${icon('trash', 13)}</button>` : ''}</div></div>
     </div><time class="cm-t tnum">${m.temp ? '…' : esc(time(t))}</time></div>`;
-    if (m.failed) out += `<div class="cm-fail" role="alert"><span>${icon('alert', 16)}Neodesláno. ${esc(m.err || '')}</span><button type="button" class="btn btn-sm" data-act="chat-again" data-arg="${m.id}">Zkusit znovu</button><button type="button" class="btn btn-sm btn-quiet" data-act="chat-drop" data-arg="${m.id}">Zahodit</button></div>`;
+    if (m.failed) out += `<div class="cm-fail" role="alert"><span>${icon('alert', 16)}Neodesláno. ${esc(m.err || '')}</span><button type="button" class="btn btn-sm" data-act="chat-again" data-arg="${m.id}" ${over ? 'disabled' : ''} ${m.overuji ? 'aria-busy="true"' : ''}>${m.overuji ? 'Ověřuji…' : 'Zkusit znovu'}</button><button type="button" class="btn btn-sm btn-quiet" data-act="chat-drop" data-arg="${m.id}" ${m.overuji ? 'disabled' : ''}>Zahodit</button></div>`;
     else if (m.temp && m.blob) out += '<div class="cm-stav muted small">Odesílám…</div>';
     const seen = seenAt.get(m.id);
     if (seen) out += `<div class="cm-seen" aria-label="Přečetli: ${esc(seen.map(r => r.name).join(', '))}">${seen.slice(0, 5).map(r => av(r.name, r.avatar, 'cm-seen-av')).join('')}</div>`;
@@ -374,18 +379,23 @@ function meter(r) {
 const meterStop = r => { cancelAnimationFrame(r.raf); try { r.ctx?.close(); } catch { /* */ } };
 async function startRec() {
   const id = curId(); if (!id || S.rec || S.recWait) return; // druhé ťuknutí při dotazu na mikrofon by spustilo dvě nahrávání
-  stopDict(); dropVd(id); S.recWait = true;
+  if (S.vds.has(id)) return cekaHlasovka();
+  stopDict(); S.recWait = true;
   let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast('Povolte mikrofon pro tuto stránku v nastavení prohlížeče.', { ico: 'alert', ms: 5000 }); } finally { S.recWait = false; }
   if (curId() !== id) { stream.getTracks().forEach(t => t.stop()); return; }
   const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
   const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : {}), chunks = [];
   mr.ondataavailable = e => e.data.size && chunks.push(e.data);
-  S.rec = { id, mr, stream, chunks, t0: Date.now(), levels: [] };
+  const r = S.rec = { id, mr, stream, chunks, t0: Date.now(), levels: [] };
+  // Mikrofon se odpojil (sluchátka, hovor): co se stihlo nahrát, čeká na poslech a odeslání.
+  const konec = () => { if (S.rec !== r) return; stopRec('review'); if (S.vds.has(id)) toast('Mikrofon se odpojil. Co se nahrálo, čeká na odeslání.', { ico: 'mic', ms: 4000 }); };
+  mr.onstop = mr.onerror = konec; stream.getTracks().forEach(t => t.addEventListener('ended', konec));
   mr.start(250); meter(S.rec);
   recTimer = setInterval(() => { const el = document.querySelector('[data-rec-time]'); if (el && S.rec) el.textContent = dur((Date.now() - S.rec.t0) / 1000); if (S.rec && Date.now() - S.rec.t0 > 5 * 60e3) stopRec('review'); }, 250);
   navigator.vibrate?.(10);
   refresh();
 }
+const cekaHlasovka = () => toast('Čeká tu neodeslaná hlasovka. Nejdřív ji odešlete, nebo zahoďte.', { ico: 'mic', ms: 4000 });
 const dropVd = id => { const v = S.vds.get(id); if (v?.url) URL.revokeObjectURL(v.url); S.vds.delete(id); };
 // mode: 'send' = odeslat hned, 'review' = zastavit a poslechnout, jinak zahodit. Patří konverzaci, ve které nahrávání začalo.
 function stopRec(mode) {
@@ -393,17 +403,20 @@ function stopRec(mode) {
   clearInterval(recTimer); S.rec = null; meterStop(r);
   const id = r.id, secs = (Date.now() - r.t0) / 1000, v = { id, secs, levels: r.levels };
   if (mode === 'review' && secs >= 0.8) S.vds.set(id, v); // náhled hned, bez probliknutí, zvuk doběhne za chvilku
+  let hotovo = false; // u zastaveného rekordéru může „stop“ ještě dorazit: hlasovka by odešla dvakrát
   r.mr.onstop = () => {
+    if (hotovo) return; hotovo = true;
     r.stream.getTracks().forEach(t => t.stop());
     if (!mode) return;
     if (secs < 0.8) { toast('Hlasovka je moc krátká.', { ico: 'alert', ms: 2000 }); return refresh(); }
+    if (!r.chunks.length) { if (S.vds.get(id) === v) S.vds.delete(id); toast('Nic se nenahrálo. Zkontrolujte mikrofon.', { tone: 'warn', ico: 'alert', ms: 4000 }); return refresh(); }
     const type = (r.mr.mimeType || r.chunks[0]?.type || 'audio/webm').split(';')[0];
     const blob = new Blob(r.chunks, { type }), ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
     if (mode === 'send') return sendFile(id, blob, ext, 'voice', '', secs);
     if (S.vds.get(id) !== v) return;
     Object.assign(v, { blob, ext, url: URL.createObjectURL(blob) }); refresh();
   };
-  try { r.mr.stop(); } catch { r.mr.onstop(); }
+  if (r.mr.state === 'inactive') r.mr.onstop(); else r.mr.stop(); // zastavený rekordér už žádné „stop“ nepošle
   refresh();
 }
 
@@ -427,19 +440,21 @@ async function posli(id, t) {
     if (t.blob && !t.up) { t.up = await data.chatUpload(id, t.blob, t.ext); if (t.kind === 'image' || t.kind === 'voice') S.urls.set(t.up.path, { u: t.local, local: true }); }
     const r = await data.chatSend(id, t.body, t.blob ? { kind: t.kind, ...t.up, duration: t.duration_s ? Math.round(t.duration_s * 10) / 10 : null } : undefined);
     t.sentId = r?.id ?? null; t.bezi = false; if (t.sentId != null) VZATE.add(t.sentId);
+    ulozDrafty(true);
     if (c.list.some(m => m.id === t.sentId)) { c.list = c.list.filter(m => m !== t); refresh(); }
     await pull(id);
   } catch (e) {
     t.bezi = false; if (!c.list.includes(t)) return; // přišla mezi zprávami, i když odpověď serveru nedorazila
-    t.failed = true; t.err = lidsky(e); S.stick = true; refresh();
+    t.failed = true; t.err = lidsky(e); S.stick = true; ulozDrafty(true); refresh();
     if (curId() !== id) toast('Zpráva v Chatu se neodeslala, zůstala v konverzaci.', { tone: 'bad', ico: 'alert' });
   }
 }
 async function znovu(id, tid) {
   const c = conv(id), t = c.list.find(m => m.id === tid); if (!t || t.bezi || c.overuji) return;
-  c.overuji = true;
-  try { const rows = await data.chatMessages(id, t.po); if (dorazila(t, rows || [], rows || [])) { c.list = c.list.filter(m => m !== t); refresh(); pull(id); return; } } // po výpadku mohla dojít: neposílat dvakrát
-  catch (e) { t.err = lidsky(e); refresh(); return; } finally { c.overuji = false; }
+  c.overuji = t.overuji = true; refresh();
+  try { const rows = await data.chatMessages(id, t.po); if (dorazila(t, rows || [], rows || [])) { c.list = c.list.filter(m => m !== t); ulozDrafty(true); refresh(); pull(id); return; } } // po výpadku mohla dojít: neposílat dvakrát
+  catch (e) { t.err = lidsky(e); t.overuji = false; refresh(); return; } finally { c.overuji = t.overuji = false; }
+  if (!c.list.includes(t)) return; // mezitím ji člověk zahodil nebo přišla mezi zprávami
   posli(id, t);
 }
 function sendFile(id, blob, ext, kind, caption = '', secs = null) {
@@ -464,9 +479,10 @@ async function sendImages(id, files) {
 // Zavření stránky: neodeslaný text se vrátí do rozepsaných.
 addEventListener('pagehide', () => {
   if (!ucet()) return;
-  for (const [id, c] of S.conv) { const lost = c.list.filter(m => m.failed && m.kind === 'text').map(m => m.body); if (lost.length) { c.list = c.list.filter(m => !(m.failed && m.kind === 'text')); st().draft[id] = [...lost, st().draft[id] || ''].filter(Boolean).join('\n'); } }
   ulozDrafty(true);
 });
+// Hlasovku ani fotku uložit nejde: před zavřením stránky se zeptá prohlížeč.
+addEventListener('beforeunload', e => { if (S.rec || S.vds.size || [...S.conv.values()].some(c => c.list.some(m => m.temp && m.blob))) { e.preventDefault(); e.returnValue = ''; } });
 
 const grow = ta => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; };
 // Enter = odeslat na počítači, na telefonu nový řádek (odesílá se tlačítkem).
@@ -534,17 +550,6 @@ const peekEnd = e => {
 };
 document.addEventListener('pointerup', peekEnd);
 document.addEventListener('pointercancel', peekEnd);
-// Na počítači se po příchodu do Chatu rovnou otevře konverzace: první s nepřečtenými, jinak naposledy otevřená. Esc a šipka zpět seznam nechají být.
-let prisel = true;
-addEventListener('hashchange', e => { if (!/#\/chat(\/|$|\?)/.test(e.oldURL)) prisel = true; });
-function otevriSam() {
-  if (curId()) { prisel = false; return; }
-  const ts = use('chat-threads', data.chatThreads).data;
-  if (!prisel || !on() || !ts || !/^#\/chat\/?$/.test(location.hash)) return;
-  prisel = false; if (!matchMedia('(min-width: 761px)').matches) return;
-  let last = ''; try { last = localStorage.getItem('atelier.chat.last'); } catch { /* */ }
-  const t = ts.find(x => x.unread) || ts.find(x => x.id === last); if (t) location.replace('#/chat/' + t.id);
-}
 const bodyClass = () => document.body.classList.toggle('chat-conv-open', !!curId());
 addEventListener('hashchange', () => { bodyClass(); if (curId() !== S.openId) S.openId = null; if (S.dict && S.dictId !== curId()) stopDict();
   if (S.rec && S.rec.id !== curId()) { stopRec('review'); toast('Nahrávání skončilo. Hlasovka čeká v konverzaci na odeslání.', { ico: 'mic', ms: 4000 }); } });
@@ -622,7 +627,7 @@ export default {
   title: () => 'Chat',
   render,
   after() {
-    bodyClass(); udrzHlas(); otevriSam();
+    bodyClass(); udrzHlas();
     position();
     const ta = document.querySelector('[data-k="chat-draft"]'); if (ta) grow(ta);
     document.querySelectorAll('.vd-wave i[data-h]').forEach(i => { i.style.setProperty('--h', i.dataset.h); i.removeAttribute('data-h'); });
@@ -634,7 +639,7 @@ export default {
   act: {
     'chat-send': () => { const id = curId(); if (id) sendText(id); },
     'chat-again': el => { const id = curId(); if (id) znovu(id, el.dataset.arg); },
-    'chat-drop': el => { const c = S.conv.get(curId()); if (!c) return; c.list = c.list.filter(m => m.id !== el.dataset.arg); refresh(); },
+    'chat-drop': el => { const c = S.conv.get(curId()); if (!c) return; c.list = c.list.filter(m => m.id !== el.dataset.arg); ulozDrafty(true); refresh(); },
     'chat-reload': () => { reload('chat-threads'); reload('chat-unread'); },
     'chat-q-again': () => { runSearch(st().q || ''); refresh(); },
     'chat-photo': () => document.querySelector('[data-k="chat-file"]')?.click(),
@@ -685,6 +690,8 @@ export default {
 // Widget „Hlasovka“ ve spodním polokruhu: otevře poslední konverzaci (jinak první) a rovnou nahrává.
 export async function quickVoice() {
   let id = curId();
+  const ceka = S.vds.has(id) ? id : [...S.vds.keys()][0]; // rozdělaná hlasovka má přednost, nová by ji smazala
+  if (ceka) { if (ceka !== id) go('chat/' + ceka); return cekaHlasovka(); }
   if (!id) {
     try { id = localStorage.getItem('atelier.chat.last'); } catch { /* */ }
     const ts = await data.chatThreads().catch(() => []);

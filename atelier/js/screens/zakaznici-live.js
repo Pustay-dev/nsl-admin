@@ -215,7 +215,7 @@ function row(x) {
   return `<tr class="click${isNew ? ' is-new' : ''}${S.last === x.id ? ' is-last' : ''}" data-act="nav" data-arg="#/zakaznici/${esc(x.id)}" data-el="relace-${esc(String(x.id).slice(0, 8))}">
     <td class="zl-th">${u ? `<img src="${esc(u)}" alt="" decoding="async">` : `<span class="zl-ph${miss(x.id)}" ${x.thumb ? `data-sig="${esc(x.id)}"` : ''}>${icon('people', 16)}</span>`}</td>
     <td><div class="zl-who"><a class="zl-link" href="#/zakaznici/${esc(x.id)}" data-k="zlr-${esc(x.id)}"><b class="trunc">${esc(who(x))}</b></a>${isNew ? '<span class="badge lilac">Nová</span>' : ''}${x.restricted ? '<span class="badge bad">Omezená</span>' : ''}</div>
-      <div class="zl-line"><span class="zl-kde ${tone}">${esc(text)}</span>${x.safety ? `<button type="button" class="badge warn zl-badge" data-act="zl-err-open" data-arg="${esc(x.id)}" title="Otevřít chyby a fotky, které filtr odmítl">${extra ? 'Filtr odmítl ' : ''}${x.safety}×</button>` : ''}${x.failed > (x.safety || 0) ? `<button type="button" class="badge bad zl-badge" data-act="zl-err-open" data-arg="${esc(x.id)}" title="Otevřít chyby generování">${count(x.failed - (x.safety || 0), 'chyba', 'chyby', 'chyb')}</button>` : ''}</div>
+      <div class="zl-line"><span class="zl-kde ${tone}${x.orders ? ' sm-only' : ''}">${esc(text)}</span>${x.safety ? `<button type="button" class="badge warn zl-badge" data-act="zl-err-open" data-arg="${esc(x.id)}" title="Otevřít chyby a fotky, které filtr odmítl">${extra ? 'Filtr odmítl ' : ''}${x.safety}×</button>` : ''}${x.failed > (x.safety || 0) ? `<button type="button" class="badge bad zl-badge" data-act="zl-err-open" data-arg="${esc(x.id)}" title="Otevřít chyby generování">${count(x.failed - (x.safety || 0), 'chyba', 'chyby', 'chyb')}</button>` : ''}</div>
       <span class="muted tiny zl-sub">${esc(x.email ? x.ref || '' : 'bez e-mailu')}<span class="sm-only">${x.last_at ? ' · ' + ago(T(x.last_at)) : ''}</span></span></td>
     <td class="r hide-sm">${x.generations || '<span class="muted">–</span>'}</td>
     <td class="r hide-sm">${x.orders ? `<b>${x.orders}</b>` : '<span class="muted">–</span>'}</td>
@@ -252,7 +252,7 @@ const cesta = c => { // fotky → portréty → košík → objednáno; první p
 const kdeBox = z => `<div class="zl-stav ${z.tone}"><b>${esc(z.text)}</b>${z.sub ? `<span>${esc(z.sub)}</span>` : ''}</div>`;
 const skel = n => '<span class="zl-img"><span class="skeleton"></span></span>'.repeat(n);
 const mailOf = (d, x) => d?.contact?.email || x?.email || (peek('orders') || []).find(o => (d?.orders || []).some(y => String(y.shopify_order_id) === String(o.id)))?.email || ''; // kdo jen koupil, má e-mail u objednávky
-const zpravy = mail => (mail ? `<button type="button" class="btn" data-act="zl-inbox" data-arg="${esc(mail)}">${icon('chat', 18)}<span class="m-hide">Zprávy v${NB}Inboxu</span><span class="zl-only-sm">Zprávy</span></button>` : '');
+const zpravy = mail => (mail ? `<button type="button" class="btn" data-act="zl-inbox" data-arg="${esc(mail)}">${icon('chat', 18)}<span class="m-hide">Zprávy</span><span class="zl-only-sm">Zprávy</span></button>` : '');
 const foot = (id, mail) => `${near(id, 0) === null ? '' : stepBtn(near(id, -1), -1, 'f')}${zpravy(mail)}<button type="button" class="btn btn-primary" data-act="zl-ask" data-arg="${esc(id)}">${icon('spark', 18)}<span class="m-hide">Zeptat se Tužky</span><span class="zl-only-sm">Tužka</span></button>${near(id, 0) === null ? '' : stepBtn(near(id, 1), 1, 'f')}`;
 const titul = name => `<h2 class="zl-title">${esc(name)}</h2>`;
 

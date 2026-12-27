@@ -208,7 +208,7 @@ function render() {
       ${rows.length ? `<div class="table-wrap"><table class="table gls-table">
         <thead><tr><th>Objednávka</th><th>Stav a proč</th><th>GLS číslo</th><th>Zákazník</th><th>Předáno do tisku</th></tr></thead>
         <tbody>${cast.map(row).join('')}</tbody></table></div>${rows.length > cast.length ? `<p class="gls-dalsi"><button type="button" class="btn" data-act="gls-dalsi">Zobrazit dalších ${num(Math.min(100, rows.length - cast.length))} z ${num(rows.length - cast.length)}</button></p>` : ''}` : `<p class="muted gls-none">${!all.length ? 'Zatím tu nic není.' : q ? 'Nic takového mezi předanými zásilkami není. Zobrazuje se posledních 60 dní.' : vb === 'vazne' ? 'Nic nevázne.' : 'V tomhle stavu teď nic není.'}</p>`}
-      <p class="muted small gls-foot">Vázne = GLS hlásí potíž, ${DNI.bez} dní od předání bez čísla GLS, ${DNI.cesta} dny na cestě bez pohybu, pozastavená objednávka nebo kus bez čísla. „GLS zatím nehlásí“ = číslo máme, ale Shopify od GLS ještě nedostal žádnou událost (u českých zásilek častý případ). Klik na řádek nebo číslo otevře živý stav u GLS i s PSČ (původním, pokud se adresa měnila).</p>
+      <details class="vysv gls-vysv"><summary>Co znamená vázne</summary><p>GLS hlásí potíž, ${dny(DNI.bez)} od předání chybí číslo GLS, ${dny(DNI.cesta)} se balík nehnul, objednávka je pozastavená nebo kus nemá číslo.</p><p>„GLS zatím nehlásí“: číslo máme, ale zprávu od GLS ještě ne. U českých zásilek je to běžné, skutečný stav ukáže klik na číslo.</p></details>
     </section></div>`;
 }
 

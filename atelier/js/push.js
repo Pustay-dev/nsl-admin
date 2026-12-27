@@ -1,5 +1,5 @@
 // Notifikace a instalace jako aplikace (Jakub 18. 12. 2026).
-// Výchozí: nové zprávy v Chatu. V Můj účet jde přidat Inbox (nové maily zákazníků).
+// Výchozí: nové zprávy v Chatu. V Můj účet jde přidat Zprávy (nové maily zákazníků).
 // Service worker push-sw.js se registruje AŽ když člověk notifikace zapne, a nic necachuje (iPhone 18. 12.).
 // Odesílá Supabase: admin_push_* RPC → private.push_outbox → Edge funkce atelier-push.
 import { ui, set, toast } from './ui.js';
@@ -183,7 +183,7 @@ export function accountSection() {
     <div class="pz-akce">${btn}</div>
     ${sw('chat', 'Chat', 'Nové zprávy od týmu')}
     ${st.notify.chat && st.threads?.length ? `<div class="pz-vlakna" role="group" aria-label="Konverzace v Chatu">${st.threads.filter(t => !t.archived).map(t => `<button type="button" class="pz-vl" data-act="push-mute" data-arg="${t.id}" aria-pressed="${!chatMuted(t.id)}" ${state() !== 'on' ? 'disabled' : ''}>${icon(chatMuted(t.id) ? 'bellOff' : 'bell', 14)}<span class="trunc">${esc(t.title || 'Konverzace')}</span></button>`).join('')}</div>` : ''}
-    ${sw('inbox', 'Inbox', 'Nové maily od zákazníků')}
+    ${sw('inbox', 'Zprávy', 'Nové maily od zákazníků')}
     ${sw('self', 'Moje zprávy', 'Upozornit i na to, co napíšu z jiného zařízení')}
     ${st.install ? `<button type="button" class="btn btn-sm pz-inst" data-act="push-install">${icon('addHome', 16)}Přidat admin na plochu jako aplikaci</button>` : ''}
   </section>`;

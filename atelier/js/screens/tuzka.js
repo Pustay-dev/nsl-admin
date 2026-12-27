@@ -5,7 +5,7 @@ import { esc, NB } from '../format.js';
 import { osoba } from '../ucet.js';
 import { icon } from '../icons.js';
 import { artInbox } from '../art.js';
-import { chat, chats, current, select, closeChat, reopenChat, lastClosed, available, send, retry, giveUp, reset, execute, restore } from '../tuzka.js';
+import { chat, chats, current, select, closeChat, reopenChat, lastClosed, available, send, retry, giveUp, reset, execute, restore, uzZalozeno } from '../tuzka.js';
 import { use } from '../remote.js';
 import { STAV, MATERIAL } from '../live.js';
 import { confirm, refresh } from '../ui.js';
@@ -45,7 +45,7 @@ function lessonsPanel() {
     ${off.length ? `<button type="button" class="link small" data-act="tz-learn-all">${L.all ? 'Skrýt vypnutá' : `Ukázat vypnutá (${off.length})`}</button>` : ''}
   </section>`;
 }
-const IDEAS = ['Co dnes hoří nejvíc?', 'Které objednávky čekají na číslo GLS nejdéle?', 'Projdi se mnou odpovědi čekající na schválení.', 'Které zásilky vázne doručení?'];
+const IDEAS = ['Co dnes hoří nejvíc?', 'Které objednávky čekají na číslo GLS nejdéle?', 'Projdi se mnou odpovědi čekající na schválení.', 'U kterých zásilek vázne doručení?'];
 
 // Text odpovědi: odkazy, tučné, odrážky a řádky. Nikdy se nekrátí, dlouhý se v okně posouvá (Jakub 23. 12.).
 export const rich = s => esc(s).replace(/\[([^\]\n]+)\]\((https:\/\/[^\s)"<]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^[ \t]*[-*•][ \t]+/gm, '• ').replace(/\n/g, '<br>');
@@ -58,11 +58,45 @@ const cislo = x => String(x || '').replace(/\D/g, '');
 const hash = x => (cislo(x) ? '#' + cislo(x) : '');
 const objLink = x => (cislo(x) ? `<a class="link" href="#/objednavky/${cislo(x)}">${hash(x)}</a>` : esc(x || ''));
 const nebezpecny = p => DANGER.has(p.typ) || (p.typ === 'mail_vyresit' && p.akce === 'requeue');
-const polozky = () => (data.items ? use('tz-polozky', async () => Object.fromEntries((await data.items()).map(i => [i.id, { cislo: i.order_name, kod: i.code, styl: i.style, rozmer: i.size, material: i.material, rev: i.revision, stav: i.production, thumb: i.thumb }]))) : null);
+const polozky = () => (data.items ? use('tz-polozky2', async () => Object.fromEntries((await data.items()).map(i => [i.id, { objednavka: String(i.shopify_order_id || ''), jmeno: i.customer_name || '', mail: i.buyer_email || i.email || '', cislo: i.order_name, kod: i.code, styl: i.style, rozmer: i.size, material: i.material, rev: i.revision, stav: i.production, thumb: i.thumb }]))) : null);
 const polozka = p => (p.polozka ? polozky()?.data?.[p.polozka] || null : null);
+const zObjednavky = f => Object.values(polozky()?.data || {}).find(f) || null;
+// Kroky pro celou objednávku nenesou portrét: do databáze jde její id (u GLS číslo), v okně stojí číslo od Tužky. Obojí musí sedět.
+const CELA = new Set(['uvolnit_hold', 'zastavit_auto', 'gls_priradit']);
+const cil = p => (p.typ === 'gls_priradit' && cislo(p.cislo_cil) ? zObjednavky(x => cislo(x.cislo) === cislo(p.cislo_cil)) || { cislo: p.cislo_cil, neznama: true }
+  : cislo(p.objednavka_id) ? zObjednavky(x => cislo(x.objednavka) === cislo(p.objednavka_id)) : null);
+function neovereno(p) { // data nejsou: krok se neblokuje, jen se to řekne
+  if (!CELA.has(p.typ) || p.state === 'done') return '';
+  const c = cil(p); if (c && !c.neznama) return '';
+  return data.items && polozky().status === 'loading' ? 'Ověřuji číslo objednávky…' : 'Číslo objednávky se nepodařilo ověřit. Než krok provedete, zkontrolujte ho.';
+}
+// Komu mail opravdu odejde: krok nese jen id konceptu, proto se najde zpráva, ke které koncept patří.
+const KOMU = new Map();
+addEventListener('nk:signout', () => KOMU.clear());
+function komu(p) {
+  const hit = KOMU.get(p.koncept); if (hit && (hit.busy || !hit.chyba || Date.now() - hit.at < 30e3)) return hit;
+  const e = { busy: true, at: Date.now() }; KOMU.set(p.koncept, e);
+  (async () => {
+    const n = cislo(p.cislo), rad = m => (n && cislo(m.objednavka) === n ? 0 : 2) + (m.stav === 'awaiting_approval' ? 0 : 1);
+    const rows = (await data.inbox()).filter(m => m.koncept && m.koncept.stav !== 'sent').sort((a, b) => rad(a) - rad(b)).slice(0, 6);
+    for (const m of rows) { const z = await data.message(m.id); if (z.koncepty?.some(k => k.id === p.koncept)) { e.jmeno = z.od || ''; e.mail = z.email || ''; return; } }
+  })().catch(() => { e.chyba = true; }).finally(() => { e.busy = false; e.at = Date.now(); refresh(); });
+  return e;
+}
+function prijemce(p) {
+  if (!p.koncept || !data.inbox || !data.message) return '';
+  const k = komu(p); if (k.busy) return 'zjišťuji…';
+  if (k.mail) return [k.jmeno, k.mail].filter(Boolean).map(esc).join('<br>');
+  const o = cislo(p.cislo) && zObjednavky(x => cislo(x.cislo) === cislo(p.cislo));
+  return `Nepodařilo se ověřit, zkontrolujte ho ve Zprávách.${o ? ` Zákazník objednávky: ${[o.jmeno, o.mail].filter(Boolean).map(esc).join(', ')}` : ''}`;
+}
 // Důvod, proč krok nejde spustit (nebo '').
 function brani(p) {
-  const it = polozka(p); if (!it) return '';
+  const kam = cil(p), it = polozka(p);
+  if (cislo(p.cislo) && kam && cislo(kam.cislo) && cislo(p.cislo) !== cislo(kam.cislo)) return `Krok by se provedl u objednávky ${hash(kam.cislo)}, ne u ${hash(p.cislo)}. Nejde provést, zeptejte se Tužky znovu.`;
+  if (uzZalozeno(p)) return 'Tahle objednávka už se z rozhovoru založila. Podruhé ji založit nejde.';
+  if (!it) return '';
+  if (cislo(p.objednavka_id) && cislo(it.objednavka) && cislo(it.objednavka) !== cislo(p.objednavka_id)) return 'Portrét a objednávka v kroku k sobě nepatří. Nejde provést, zeptejte se Tužky znovu.';
   if (cislo(p.cislo) && cislo(it.cislo) && cislo(p.cislo) !== cislo(it.cislo)) return `Portrét patří k objednávce ${hash(it.cislo)}, ne k ${hash(p.cislo)}. Krok nejde provést, zeptejte se Tužky znovu.`;
   if (p.typ === 'zmena_velikosti' && vel(p.velikost) === vel(it.rozmer)) return `Portrét už má velikost ${vel(it.rozmer)}, není co měnit.`;
   if (p.revize != null && it.rev > Number(p.revize)) return 'Portrét se od té doby změnil. Zeptejte se Tužky znovu.';
@@ -71,6 +105,8 @@ function brani(p) {
 function fakta(p) {
   const it = polozka(p), a = p.adresa, out = [], add = (k, v) => { if (v) out.push([k, v]); };
   const hotovo = p.state === 'done'; // po provedení už živá objednávka ukazuje nový stav, ne ten z návrhu
+  if (CELA.has(p.typ) && !hotovo) { const c = cil(p); if (c?.jmeno) add('Objednávka', `${objLink(c.cislo)} · ${esc(c.jmeno)}`); }
+  if (p.typ === 'support_approve' && !hotovo) add('Příjemce', prijemce(p));
   if (it) add('Portrét', [it.kod, it.styl, !hotovo && `${MATERIAL[it.material] || ''} ${vel(it.rozmer)}`.trim(), !hotovo && STAV[it.stav]?.[0]].filter(Boolean).map(esc).join(' · '));
   else if (p.kod || (p.polozka && !hotovo && data.items)) { const r = p.polozka && data.items ? polozky() : null;
     add('Portrét', [esc(p.kod || ''), hotovo || !r ? '' : r.data ? 'není mezi živými objednávkami, ověřte ho' : r.status === 'error' ? 'nepodařilo se načíst, ověřte ho v objednávce' : 'načítám…'].filter(Boolean).join(' · ')); }
@@ -95,7 +131,7 @@ function krokHtml(p, i, k) {
       ${fakta(p)}${p.typ === 'support_approve' ? `<details><summary class="small">Text odpovědi</summary>${dopisText(p)}</details>` : dopisText(p)}
       ${p.typ === 'zmena_adresy' ? dopad(p.cislo, { done: p.state === 'done', zbyva: p.zbyva }) : ''}
       ${p.beze_zmeny && p.typ === 'nova_objednavka' ? '<p class="small muted">Tahle objednávka už je založená, nic se nezměnilo.</p>' : ''}
-      ${p.error ? `<p class="small txt-bad" role="alert">${esc(p.error)}</p>` : ''}${stop ? `<p class="small txt-bad">${esc(stop)}</p>` : ''}
+      ${p.error ? `<p class="small txt-bad" role="alert">${esc(p.error)}</p>` : ''}${stop ? `<p class="small txt-bad">${esc(stop)}</p>` : neovereno(p) ? `<p class="small tz-neover">${esc(neovereno(p))}</p>` : ''}
       ${p.state === 'done' ? `<span class="badge ok">${p.beze_zmeny ? 'Už bylo hotové' : p.typ === 'zmena_adresy' ? 'Zapsáno' : 'Provedeno'}</span>`
         : !WRITES || stop ? '' : p.state === 'busy' ? `<button type="button" class="btn btn-primary" disabled aria-busy="true">Provádím…</button>${p.dlouho ? '<p class="small muted">Trvá to déle než obvykle. Krok neopakujte, výsledek se sem dopíše.</p>' : ''}`
         : `<button type="button" class="btn${p.nejiste ? '' : ' btn-primary'}" data-act="tz-run" data-arg="${current().id}:${i}:${k}" data-k="tz-run-${i}-${k}">${p.nejiste ? 'Zkusit znovu' : icon('check', 16) + 'Provést'}</button>`}</div>`;
@@ -138,9 +174,13 @@ function stick(el, changed = true) {
 
 const vratit = () => (lastClosed() ? `<button type="button" class="chip tz-vratit" data-act="tz-reopen">${icon('undo', 14)}Vrátit zavřený</button>` : '');
 
+// Obsah potvrzovacího okna. Údaje, které se načtou až po otevření (příjemce, číslo objednávky), se do něj doplní.
+const okno = p => `${p.nejiste ? '<p class="txt-bad">Minule vypadlo spojení a krok už mohl projít. Pokračujte, jen když jste ověřili, že neprošel.</p>' : ''}${p.popis ? `<p>${esc(p.popis)}</p>` : ''}${brani(p) ? `<p class="txt-bad">${esc(brani(p))}</p>` : neovereno(p) ? `<p class="tz-neover">${esc(neovereno(p))}</p>` : ''}${fakta(p)}${dopisText(p)}${p.typ === 'zmena_adresy' ? dopad(p.cislo) : ''}<p class="muted small">${NASLEDEK[p.typ] ? NASLEDEK[p.typ] + ' ' : ''}${p.typ === 'naucit' ? '' : 'Provede se to doopravdy a vrátit to nejde.'}</p>`;
+
 export default {
   title: () => 'Tužka',
   render() {
+    if (ui.modal?.krok) ui.modal.body = okno(ui.modal.krok);
     restore(); const on = available(), log = chat.log;
     return `<div class="page tuzka">
       <header class="page-head"><div class="titles"><h1>Tužka</h1></div>
@@ -198,8 +238,9 @@ export default {
     'tz-run': async el => { const [c, i, k] = el.dataset.arg.split(':').map(Number), p = chats.find(x => x.id === c)?.log[i]?.proposals?.[k]; if (!p || p.state !== 'new' || brani(p)) return;
       const jmeno = nazev(p) + (hash(p.cislo) ? ' · ' + hash(p.cislo) : '');
       oknoOd = Date.now();
-      if (!(await confirm({ title: jmeno + '?', ok: p.nejiste ? 'Ověřeno, zkusit znovu' : p.typ === 'support_approve' ? 'Odeslat mail' : 'Provést', tone: nebezpecny(p) ? 'danger' : 'primary', el: 'potvrdit-krok',
-        body: `${p.nejiste ? '<p class="txt-bad">Minule vypadlo spojení a krok už mohl projít. Pokračujte, jen když jste ověřili, že neprošel.</p>' : ''}${p.popis ? `<p>${esc(p.popis)}</p>` : ''}${fakta(p)}${dopisText(p)}${p.typ === 'zmena_adresy' ? dopad(p.cislo) : ''}<p class="muted small">${NASLEDEK[p.typ] ? NASLEDEK[p.typ] + ' ' : ''}${p.typ === 'naucit' ? '' : 'Zápis jde do ostrých dat a nejde vrátit.'}</p>` }))) return;
+      const ano = confirm({ title: jmeno + '?', ok: p.nejiste ? 'Ověřeno, zkusit znovu' : p.typ === 'support_approve' ? 'Odeslat mail' : 'Provést', tone: nebezpecny(p) ? 'danger' : 'primary', el: 'potvrdit-krok', body: okno(p) });
+      if (ui.modal) ui.modal.krok = p;
+      if (!(await ano)) return;
       if (p.state !== 'new' || brani(p)) return; // mezitím se provedl jinde nebo se portrét změnil
       if (p.typ === 'zmena_velikosti') p.puvodni = polozka(p)?.rozmer || p.puvodni;
       await execute(p); if (p.typ === 'naucit' && p.state === 'done') { L.list = null; loadLessons(); } },

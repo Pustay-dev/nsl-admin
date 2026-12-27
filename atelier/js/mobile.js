@@ -99,7 +99,7 @@ function sync() {
       e.b.setAttribute('aria-label', `${n.label}${c ? ', ' + c : ''}`);
     }
     e.i = i; e.b.dataset.wi = i; seen.add(n.id);
-    const cur = i === D.cur; e.b.classList.toggle('is-cur', cur); e.n.classList.toggle('is-cur', cur); e.b.setAttribute('aria-selected', String(cur));
+    const cur = i === D.cur, vedle = Math.abs(i - D.cur) === 1; for (const x of [e.b, e.n]) { x.classList.toggle('is-cur', cur); x.classList.toggle('is-side', vedle); } e.b.setAttribute('aria-selected', String(cur));
   });
   for (const [id, e] of D.nodes) if (!seen.has(id)) { e.b.remove(); e.c.remove(); e.n.remove(); D.nodes.delete(id); }
   place();

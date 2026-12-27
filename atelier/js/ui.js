@@ -48,8 +48,12 @@ export function undoToast(id) {
 
 // ---------- confirm ----------
 let pending = null; // { res, modal }
+// Dvojí ťuknutí: druhé dopadne na místo prvního, kde se mezitím objevilo okno, a potvrdilo by ho nepřečtené.
+let tuk = null; // kde byl naposled prst nebo myš
+globalThis.addEventListener?.('pointerdown', e => { tuk = { x: e.clientX, y: e.clientY }; }, { capture: true, passive: true });
+export const ukvapene = e => { const m = ui.modal, t = m?.tuk; return !!(t && e?.detail && e.timeStamp - m.cas < 450 && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 40); }; // detail 0 = klávesnice
 export function confirm({ title, body = '', ok = 'Potvrdit', cancel = 'Zrušit', tone = 'primary', el = 'potvrzeni' }) {
-  return new Promise(res => { const modal = { type: 'confirm', title, body, ok, cancel, tone, el, od: Date.now() }; set({ modal }); pending = { res, modal }; });
+  return new Promise(res => { const modal = { type: 'confirm', title, body, ok, cancel, tone, el, od: Date.now(), cas: performance.now(), tuk }; set({ modal }); pending = { res, modal }; });
 }
 export function settle(v) { const p = pending; pending = null; set({ modal: null }); p?.res(v); }
 

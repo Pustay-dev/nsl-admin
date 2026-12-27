@@ -72,7 +72,7 @@ export const botActs = {
     const paid = p.body?.phase === 'production', co = (p.body?.actions || []).map(a => `<li>${esc(a.label)}</li>`).join('');
     const ok = await confirm(yes
       ? { title: paid ? 'Spustit placené testy?' : 'Zveřejnit na webu?', ok: paid ? `Otestovat za ${kc(Number(p.body.estimated_cost_czk) || 0)}` : 'Zveřejnit na webu',
-          body: `<p><b>${esc(p.body.title)}</b></p>${co ? `<ul class="os-co">${co}</ul>` : ''}<p>${paid ? `Vytvoří se nejvýš ${esc(p.body.image_calls_max)} obrázků, odhad ${kc(Number(p.body.estimated_cost_czk) || 0)}. Peníze se už nevrátí. Zákazníci nic neuvidí.` : 'Zákazníci změnu uvidí do pár minut. Když cokoli nesedí, nezmění se nic. Tlačítko zpět na to není.'}</p>` }
+          body: `<p><b>${esc(p.body.title)}</b></p>${co ? `<ul class="os-co">${co}</ul>` : ''}<p>${paid ? `Vytvoří se nejvýš ${esc(p.body.image_calls_max)} obrázků, odhad ${kc(Number(p.body.estimated_cost_czk) || 0)}. Peníze se už nevrátí. Zákazníci nic neuvidí.` : 'Zákazníci změnu uvidí do pár minut. Když cokoli nesedí, nezmění se nic. Vrátit to tady nejde.'}</p>` }
       : { title: 'Zamítnout návrh?', ok: 'Zamítnout', tone: 'danger', body: `<p><b>${esc(p.body.title)}</b></p><p>Nic se nezmění ani nezaplatí. Vrátit to nejde, bot ale pošle další návrhy.</p>` });
     if (!ok) return;
     if (await akce('sb:' + id, 'style-bot', () => data.directorDecide(id, p.fingerprint, yes))) {
