@@ -71,7 +71,7 @@
 
 /* ---------- Typografie na telefonu (Impeccable typeset): nic pod 12 px, klávesové zkratky na dotyku pryč ---------- */
 @media (pointer: coarse) {
-  .search kbd, .btn kbd, .search-btn kbd, .pal-foot, .kbd { display: none !important; } /* „/“ v hledání: klávesnice na telefonu není */
+  .search kbd, .btn kbd, .pal-foot, .kbd { display: none !important; } /* „/“ v hledání: klávesnice na telefonu není */
   .keys-hint { display: none; } /* věty o klávesách (A, R) */
 }
 @media (max-width: 640px) {

@@ -8,24 +8,15 @@
 .logo-d, .logo-fav { display: none; }
 [data-theme="dark"] .logo-l { display: none; }
 [data-theme="dark"] .logo-d { display: block; }
-.brand-rail { flex-direction: column; align-items: flex-start; gap: 2px; padding: 0 var(--s-2); }
-.brand-rail .brand-tag { margin: 0 0 0 4px; font: 600 11px/1 var(--font-text); letter-spacing: .14em; text-transform: uppercase; color: var(--brand-dark, #B84328); }
+
 .brand-top { flex: 1 1 auto; min-width: 0; padding: 0; }
 .brand-top .logo-img { max-width: 150px; }
 .brand-gate { justify-content: center; }
 .brand-gate .logo-img { max-width: 260px; }
 .gate-brand { display: flex; justify-content: center; }
-@media (max-width: 1024px) {
-  .brand-rail .logo-img, .brand-rail .brand-tag { display: none !important; }
-  .brand-rail .logo-fav { display: block; width: 36px; height: 36px; }
-}
 
 /* ---------- menu ---------- */
 .nav-bare { padding-bottom: var(--s-1); }
-.rail .nav-fold-btn { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
-.nav-item[aria-current="page"] { background: var(--lilac-100); }
-.nav-item[aria-current="page"]::before { content: ""; position: absolute; left: -10px; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--brand, #EA653F); }
-@media (max-width: 1024px) { .nav-item[aria-current="page"]::before { display: none; } }
 
 /* ---------- akcenty natvrdo ---------- */
 .btn-primary { box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--lilac-600) 50%, transparent); }
@@ -34,9 +25,6 @@
 .profit-pill:focus-visible { outline-color: var(--brand, #EA653F); }
 
 /* ---------- účet a hledání nahoře pod logem ---------- */
-.rail-top { display: flex; flex-direction: column; gap: var(--s-2); }
-.rail-top .me-btn { padding: var(--s-2); }
-@media (max-width: 1024px) { .rail-top { align-items: center; width: 100%; } }
 
 /* ---------- účet ---------- */
 .me-btn { width: 100%; border: 1px solid transparent; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit; transition: background var(--t) var(--ease), border-color var(--t) var(--ease); }
@@ -76,8 +64,7 @@ i.prod, .sw.prod { background: #D9CFC6; }
 .ucet-barva:hover { transform: scale(1.08); }
 .ucet-barva[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--sw); }
 :root[data-density="compact"] { --gap: 12px; --pad: 16px; }
-:root[data-density="compact"] .nav-item { height: 34px; }
-:root[data-density="compact"] .rail { gap: var(--s-4); }
+
 :root[data-density="compact"] .main { padding-top: var(--s-5); }
 :root[data-font="s"] body { zoom: .92; }
 :root[data-font="l"] body { zoom: 1.1; }
@@ -104,8 +91,6 @@ i.prod, .sw.prod { background: #D9CFC6; }
 [data-theme="dark"] .ct-emo, [data-theme="dark"] .th2 .th-emo { background: #3A251C; color: #F7A483; }
 [data-theme="dark"] .th2 .th-emo.is-angry { background: #3D1F1C; color: #F29A90; }
 [data-theme="dark"] .cd-e { color: #F7A483; }
-
-
 
 /* Člen týmu jako profilovka místo jména (Jakub 18. 12.) */
 .osoba { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; overflow: hidden; vertical-align: -5px; background: var(--lilac-100, #FFEDE0); color: var(--lilac-700, #B84328); font: 750 10.5px/1 var(--font-text); box-shadow: 0 0 0 1.5px var(--sheet); }

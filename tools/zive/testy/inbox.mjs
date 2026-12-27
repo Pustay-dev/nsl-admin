@@ -183,8 +183,8 @@ export const testy = {
     const t = await open({ route: 'inbox/' + KROK, wait: 1500 }); await t.page.locator('.rt-ed').first().click(); await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(300);
     ok(t.page.url().includes(KROK), 'skočil jinam: ' + t.page.url()); eq(await t.page.evaluate(() => !!document.activeElement.closest('.rt-ed')), false, 'pole má pořád kurzor');
     await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(300); ok(t.page.url().includes(KROK), 'druhé Esc otevřelo jiného zákazníka');
-    await t.page.setViewportSize({ width: 1366, height: 768 }); await t.page.waitForTimeout(400); await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(500);
-    ok(await t.page.locator('.inbox-list').isVisible() && !(await t.page.locator('.conv').count()), '1366 px: Esc má ukázat seznam, ne jiného zákazníka');
+    await t.page.setViewportSize({ width: 1080, height: 768 }); await t.page.waitForTimeout(400); await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(500);
+    ok(await t.page.locator('.inbox-list').isVisible() && !(await t.page.locator('.conv').count()), '1080 px: Esc má ukázat seznam, ne jiného zákazníka');
     await t.page.locator('.thread').first().focus(); await t.page.keyboard.press('Tab'); ok((await t.page.evaluate(() => getComputedStyle(document.querySelectorAll('.thread')[1]).boxShadow)) !== 'none', 'v seznamu není vidět, kde jsem');
   },
   'telefon: poznámka týmu je vidět u zprávy i v potvrzení': async ({ open, ok }) => {

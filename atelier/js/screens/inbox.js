@@ -210,7 +210,7 @@ const zpetHtml = (e, druh, id) => (e.prev != null && !e.sending && !e.busy ? `<p
 
 // New message in the thread: allowed when nothing is pending, being sent or waiting for manual review.
 const canCompose = (m, ks) => WRITES && data.supportCompose && m.stav !== 'drafting' && m.email && !ks.some(k => ['pending', 'approved', 'sending', 'failed', 'needs_review'].includes(k.stav));
-function newForm(m, key = '', conv = null) {
+function newForm(m, key = '', conv = null, ukol = null) {
   // Mezitím přišla další zpráva: rozepsaný text se přestěhuje k ní, jinak by se s novou zprávou ztratil z obrazovky.
   if (conv) for (const i of conv.ids) { const x = nw()[i] || keptNew(i), ven = x?.body?.trim() && !x.busy && odeslane(conv.ids).some(k => stejny(k.text, x.body) && (k.id === x.nejiste?.koncept || T(k.odeslano || k.vytvoreno) > (x.at || 0))); if (ven) { delete nw()[i]; unkeepNew(i); } } // už odešla (i z jiného okna)
   const stara = conv && !nw()[m.id]?.body?.trim() && conv.ids.find(i => i !== m.id && nw()[i]?.body?.trim() && !nw()[i].busy);
@@ -219,17 +219,19 @@ function newForm(m, key = '', conv = null) {
   const u = f.busy ? null : keptNew(m.id); // přepsalo ho jiné okno: platí novější
   if (u && u.at > (f.at || 0)) { if (u.body !== f.body && f.body.trim()) f.prev = f.body; Object.assign(f, { body: u.body, subject: u.subject || f.subject, nejiste: u.nejiste || f.nejiste, at: u.at }); }
   const zb = conv && !f.busy ? zbytekHtml(conv, m.id, 'new', f.body) : '';
+  if (ukol) f.open = true; // v Práci po jedné je pole rovnou otevřené
   if (!f.open) return `<div class="composer" data-el="nova-zprava">${zb}${conv && PHONE.matches ? tzTop(conv, '', m.id, false) : ''}${conv ? tzPlan(conv) : ''}<div class="row wrap-row composer-foot">${(conv && !PHONE.matches && tzBar(conv, '', m.id)) || `<span class="grow"></span>`}
     <button type="button" class="btn btn-primary" data-act="in-new" data-arg="${esc(m.id)}" data-k="in-new">${icon(f.body.trim() ? 'pencil' : 'plus', 18)}${f.body.trim() ? 'Pokračovat v rozepsané zprávě' : 'Napsat novou zprávu'}</button></div></div>`;
-  return `<form class="composer" data-submit="in-new-send" data-arg="${esc(m.id)}" data-key="${esc(key)}" data-el="nova-zprava">
-    <div class="subj-row"><input class="input input-sm" id="nw-subj" aria-label="Předmět" placeholder="Předmět" data-k="nw-subj" data-input="nw-subj" data-arg="${esc(m.id)}" value="${esc(f.subject)}" maxlength="300"></div>
+  if (ukol) ukol.odeslat = { k: 'nw-send', jde: !!f.body.trim() && !!f.subject.trim() && !f.busy && !tz(key).busy, bezi: f.busy === 'send', co: '' };
+  return `<form class="composer" ${ukol ? 'id="uk-odp"' : ''} data-submit="in-new-send" data-arg="${esc(m.id)}" data-key="${esc(key)}" data-el="nova-zprava">
+    <div class="subj-row"${ukol && !ukol.jinak && f.subject.trim() ? ' hidden' : ''}><input class="input input-sm" id="nw-subj" aria-label="Předmět" placeholder="Předmět" data-k="nw-subj" data-input="nw-subj" data-arg="${esc(m.id)}" value="${esc(f.subject)}" maxlength="300"></div>
     ${m.email ? `<p class="muted small in-komu">Komu: <b>${esc(m.email)}</b></p>` : ''}${zb}${zpetHtml(f, 'new', m.id)}
-    ${conv && PHONE.matches ? tzTop(conv, '', m.id, !!f.body.trim()) : ''}
+    ${conv && (ukol ? ukol.jinak || tz(key).ask || !f.body.trim() : PHONE.matches) ? tzTop(conv, '', m.id, !!f.body.trim()) : ''}
     ${editor('nw-body', f.body, `data-input="nw-body" data-arg="${esc(m.id)}" maxlength="8000"`, 'Zpráva zákazníkovi na ' + (m.email || ''))}
     ${conv ? tzPlan(conv) : ''}
-    <div class="row wrap-row composer-foot">${(conv && !PHONE.matches && tzBar(conv, '', m.id)) || '<span class="grow"></span>'}
+    ${ukol ? '' : `<div class="row wrap-row composer-foot">${(conv && !PHONE.matches && tzBar(conv, '', m.id)) || '<span class="grow"></span>'}
       <button type="button" class="btn btn-quiet" data-act="in-new-x" data-arg="${esc(m.id)}" ${f.busy ? 'disabled' : ''}>${f.body.trim() ? 'Odložit' : 'Zrušit'}</button>
-      <button class="btn btn-primary" data-k="nw-send" ${f.body.trim() && f.subject.trim() && !f.busy && !(conv && tz(conv.key).busy) ? '' : 'disabled'} ${f.busy ? 'aria-busy="true"' : ''}>${icon('send', 18)}${f.busy === 'send' ? 'Odesílám…' : 'Odeslat'}</button></div>
+      <button class="btn btn-primary" data-k="nw-send" ${f.body.trim() && f.subject.trim() && !f.busy && !(conv && tz(conv.key).busy) ? '' : 'disabled'} ${f.busy ? 'aria-busy="true"' : ''}>${icon('send', 18)}${f.busy === 'send' ? 'Odesílám…' : 'Odeslat'}</button></div>`}
   </form>`;
 }
 
@@ -325,11 +327,11 @@ async function runPlan(key) {
 const planList = key => { const t = (ui.f.inTz || {})[key]; const ks = (t?.kroky || []).filter(x => x.on && x.state !== 'done'); return ks.length ? `<p>Nejdřív se provede:</p><ul>${ks.map(p => `<li>${esc(KROK[p.typ] || p.typ)}${p.cislo ? ' · ' + esc(p.cislo) : ''}</li>`).join('')}</ul>${ks.filter(p => p.typ === 'zmena_adresy').map(p => varovani(p.cislo)).join('')}` : ''; };
 
 // One conversation: all messages of the person in time order, Tužka's drafts, one composer for the newest open message.
-function conversation(id, all) {
+function conversation(id, all, ukol = null) {
   const c = convOf(all, id) || { key: id, ids: [id], msgs: [{ id }], open: [], objednavky: [], sessions: [], email: null, od: '' };
   const res = c.ids.map(i => zprava(i));
   const ms = res.map(r => r.data).filter(Boolean).sort((a, b) => T(a.kdy) - T(b.kdy));
-  if (!ms.length) { const r = res[res.length - 1]; return r.status === 'loading' ? '<div class="conv"><div class="skeleton sk-block"></div></div>'
+  if (!ms.length) { const r = res[res.length - 1]; if (ukol) return { nic: r.status === 'loading' ? 'nacitam' : 'chyba' }; return r.status === 'loading' ? '<div class="conv"><div class="skeleton sk-block"></div></div>'
     : empty({ art: artSearch(), title: 'Zprávu se nepodařilo načíst', text: r.error?.message || (LIVE ? 'Zpráva s tímhle označením neexistuje.' : 'Tahle zpráva patří do ukázkových dat jiné obrazovky.'), action: '<a class="btn" href="#/inbox">Zpět na seznam</a>' }); }
   if (c.msgs[0].kdy) markSeen(c, all);
   // A message that did not load must not be answered blindly: no composer and no bulk "answered" until all are here.
@@ -348,10 +350,29 @@ function conversation(id, all) {
   const subjects = new Set(), note = noteBox(c, ms);
   const poznTel = note && PHONE.matches ? `<li class="in-pozn" data-el="poznamka-u-zpravy">${note}</li>` : '', uZpravy = c.open[0]?.id || last.id; // telefon: nahoře by byla o obrazovku výš, než kde se konverzace otevře
   let lastDay = '';
-  const timeline = ms.map(m => { const dk = den(m.kdy), dayLi = dk && dk !== lastDay ? `<li class="conv-day" data-el="den"><span>${esc(dk)}</span></li>` : ''; lastDay = dk || lastDay; const subj = (m.predmet || '').replace(/^(re|fwd?|aw):\s*/i, '').trim(), showSubj = ms.length > 1 && !subjects.has(subj); subjects.add(subj);
+  const radky = ms.map(m => { const dk = den(m.kdy), dayLi = dk && dk !== lastDay ? `<li class="conv-day" data-el="den"><span>${esc(dk)}</span></li>` : ''; lastDay = dk || lastDay; const subj = (m.predmet || '').replace(/^(re|fwd?|aw):\s*/i, '').trim(), showSubj = ms.length > 1 && !subjects.has(subj); subjects.add(subj);
     return `${dayLi}${showSubj ? `<li class="conv-sep muted tiny"><span>${esc(m.predmet || '(bez předmětu)')}${m.objednavka ? ' · ' + esc(m.objednavka) : ''}</span></li>` : ''}
       ${m.id === uZpravy ? poznTel : ''}${INTERNI.test(m.text_zakaznika || '') ? `<li class="conv-int" data-m="${esc(m.id)}" data-el="interni-zaznam"><details ${note ? '' : 'open'}><summary>${icon('pencil', 14)}Interní záznam · ${tShort(m.kdy)}</summary><p>${br(m.text_zakaznika.replace(INTERNI, ''))}</p></details>${files(m.prilohy, null, c.key)}</li>` : `<li class="msg" data-m="${esc(m.id)}"><div class="bubble">${br(m.text_zakaznika || '(prázdná zpráva)')}</div>${files(m.prilohy, null, c.key)}${m.prilohy_chyba ? `<p class="small in-pozor" role="note" data-el="prilohy-chyba">${icon('alert', 16)}<span>Přílohy téhle zprávy se nepodařilo načíst. <button type="button" class="link" data-act="in-reload">Zkusit znovu</button></span></p>` : ''}<div class="msg-meta"><span class="msg-av" aria-hidden="true">${esc(((m.od || 'Z').trim()[0] || 'Z').toUpperCase())}</span><b class="msg-who">${esc(m.od || 'Zákazník')}</b> · ${tShort(m.kdy)}${(m.prilohy || []).length ? ' · ' + count(m.prilohy.length, 'příloha', 'přílohy', 'příloh') : ''}${ms.length > 1 ? ' ' + msgBadge(m.stav) : ''}</div>${refLine(all, m.id)}</li>`}
-      ${(m.koncepty || []).map(k => (k === live ? '' : draftHtml(k, !!live))).join('')}`; }).join('');
+      ${(m.koncepty || []).map(k => (k === live ? '' : draftHtml(k, !!live))).join('')}`; }), timeline = radky.join('');
+  const nZmen = tz(c.key).kroky.filter(x => x.on && x.state !== 'done').length;
+  if (ukol && live) ukol.odeslat = { k: 'in-send', jde: !!e.body.trim() && !!e.subject.trim() && !e.sending && !tz(c.key).busy, bezi: e.sending, co: nZmen ? ` + ${count(nZmen, 'změna', 'změny', 'změn')}` : '' };
+  const odpoved = () => (live ? `<form class="composer" ${ukol ? 'id="uk-odp"' : ''} data-submit="in-approve" data-arg="${esc(liveMsg.id)}" data-draft="${esc(live.id)}" data-key="${esc(c.key)}" data-others="${esc(others.join(','))}" data-el="schvaleni-odpovedi">
+      <div class="subj-row"${ukol && !ukol.jinak && e.subject.trim() ? ' hidden' : ''}><input class="input input-sm" id="in-subj" aria-label="Předmět" placeholder="Předmět" data-k="in-subj" data-input="in-subj" data-arg="${esc(live.id)}" value="${esc(e.subject)}" maxlength="300"></div>
+      ${novejsi.length ? `<p class="small in-pozor" role="note" data-el="novejsi-zprava">${icon('alert', 16)}<span>Po tomhle konceptu přišla ještě novější zpráva (${tShort(novejsi[novejsi.length - 1].kdy)}). Ověřte, že odpověď platí i${NB}na ni.</span></p>` : ''}
+      ${zbytekHtml(c, live.id, 'edit', e.body)}
+      ${e.restored ? `<p class="muted small in-kept">Rozepsaná verze z tohoto zařízení. <button type="button" class="link" data-act="in-unkeep" data-arg="${esc(live.id)}">Vrátit koncept od Tužky</button></p>` : zpetHtml(e, 'edit', live.id)}
+      ${(ukol ? ukol.jinak || tz(c.key).ask : PHONE.matches) ? tzTop(c, live.id, last.id, !!e.body.trim()) : ''}
+      ${editor('in-body', e.body, `data-input="in-body" data-arg="${esc(live.id)}" maxlength="8000"`, 'Odpověď zákazníkovi')}
+      ${(live.akce || []).filter(a => a.stav === 'proposed').length ? `<fieldset class="rv-checks"><legend class="sr">Navržené akce</legend>${live.akce.filter(a => a.stav === 'proposed').map(a => `<label class="check"><input type="checkbox" data-change="in-action" data-draft="${esc(live.id)}" data-arg="${esc(a.id)}" ${e.actions.includes(a.id) ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span>${esc(AKCE[a.druh] || a.druh)}${akceCastka(a)}</span></label>`).join('')}</fieldset>` : ''}
+      ${data.supportUpload && (e.files.length || e.busy) ? `<div class="att-pick">${files(e.files, live.id)}${e.busy ? '<span class="muted small">Nahrávám…</span>' : ''}</div>` : ''}
+      ${tzPlan(c)}
+      ${ukol ? '' : `<div class="row composer-foot">${data.supportUpload ? `<label class="btn btn-icon foot-att${e.busy ? ' is-busy' : ''}" title="Přiložit obrázek" aria-label="Přiložit obrázek">${icon('plus', 18)}<input class="sr" type="file" accept="image/*,application/pdf" multiple data-change="in-file" data-draft="${esc(live.id)}" ${e.busy || e.sending || e.files.length >= 5 ? 'disabled' : ''}></label>` : ''}${PHONE.matches ? '' : tzBar(c, live.id, last.id)}
+        <button class="btn btn-primary" data-k="in-send" ${others.length ? `title="Označí jako odpovězené i ${others.length} další nevyřízené zprávy konverzace"` : ''} ${e.body.trim() && e.subject.trim() && !e.sending && !tz(c.key).busy ? '' : 'disabled'} ${e.sending ? 'aria-busy="true"' : ''}>${icon('send', 18)}${e.sending ? 'Odesílám…' : 'Schválit a odeslat'}${nZmen ? ` + ${count(nZmen, 'změna', 'změny', 'změn')}` : ''}</button></div>`}
+    </form>` : complete && canCompose(last, allDrafts) ? newForm(last, c.key, c, ukol) : `<div class="composer" data-el="odpoved">
+      <div class="row wrap-row"><span class="muted small grow">${odchazi ? 'Odpověď odchází zákazníkovi, obvykle do minuty.' : !complete ? 'Odpovědět půjde, až se načtou všechny zprávy.' : selhalo ? 'Odeslání skončilo chybou. Podívejte se do schránky. Když tam odpověď je, dejte jen „Vyřízeno bez odpovědi“. Když tam není, napište zákazníkovi ze schránky a pak dejte totéž.' : pending ? 'Odpověď odchází až po schválení člověkem. Schválit a odeslat ji zatím jde jen v současném adminu.' : last.stav === 'drafting' ? 'Tužka právě píše koncept, objeví se tu sám.' : !last.email ? 'Zpráva nemá e-mail odesílatele, není kam odpovědět.' : 'Jen ke čtení.'}</span>
+        ${selhalo && complete && !odchazi && (c.email || last.email) ? `<a class="btn btn-primary" href="${esc(MAIL_SEARCH + encodeURIComponent(c.email || last.email))}" target="_blank" rel="noopener">${icon('mail', 18)}Otevřít ve schránce</a>` : pending && complete && !odchazi ? `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/inbox" target="_blank" rel="noopener">Otevřít v${NB}současném adminu${icon('arrowR', 18)}</a>` : ''}</div>
+    </div>`);
+  if (ukol) return ukolHtml({ c, ms, res, radky, missing, complete, last, live, e, note, odpoved, openIds, ukol });
   return `<div class="conv-wrap">
   <div class="conv" data-el="konverzace" data-scroll="conv-${esc(c.key)}">
     <header class="conv-head">
@@ -373,25 +394,34 @@ function conversation(id, all) {
   </div>
   <div class="conv-side" data-el="odpoved-a-zakaznik">
   ${custCard(c)}
-    ${live ? `<form class="composer" data-submit="in-approve" data-arg="${esc(liveMsg.id)}" data-draft="${esc(live.id)}" data-key="${esc(c.key)}" data-others="${esc(others.join(','))}" data-el="schvaleni-odpovedi">
-      <div class="subj-row"><input class="input input-sm" id="in-subj" aria-label="Předmět" placeholder="Předmět" data-k="in-subj" data-input="in-subj" data-arg="${esc(live.id)}" value="${esc(e.subject)}" maxlength="300"></div>
-      ${novejsi.length ? `<p class="small in-pozor" role="note" data-el="novejsi-zprava">${icon('alert', 16)}<span>Po tomhle konceptu přišla ještě novější zpráva (${tShort(novejsi[novejsi.length - 1].kdy)}). Ověřte, že odpověď platí i${NB}na ni.</span></p>` : ''}
-      ${zbytekHtml(c, live.id, 'edit', e.body)}
-      ${e.restored ? `<p class="muted small in-kept">Rozepsaná verze z tohoto zařízení. <button type="button" class="link" data-act="in-unkeep" data-arg="${esc(live.id)}">Vrátit koncept od Tužky</button></p>` : zpetHtml(e, 'edit', live.id)}
-      ${PHONE.matches ? tzTop(c, live.id, last.id, !!e.body.trim()) : ''}
-      ${editor('in-body', e.body, `data-input="in-body" data-arg="${esc(live.id)}" maxlength="8000"`, 'Odpověď zákazníkovi')}
-      ${(live.akce || []).filter(a => a.stav === 'proposed').length ? `<fieldset class="rv-checks"><legend class="sr">Navržené akce</legend>${live.akce.filter(a => a.stav === 'proposed').map(a => `<label class="check"><input type="checkbox" data-change="in-action" data-draft="${esc(live.id)}" data-arg="${esc(a.id)}" ${e.actions.includes(a.id) ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span>${esc(AKCE[a.druh] || a.druh)}${akceCastka(a)}</span></label>`).join('')}</fieldset>` : ''}
-      ${data.supportUpload && (e.files.length || e.busy) ? `<div class="att-pick">${files(e.files, live.id)}${e.busy ? '<span class="muted small">Nahrávám…</span>' : ''}</div>` : ''}
-      ${tzPlan(c)}
-      <div class="row composer-foot">${data.supportUpload ? `<label class="btn btn-icon foot-att${e.busy ? ' is-busy' : ''}" title="Přiložit obrázek" aria-label="Přiložit obrázek">${icon('plus', 18)}<input class="sr" type="file" accept="image/*,application/pdf" multiple data-change="in-file" data-draft="${esc(live.id)}" ${e.busy || e.sending || e.files.length >= 5 ? 'disabled' : ''}></label>` : ''}${PHONE.matches ? '' : tzBar(c, live.id, last.id)}
-        <button class="btn btn-primary" data-k="in-send" ${others.length ? `title="Označí jako odpovězené i ${others.length} další nevyřízené zprávy konverzace"` : ''} ${e.body.trim() && e.subject.trim() && !e.sending && !tz(c.key).busy ? '' : 'disabled'} ${e.sending ? 'aria-busy="true"' : ''}>${icon('send', 18)}${e.sending ? 'Odesílám…' : 'Schválit a odeslat'}${(() => { const n = tz(c.key).kroky.filter(x => x.on && x.state !== 'done').length; return n ? ` + ${count(n, 'změna', 'změny', 'změn')}` : ''; })()}</button></div>
-    </form>` : complete && canCompose(last, allDrafts) ? newForm(last, c.key, c) : `<div class="composer" data-el="odpoved">
-      <div class="row wrap-row"><span class="muted small grow">${odchazi ? 'Odpověď odchází zákazníkovi, obvykle do minuty.' : !complete ? 'Odpovědět půjde, až se načtou všechny zprávy.' : selhalo ? 'Odeslání skončilo chybou. Podívejte se do schránky. Když tam odpověď je, dejte jen „Vyřízeno bez odpovědi“. Když tam není, napište zákazníkovi ze schránky a pak dejte totéž.' : pending ? 'Odpověď odchází až po schválení člověkem. Schválit a odeslat ji zatím jde jen v současném adminu.' : last.stav === 'drafting' ? 'Tužka právě píše koncept, objeví se tu sám.' : !last.email ? 'Zpráva nemá e-mail odesílatele, není kam odpovědět.' : 'Jen ke čtení.'}</span>
-        ${selhalo && complete && !odchazi && (c.email || last.email) ? `<a class="btn btn-primary" href="${esc(MAIL_SEARCH + encodeURIComponent(c.email || last.email))}" target="_blank" rel="noopener">${icon('mail', 18)}Otevřít ve schránce</a>` : pending && complete && !odchazi ? `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/inbox" target="_blank" rel="noopener">Otevřít v${NB}současném adminu${icon('arrowR', 18)}</a>` : ''}</div>
-    </div>`}
+    ${odpoved()}
   </div>
   </div>`;
 }
+
+// Jedna zpráva jako úkol v Práci (js/screens/prace.js): vlevo co zákazník napsal, vpravo odpověď, dole dvě tlačítka.
+// Formulář, pojistky i odeslání jsou stejné jako na stránce Zprávy, jen jinak rozložené.
+function ukolHtml({ c, ms, res, radky, missing, complete, last, live, e, note, odpoved, openIds, ukol }) {
+  const k = data.customer ? use('cust:' + c.key, () => data.customer({ email: c.email, orders: c.objednavky, sessions: c.sessions })).data : null, here = new Set(c.objednavky.map(digits)), pmOn = PM.enabled();
+  const obrazy = (k?.objednavky || []).filter(o => here.has(digits(o.cislo))).flatMap(o => o.polozky.map(i => ({ o, i }))).slice(0, 4);
+  const od = Math.max(0, ms.findIndex(m => openIds.includes(m.id))), starsi = radky.slice(0, od).join(''), cekaji = radky.slice(od).join('');
+  const predmet = String(last.predmet || '').replace(/^((re|fwd?|aw):\s*)+/i, '').trim(), telo = odpoved(), s = ukol.odeslat, lzeHotovo = WRITES && complete && data.supportSetStatus && openIds.some(x => ['new', 'awaiting_approval', 'needs_review'].includes(c.msgs.find(m => m.id === x)?.stav));
+  return { c, html: `<div class="uk-okno" data-scroll="uk-${esc(c.key)}">
+    <div class="vec vlevo">
+      <div class="radek">${obrazy.map(({ o, i }) => `<button type="button" class="uk-th" ${pmOn ? PM.attrs(i, o, c.key, c.ids.join(',')) : `data-act="in-light" data-arg="${esc(i.preview || i.thumb || '')}"`} title="${esc([i.styl, PROD[i.stav] || i.stav].filter(Boolean).join(' · '))}" aria-label="Portrét ${esc(i.kod || o.cislo)}">${img(i.thumb, 'Portrét ' + o.cislo)}</button>`).join('')}
+        <div class="grow"><h2>${esc(c.od || last.od || c.email || 'Zákazník')}</h2><p class="slabe">${[predmet && esc(predmet), ...c.objednavky.map(o => `<a class="link" href="#/objednavky/${digits(o)}">${esc(o)}</a>`)].filter(Boolean).join(' · ') || esc(c.email || '')}</p></div></div>
+      ${note}${c.objednavky.length ? adresaTodo(c.objednavky) : ''}
+      ${starsi ? `<details class="uk-starsi" data-otevreno="ukStarsi"${ui.f.ukStarsi ? ' open' : ''}><summary>${icon('chevR', 18)}Co jste si psali dřív</summary><ol class="msgs">${starsi}</ol></details>` : ''}
+      <ol class="msgs" aria-label="Na co se čeká">${cekaji}${missing ? `<li class="conv-new"><span class="small">${res.some(r => r.status === 'loading') ? 'Načítám další zprávy…' : 'Část zpráv se nepodařilo načíst. Odpovědět půjde, až budou všechny.'}</span> <button type="button" class="btn btn-sm" data-act="in-reload">Obnovit</button></li>` : ''}</ol>
+    </div>
+    <div class="vec odp">${telo}</div></div>`,
+  jinak: `${data.supportUpload && live ? `<label class="tl ne maly">${icon('plus', 18)}Přiložit obrázek<input class="sr" type="file" accept="image/*,application/pdf" multiple data-change="in-file" data-draft="${esc(live.id)}" ${e.busy || e.sending || e.files.length >= 5 ? 'disabled' : ''}></label>` : ''}
+    ${lzeHotovo ? `<button type="button" class="tl ne maly" data-act="in-answered" data-arg="${esc(openIds.join(','))}" data-el="oznacit-odpovezene">${icon('check', 18)}Vyřízeno bez odpovědi</button>` : ''}
+    <a class="tl ne maly" href="#/inbox/${esc(last.id)}">${icon('chat', 18)}Celá konverzace</a>`,
+  odeslat: s ? `<button class="tl ano" form="uk-odp" data-k="${s.k}" ${s.jde ? '' : 'disabled'} ${s.bezi ? 'aria-busy="true"' : ''}>${s.bezi ? 'Odesílám…' : 'Odeslat odpověď'}${s.co}<kbd>2</kbd></button>` : '' };
+}
+export const ukol = (id, all, jinak) => conversation(id, all, { jinak });
+export const naRade = c => ceka(c);
 
 // Sama otevřená konverzace zůstává, i když mezitím přijde naléhavější: nesmí se vyměnit člověku pod rukama.
 function prvni(all) {
@@ -409,6 +439,7 @@ function dalsi(id, o = 1, jenCeka = true) {
 }
 // Po vyřízení rovnou další. Jen když se člověk pořád dívá na tu, kterou vyřídil, a jede Nevyřízené; adresa se nahradí, Zpět vede na seznam.
 function poVyrizeni(id, dal, text) {
+  if (adresa().scr === 'prace') { dal = null; dispatchEvent(new CustomEvent('nk:vyrizeno', { detail: convOf(peek('inbox') || [], id)?.key || id })); } // Práce si další úkol vybere sama
   const a = adresa(), c = convOf(peek('inbox') || [], id), tady = a.scr === 'inbox' && !a.panel && view() === 'open' && (!a.id || (c?.ids || [id]).includes(a.id));
   toast(tady ? `${text} ${dal ? `Další: ${dal.od || dal.email || 'bez jména'}.` : 'Nic dalšího nečeká.'}` : text, { ico: 'send' });
   if (tady) { if (!a.id) ui.f.inAuto = dal?.last.id || null; else location.replace(dal ? '#/inbox/' + dal.last.id : '#/inbox'); }
@@ -428,7 +459,7 @@ export async function schval(msg, id, subject, body, akce) {
   }
 }
 const videl = new Set(); // koncepty, které měl člověk na telefonu na obrazovce (tlačítko Odeslat je dole vidět pořád, dopis ne)
-const naDopis = box => { const ed = box?.querySelector('form.composer .rt-ed'), f = ed?.closest('form'); if (ed && ed.getBoundingClientRect().top < innerHeight - 160) videl.add(f.dataset.draft || f.dataset.arg); };
+export const naDopis = box => { const ed = box?.querySelector('form.composer .rt-ed'), f = ed?.closest('form'); if (ed && ed.getBoundingClientRect().top < innerHeight - 160) videl.add(f.dataset.draft || f.dataset.arg); };
 let predem = null; // konverzace načtená dopředu
 let shownConv = null; // conversation on screen after the last render: on a phone it slides in once, not on every re-render
 export default {
@@ -546,7 +577,7 @@ export default {
       if (t.sending) { toast('Odpověď se právě odesílá, Tužka ji teď nepřepíše.', { ico: 'alert' }); return; }
       if (!t.ask) { // first click only shows the optional instruction field; kurzor hned do něj, jinak se pokyn napíše do dopisu zákazníkovi
         const psal = !!document.activeElement?.closest?.('.rt-ed'); t.ask = true; set({});
-        if (psal || !matchMedia('(pointer: coarse)').matches) setTimeout(() => document.querySelector('.page.inbox [data-input="tz-note"]')?.focus(), 0);
+        if (psal || !matchMedia('(pointer: coarse)').matches) setTimeout(() => document.querySelector(':is(.page.inbox,.ukol) [data-input="tz-note"]')?.focus(), 0);
         return;
       }
       t.busy = true; set({});
@@ -582,7 +613,7 @@ export default {
       if (tuzkaPise(key)) return;
       if (e.busy) { toast('Počkejte, až se nahrají přílohy.', { ico: 'alert' }); return; } // otherwise the reply leaves without (some) attachments
       const pole = nevyplneno(e.body, e.actions); if (pole.length) { toast(`V textu zůstalo nevyplněné ${pole[0]}. Doplňte ho, nebo smažte.`, { tone: 'warn', ico: 'alert', ms: 7000 }); return; }
-      if (PHONE.matches && !videl.has(id)) { videl.add(id); const box = form.closest('.inbox-conv'); if (box) box.scrollTop += form.getBoundingClientRect().top - (box.querySelector('.conv-head')?.offsetHeight || 0) - 8; toast('Tady je odpověď. Zkontrolujte ji a odešlete.', { ico: 'eye', ms: 3000 }); return; }
+      if (PHONE.matches && !videl.has(id)) { videl.add(id); const box = form.closest('.inbox-conv,.uk-okno'); if (box) box.scrollTop += form.getBoundingClientRect().top - (box.querySelector('.conv-head')?.offsetHeight || 0) - 8; toast('Tady je odpověď. Zkontrolujte ji a odešlete.', { ico: 'eye', ms: 3000 }); return; }
       const m = zprava(msg).data, to = m?.email || 'zákazníkovi', others = (form.dataset.others || '').split(',').filter(Boolean);
       const nazev = a => (AKCE[a.druh] || a.druh) + akceCastka(a), navrzene = (m?.koncepty || []).find(k => k.id === id)?.akce?.filter(a => a.stav === 'proposed') || [], ano = navrzene.filter(a => e.actions.includes(a.id)), ne = navrzene.filter(a => !e.actions.includes(a.id));
       const subject = e.subject.trim(), body = e.body.trim(), actions = [...e.actions], files = [...e.files], pred = snimek(e, key); // zmrazeno před potvrzením

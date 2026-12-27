@@ -26,7 +26,7 @@ function detail(id) {
     <p class="ink2">${esc(sv.note)}</p>
     <div class="mini-stats"><div><span class="mini-v">${String(Math.round(uptime(id) * 10) / 10).replace('.', ',')}${NB}%</span><span class="muted small">dní bez potíží</span></div><div><span class="mini-v">${lat(sv.latency)}</span><span class="muted small">odezva</span></div><div><span class="mini-v">${inc.length}</span><span class="muted small">${plural(inc.length, 'incident', 'incidenty', 'incidentů')} / 30 dní</span></div></div>
     <div><p class="section-title">Posledních 30 dní</p>${bars(id)}<div class="uptime-axis muted tiny"><span>před 30 dny</span><span>dnes</span></div></div>
-    <div><p class="section-title">Historie</p>${inc.length ? `<ol class="timeline">${inc.map(i => `<li class="tl ${i.resolved ? 'k-done' : 'k-return'}"><div class="t">${when(i.started, n)}${i.resolved ? ' · vyřešeno za ' + Math.round((i.resolved - i.started) / 6e4) + NB + 'min' : ' · trvá'}</div><div class="x"><b>${esc(i.title)}</b></div><p class="muted small">${esc(i.text)}</p></li>`).join('')}</ol>` : '<p class="muted small">Žádné potíže za posledních 30 dní.</p>'}</div>`;
+    <div><p class="section-title">Historie</p>${inc.length ? `<ol class="timeline">${inc.map(i => `<li class="krok ${i.resolved ? 'k-done' : 'k-return'}"><div class="t">${when(i.started, n)}${i.resolved ? ' · vyřešeno za ' + Math.round((i.resolved - i.started) / 6e4) + NB + 'min' : ' · trvá'}</div><div class="x"><b>${esc(i.title)}</b></div><p class="muted small">${esc(i.text)}</p></li>`).join('')}</ol>` : '<p class="muted small">Žádné potíže za posledních 30 dní.</p>'}</div>`;
   const open = inc.find(i => !i.resolved);
   return drawer({ el: 'detail-sluzby', label: sv.name, title: `<div class="row">${icon(sv.icon, 22)}<h2>${esc(sv.name)}</h2></div>`, body, close: '#/provoz',
     foot: open ? `<button type="button" class="btn btn-primary" data-act="resolve-inc" data-arg="${open.id}">${icon('check', 18)}Označit jako vyřešené</button>` : '' });
@@ -49,7 +49,7 @@ export default {
           <span class="badge ${x.status === 'ok' ? 'ok' : x.status}">${LEVEL[x.status]}</span></a>`).join('')}</div></section>
       <div class="ops-cols">
         <section class="card" aria-labelledby="h-inc" data-el="incidenty"><div class="card-head"><h2 id="h-inc">Incidenty</h2><span class="meta">${open.length ? count(open.length, 'otevřený', 'otevřené', 'otevřených') : 'nic otevřeného'}</span></div>
-          <ol class="timeline">${[...open, ...past].map(i => `<li class="tl ${i.resolved ? 'k-done' : 'k-return'}"><div class="t">${when(i.started, n)} · ${esc(store.service(i.service).name)}${i.resolved ? '' : ' · <b class="warn-t">trvá</b>'}</div>
+          <ol class="timeline">${[...open, ...past].map(i => `<li class="krok ${i.resolved ? 'k-done' : 'k-return'}"><div class="t">${when(i.started, n)} · ${esc(store.service(i.service).name)}${i.resolved ? '' : ' · <b class="warn-t">trvá</b>'}</div>
             <div class="x"><b>${esc(i.title)}</b></div><p class="muted small">${esc(i.text)}</p>
             ${i.resolved ? '' : `<button type="button" class="btn btn-sm inc-btn" data-act="resolve-inc" data-arg="${i.id}">${icon('check', 16)}Vyřešeno</button>`}</li>`).join('')}</ol></section>
         <section class="card" aria-labelledby="h-log" data-el="kontroly"><div class="card-head"><h2 id="h-log">Kontroly</h2><span class="meta">automaticky každých 15 min</span></div>

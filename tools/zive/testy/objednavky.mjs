@@ -10,11 +10,11 @@ const otevri = async (open, o = {}) => { const t = await open({ route: 'objednav
   if (/\d{4}/.test(o.route || '')) { await t.page.waitForSelector('[data-el^="adresa"]', { timeout: 20000 }); await t.page.waitForTimeout(300); } // detail je celý, tlačítka se už nepřekreslují
   return t; };
 const pad = async t => { let n = 0; await t.page.route('**/functions/v1/atelier-*', r => { if (r.request().method() === 'OPTIONS') return r.fallback(); n++; return r.abort(); }); return () => n; };
-const radky = t => t.page.$$eval('tr.click b', l => l.map(x => x.textContent));
+const radky = t => t.page.$$eval('.ob-karta', l => l.map(x => x.textContent.match(/#\d+/)?.[0]));
 
 export const testy = {
   'hledání najde číslo, jméno, telefon, e-mail i kód portrétu': async ({ open, ok, eq }) => {
-    const t = await otevri(open); await ceka(t, 'tr.click');
+    const t = await otevri(open); await ceka(t, '.ob-karta');
     const hledej = async q => { await t.page.fill('[data-k="orders-q"]', q); await t.page.waitForTimeout(300); return radky(t); };
     for (const q of ['#3451', '3451', ' # 3451 ']) eq((await hledej(q))[0], '#3451', 'číslo ' + q);
     ok((await hledej('dolezalova eva')).includes('#3485'), 'jméno bez diakritiky a obráceně');
@@ -25,13 +25,13 @@ export const testy = {
     await hledej('xyzxyz'); ok(/nesedí žádná/.test(await text(t, '.orders .empty')), 'prázdný výsledek řekne co dál');
   },
   'hledání mimo zapnutý filtr objednávku neschová a Enter ji otevře': async ({ open, ok }) => {
-    const t = await otevri(open, { route: 'objednavky/s/blocked' }); await ceka(t, 'tr.click');
+    const t = await otevri(open, { route: 'objednavky/s/blocked' }); await ceka(t, '.ob-karta');
     await t.page.fill('[data-k="orders-q"]', '3440'); await ceka(t, '.o-jinde');
     await t.page.press('[data-k="orders-q"]', 'Enter'); await ceka(t, '[data-el="kde-je"]');
     ok(/#3440/.test(await text(t, '.drawer-head')), 'otevřela se jiná objednávka');
   },
   'detail hned ukáže, kde portrét je, i když server odpovídá pomalu': async ({ open, ok }) => {
-    const t = await otevri(open, { delay: { admin_order_recipient: 6000, admin_support_list: 6000 } }); await ceka(t, 'tr.click');
+    const t = await otevri(open, { delay: { admin_order_recipient: 6000, admin_support_list: 6000 } }); await ceka(t, '.ob-karta');
     const t0 = Date.now(); await t.page.evaluate(() => { location.hash = '#/objednavky/3440'; }); await ceka(t, '[data-el="kde-je"]');
     ok(Date.now() - t0 < 4500, 'trvalo ' + (Date.now() - t0) + ' ms');
     ok(/600 000 150/.test(await text(t, '.o-facts')), 'telefon');
@@ -156,9 +156,9 @@ export const testy = {
     const m = await otevri(open, { device: 'iPhone SE', route: 'objednavky/3485' }); await m.page.tap('[data-k="o-addr-edit"]'); await m.page.waitForTimeout(400); ok(await zaber(m, '[data-el="zmena-adresy"]'), 'adresa mimo záběr'); ok(await m.page.evaluate(() => !document.activeElement.matches('input')), 'na telefonu se otevřela klávesnice');
   },
   'telefon: dvě objednávky na první obrazovce, žádost o úpravu jen jednou': async ({ open, ok, eq }) => {
-    const t = await otevri(open, { device: 'iPhone 15 Pro' }); await ceka(t, 'tr.click');
-    const { r, nav } = await t.page.evaluate(() => ({ r: [...document.querySelectorAll('tr.click')].slice(0, 2).map(e => e.getBoundingClientRect().bottom), nav: innerHeight - 90 })); ok(r[1] <= nav, `druhá končí na ${r[1]}, menu začíná na ${nav}`);
-    eq(await t.page.evaluate(() => [...document.querySelectorAll('tr.click')].map(e => [...e.querySelectorAll('.badge')].filter(b => /Žádost/.test(b.textContent) && b.getBoundingClientRect().width).length).filter(n => n > 1).length), 0, 'dvojité štítky');
+    const t = await otevri(open, { device: 'iPhone 15 Pro' }); await ceka(t, '.ob-karta');
+    const { r, nav } = await t.page.evaluate(() => ({ r: [...document.querySelectorAll('.ob-karta')].slice(0, 2).map(e => e.getBoundingClientRect().bottom), nav: innerHeight - 90 })); ok(r[1] <= nav, `druhá končí na ${r[1]}, menu začíná na ${nav}`);
+    eq(await t.page.evaluate(() => [...document.querySelectorAll('.ob-karta')].map(e => [...e.querySelectorAll('.badge')].filter(b => /Žádost/.test(b.textContent) && b.getBoundingClientRect().width).length).filter(n => n > 1).length), 0, 'dvojité štítky');
     const cip = () => t.page.evaluate(() => { const c = document.querySelector('.status-chips'), a = c.querySelector('[aria-pressed="true"]').getBoundingClientRect(); return [Math.round(c.scrollLeft), a.left >= 0 && a.right <= innerWidth]; });
     await t.go('dnes'); await t.go('objednavky/s/submitted'); eq((await cip())[1], true, 'zapnutý filtr je za okrajem');
   },
@@ -168,8 +168,8 @@ export const testy = {
     ok(await t.page.waitForFunction(() => /#\/inbox/.test(location.hash), null, { timeout: 5000 }).catch(() => 0), 'e-mail nic neudělal');
   },
   'telefon: všechny stavy a tlačítka na displeji a na palec': async ({ open, eq }) => {
-    const t = await otevri(open, { device: 'iPhone SE' }); await ceka(t, 'tr.click');
+    const t = await otevri(open, { device: 'iPhone SE' }); await ceka(t, '.ob-karta');
     const male = sel => t.page.evaluate(s => [...document.querySelectorAll(s)].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.height < 43.5 || r.width < 43.5 || r.right > innerWidth + 1 || r.left < -1); }).map(e => e.className + ' ' + e.textContent.trim().slice(0, 20)), sel);
-    eq(await male('.orders button:not(.chip), .orders a, .orders input'), [], 'seznam'); // stavy jsou v posuvném řádku, ty za okraj smějí await t.go('objednavky/3440', 900); eq(await male('.drawer button:not(.pcode), .drawer .btn, .o-facts a'), [], 'detail');
+    eq(await male('.orders button:not(.chip), .orders a:not(.row-link), .orders .ob-karta, .orders input'), [], 'seznam'); // stavy jsou v posuvném řádku, ty za okraj smějí await t.go('objednavky/3440', 900); eq(await male('.drawer button:not(.pcode), .drawer .btn, .o-facts a'), [], 'detail');
   },
 };

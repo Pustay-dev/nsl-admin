@@ -41,6 +41,12 @@ function proc(x) {
   const d = dnu(x.gls_at || x.submitted_at); // u českých zásilek Shopify často nedostane nic, i když balík dorazil: ukázat ano, ale mezi váznoucí nepočítat
   return d >= DNI.ceka ? { v: 3, slabe: true, proc: `Číslo má ${dny(d)}, ale GLS o balíku nic nehlásí`, delat: 'Ověřte stav přímo u GLS, klikněte na číslo.' } : null;
 }
+// Pro Práci: balíky, které opravdu váznou (ne ty dávno staré bez čísla) a nikdo je ještě nezapsal do Hoří.
+export function kReseni(rows, zapsane) {
+  const zna = new Set((zapsane || []).map(u => normName(u.order_name).toLowerCase()));
+  return (rows || []).filter(x => x.name && !zna.has(String(x.name).toLowerCase())).map(x => ({ x, p: vazne(x) })).filter(y => y.p && y.p.v <= 1).sort((a, b) => a.p.v - b.p.v);
+}
+export const sledovani = x => (x.numbers?.length ? glsUrl(x.numbers, x.country, cleanZip(x.zip_now || x.zip)) : '');
 const TONE = { bez: 'warn', ceka: 'neutral', cesta: 'info', problem: 'bad', doruceno: 'ok' };
 const st = () => (ui.f.gls ||= { b: '', q: '', v: 'zasilky', kolik: 60 });
 // Živý stav u GLS: číslo + PSČ bez mezery (Jakub 17. 12.) = GLS rovnou ukáže podrobnou historii přepravy.

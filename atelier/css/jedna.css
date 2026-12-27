@@ -1,0 +1,186 @@
+/* Jedna po druhé (Jakub 27. 12. 2026, vybral z tří podob): celý admin v jedné podobě.
+   Každý druh práce má svou barvu přes celou plochu, tlačítka mají tloušťku a dají se zmáčknout, oranžová patří jen hlavní akci.
+   Načítá se poslední: proměnné tady přebarví i starší stránky. Barvu plochy (data-pole) a režim (data-rezim) nastavuje js/pole.js. */
+@font-face { font-family: "Nunito"; font-style: normal; font-weight: 200 1000; font-display: swap; src: url(../fonts/nunito-latin-ext-var.woff2) format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Nunito"; font-style: normal; font-weight: 200 1000; font-display: swap; src: url(../fonts/nunito-latin-var.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+/* ---------- barvy ploch ---------- */
+:root { --pole: #241a3d; }
+:root[data-pole="portret"] { --pole: #4a1f33; }
+:root[data-pole="zprava"] { --pole: #134a5a; }
+:root[data-pole="zasilka"] { --pole: #38307a; }
+:root[data-pole="adresa"] { --pole: #3f4f17; }
+:root[data-pole="tisk"] { --pole: #8c3216; }
+:root[data-pole="hori"] { --pole: #7d1a34; }
+:root[data-pole="obj"] { --pole: #1d2b44; }
+:root[data-pole="firma"] { --pole: #123f36; }
+
+:root, :root[data-theme="dark"], :root[data-accent] {
+  color-scheme: dark;
+  --zluta: #ffd34d; --na-zlute: #2a1220; --hlavni: #ea653f; --hlavni-spod: #a83d1e; --inkoust: #2a1220;
+  --paper: var(--pole);
+  --sheet: color-mix(in srgb, var(--pole) 89%, #fff);
+  --mist: color-mix(in srgb, var(--pole) 83%, #fff);
+  --mist-2: color-mix(in srgb, var(--pole) 76%, #fff);
+  --lilac-50: color-mix(in srgb, var(--pole) 87%, #fff);
+  --lilac-100: color-mix(in srgb, var(--pole) 80%, #fff);
+  --lilac-200: color-mix(in srgb, var(--pole) 68%, #fff);
+  --lilac-300: color-mix(in srgb, var(--pole) 45%, #fff);
+  --lilac-400: var(--zluta); --lilac-600: var(--zluta); --lilac-700: var(--zluta);
+  --brand: var(--zluta); --brand-dark: var(--zluta);
+  --ink: #fff;
+  --ink-2: color-mix(in srgb, #fff 88%, var(--pole));
+  --ink-3: color-mix(in srgb, #fff 84%, var(--pole));
+  --line: color-mix(in srgb, var(--pole) 84%, #fff);
+  --line-2: color-mix(in srgb, var(--pole) 72%, #fff);
+  --on-accent: var(--na-zlute);
+  --ok: #8df0bd; --ok-soft: rgb(0 0 0 / .26); --ok-dot: #5fe0a0;
+  --warn: #ffd34d; --warn-soft: rgb(0 0 0 / .26); --warn-dot: #ffd34d;
+  --bad: #ffb9ad; --bad-soft: rgb(0 0 0 / .3); --bad-dot: #ff8a75;
+  --info: #b9d4ff; --info-soft: rgb(0 0 0 / .26); --info-dot: #8fb8ff;
+  --tone-lilac: rgb(255 255 255 / .2); --tone-mint: rgb(255 255 255 / .2); --tone-peach: rgb(255 255 255 / .2);
+  --s1: 0 5px 0 rgb(0 0 0 / .18); --s1-hover: 0 5px 0 rgb(0 0 0 / .24); --s2: 0 10px 0 rgb(0 0 0 / .28);
+  --ring: 0 0 0 4px var(--zluta);
+  --r-chip: 12px; --r-ctl: 16px; --r-card: 22px; --r-hero: 28px;
+  --font-display: "Nunito", system-ui, sans-serif; --font-text: "Nunito", system-ui, sans-serif;
+  --content: 1180px; --fs-12: 13px; --fs-13: 14px; --rail: 0px; --spod: calc(86px + env(safe-area-inset-bottom));
+}
+html { scrollbar-gutter: auto; scrollbar-color: rgb(255 255 255 / .3) transparent; background: var(--pole); }
+body, :root[data-theme="dark"] body { background: var(--pole); color: #fff; font: 700 16px/1.45 var(--font-text); letter-spacing: 0; transition: background-color .35s; }
+:root[data-font="s"] body { font-size: 15px; } :root[data-font="l"] body { font-size: 18px; }
+::selection { background: var(--zluta); color: var(--na-zlute); }
+:focus-visible { outline: 4px solid var(--zluta); outline-offset: 3px; box-shadow: none; }
+h1, .page-head h1, .gate-card h1 { font: 900 clamp(30px, 5vw, 46px)/1.05 var(--font-display); letter-spacing: -.02em; text-wrap: balance; }
+h2 { font: 900 clamp(20px, 2.4vw, 25px)/1.15 var(--font-display); letter-spacing: -.01em; }
+h3, h4 { font-weight: 900; letter-spacing: 0; }
+b, strong { font-weight: 900; }
+.muted, .small, .tiny { font-weight: 600; letter-spacing: 0; }
+.lede { font-weight: 600; font-size: 17px; }
+
+/* ---------- tlačítka, která se dají zmáčknout ---------- */
+.tl { --b: #fff; --s: rgb(0 0 0 / .3); --t: var(--inkoust); min-height: 60px; padding: 8px 24px; border: 0; border-radius: 18px; background: var(--b); color: var(--t); font: 900 19px/1.15 var(--font-text); box-shadow: 0 6px 0 var(--s); transition: transform .08s, box-shadow .08s; display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-align: center; text-decoration: none; cursor: pointer; }
+.tl:active:not(:disabled) { transform: translateY(6px); box-shadow: 0 0 0 var(--s); }
+.tl.ano { --b: var(--hlavni); --s: var(--hlavni-spod); --t: #fff; }
+.tl.ne { --b: rgb(255 255 255 / .16); --s: rgb(0 0 0 / .28); --t: #fff; }
+.tl.maly { min-height: 50px; padding: 6px 18px; font-size: 17px; border-radius: 16px; box-shadow: 0 4px 0 var(--s); }
+.tl.maly:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 0 0 var(--s); }
+.tl:disabled { opacity: .55; cursor: default; }
+.tl[aria-pressed="true"], .tl[aria-checked="true"] { --b: var(--zluta); --t: var(--na-zlute); }
+.tl kbd { font: 800 13px/1.3 var(--font-text); opacity: .65; border: 2px solid currentColor; border-radius: 7px; padding: 1px 7px; background: none; color: inherit; box-shadow: none; }
+@media (max-width: 820px), (pointer: coarse) { .tl kbd, .btn kbd { display: none; } }
+
+.btn, .main .btn, .dialog .btn, .drawer .btn { min-height: 46px; height: auto; padding: 6px 18px; border: 0; border-radius: 16px; font-weight: 800; font-size: 16px; letter-spacing: 0; background: rgb(255 255 255 / .16); color: #fff; box-shadow: 0 4px 0 rgb(0 0 0 / .26); transition: transform .08s, box-shadow .08s, background-color .15s; }
+.main .btn:not(.btn-primary):not(.btn-quiet) { background: rgb(255 255 255 / .16); }
+.main .btn:not(.btn-primary):not(.btn-quiet):hover, .btn:hover { background: rgb(255 255 255 / .22); }
+.btn:active:not(:disabled), .main .btn:active:not(:disabled), .dialog .btn:active:not(:disabled), .drawer .btn:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 0 0 rgb(0 0 0 / .26); }
+.btn-primary, .main .btn-primary, .dialog .btn-primary, .drawer .btn-primary, .btn-primary:hover, .main .btn-primary:hover { background: #fff; color: var(--inkoust); box-shadow: 0 4px 0 rgb(0 0 0 / .3); }
+.btn-primary .i, .btn-primary kbd { color: inherit; }
+.btn-danger, .dialog .btn-danger, .main .btn-danger, .btn-danger:hover { background: #ff8a75; color: var(--inkoust); }
+.btn-quiet, .main .btn-quiet, .dialog .btn-quiet, .drawer .btn-quiet, .main .page-head .btn-quiet { background: transparent; box-shadow: none; }
+.btn-quiet:hover, .main .btn-quiet:hover { background: rgb(255 255 255 / .12); }
+.btn-sm, .main .btn-sm, .dialog .btn-sm, .drawer .btn-sm { min-height: 42px; padding: 4px 14px; font-size: 15px; border-radius: 14px; }
+.btn-lg, .main .btn-lg { min-height: 56px; font-size: 18px; border-radius: 18px; }
+.btn-icon, .main .btn-icon, .dialog .btn-icon, .drawer .btn-icon { padding: 0; min-width: 46px; width: 46px; }
+.btn:disabled, .main .btn:disabled { opacity: .5; box-shadow: none; }
+.main .page-head .btn:not(.btn-primary) { background: rgb(255 255 255 / .14); color: #fff; }
+
+/* ---------- prvky ---------- */
+.main .card, .card { background: rgb(255 255 255 / .09); border: 0; border-radius: 24px; box-shadow: 0 5px 0 rgb(0 0 0 / .16); }
+.card .card { box-shadow: none; }
+.main .input, .main .textarea, .main .select, .input, .textarea, .select { min-height: 48px; background: rgb(0 0 0 / .24); color: #fff; border: 2px solid transparent; border-radius: 16px; font-weight: 700; font-size: 16px; }
+.main .input:hover, .main .textarea:hover, .main .select:hover { background: rgb(0 0 0 / .3); }
+.main .input:focus-visible, .main .textarea:focus-visible, .main .select:focus-visible, .input:focus-visible, .textarea:focus-visible { background: rgb(0 0 0 / .34); border-color: var(--zluta); outline: 0; box-shadow: none; }
+::placeholder { color: rgb(255 255 255 / .68); opacity: 1; }
+option { background: var(--sheet); color: #fff; }
+.chip, .main .chip { min-height: 42px; border: 0; border-radius: 14px; background: rgb(255 255 255 / .12); color: #fff; font-weight: 800; box-shadow: 0 3px 0 rgb(0 0 0 / .2); }
+.main .chip:not([aria-pressed="true"]) { background: rgb(255 255 255 / .12); }
+.chip[aria-pressed="true"], .chip[aria-checked="true"], .main .chip[aria-pressed="true"], .ib-strip .chip.is-current { background: var(--zluta); color: var(--na-zlute); }
+.chip .n, .main .chip .n { color: inherit; opacity: .82; }
+.main .seg, .seg { background: rgb(0 0 0 / .24); border-radius: 16px; border: 0; }
+.seg button { font-weight: 800; border-radius: 12px; }
+.main .seg button[aria-pressed="true"], .seg button[aria-pressed="true"], .page.inbox .seg button[aria-pressed="true"] { background: #fff; color: var(--inkoust); box-shadow: none; }
+.main .seg button[aria-pressed="true"] :is(.muted, .n) { color: inherit; opacity: .75; }
+.check .box { border-radius: 9px; border: 3px solid #fff; background: transparent; }
+.check input:checked + .box { background: var(--zluta); border-color: var(--zluta); color: var(--na-zlute); }
+.badge { border-radius: 10px; font-weight: 800; background: rgb(0 0 0 / .26); }
+.badge.neutral { color: #fff; }
+.link { font-weight: 800; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; color: #fff; }
+.note { border: 0; border-radius: 18px; background: rgb(0 0 0 / .24); }
+.main .table td { border-bottom-color: rgb(255 255 255 / .1); }
+.main .table tr.click:hover td, .main .table tr:hover td { background: rgb(255 255 255 / .05); }
+.progress { background: rgb(255 255 255 / .18); border-radius: 9px; }
+.skeleton { background: rgb(255 255 255 / .1); border-radius: 20px; }
+/* na žluté se píše tmavě */
+.cm.mine .cm-b, .cm.mine .cm-b a, .vp-btn, .chat-dict.is-on, .in-tagx, .cust-act.is-main, .cust-act.is-main:hover, .fin-kpi.is-accent, .fin-kpi.is-accent :is(.muted, .fin-delta), .vd-send, .vd-r.go, .fan-mark, .rv-mark, .vd-tick, .seg-new, .pz-n, .zv-drop-ico, .zv-arr, .cd-cam, .pull-ind.is-armed { color: var(--na-zlute); }
+.vd-tick, .fan-mark, .rv-mark { background: var(--zluta); }
+.page-tabs { background: rgb(0 0 0 / .22); border-radius: 18px; padding: 5px; margin-left: max(0px, (100% - var(--content)) / 2); }
+.page-tabs a { min-height: 46px; border-radius: 14px; font-weight: 800; font-size: 16px; color: #fff; }
+.page-tabs a[aria-current="page"] { background: #fff; color: var(--inkoust); }
+.page-tabs a[aria-current="page"] b { color: inherit; }
+
+/* ---------- vrstvy ---------- */
+.layer-back { background: rgb(0 0 0 / .5); }
+.dialog, .drawer, .palette { background: var(--sheet); color: #fff; border: 0; box-shadow: 0 12px 0 rgb(0 0 0 / .3); }
+.dialog, .palette { border-radius: 28px; }
+.dialog h2 { font-size: 26px; }
+.dialog .foot .btn { flex: 1 1 auto; min-height: 54px; font-size: 18px; }
+.dialog .foot .btn-primary { background: var(--hlavni); color: #fff; box-shadow: 0 5px 0 var(--hlavni-spod); }
+.toast, :root[data-theme="dark"] .toast { background: #fff; color: var(--inkoust); border-radius: 18px; box-shadow: 0 6px 0 rgb(0 0 0 / .3); font-weight: 800; }
+.toast .btn, .toast .btn .i { background: rgb(42 18 32 / .1); color: var(--inkoust); box-shadow: none; }
+.toast.bad, .toast.warn { background: var(--zluta); }
+.toast .i { color: inherit; }
+.toasts { left: 50%; transform: translateX(-50%); bottom: calc(var(--spod) + 14px); align-items: center; max-width: calc(100vw - 32px); }
+[data-rezim="ukol"] .toasts { bottom: auto; top: 76px; }
+
+/* ---------- kostra: nahoře logo a hledání, dole tři místa ---------- */
+.shell { display: flex; flex-direction: column; min-height: 100dvh; }
+.shell > .topbar { display: flex; align-items: center; gap: 8px; position: static; background: none; border: 0; box-shadow: none; padding: 14px 20px 0; max-width: calc(var(--content) + 40px); width: 100%; margin: 0 auto; min-height: 60px; backdrop-filter: none; }
+.topbar .brand { margin-right: auto; }
+.topbar .logo-img { height: 30px; width: auto; }
+.topbar .btn-icon { box-shadow: none; background: transparent; }
+.shell > .main { flex: 1; width: 100%; padding: 22px 20px calc(var(--spod) + 28px); }
+.spod { position: fixed; inset: auto 0 0; z-index: 30; display: flex; justify-content: center; gap: 8px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); background: var(--pole); transition: background-color .35s; }
+.spod::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: rgb(255 255 255 / .14); }
+.spod a { flex: 0 1 190px; min-width: 0; min-height: 60px; border-radius: 18px; color: rgb(255 255 255 / .8); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font: 800 14px/1.1 var(--font-text); text-decoration: none; position: relative; transition: transform .08s; }
+.spod a:active { transform: scale(.96); }
+.spod a[aria-current] { background: rgb(255 255 255 / .16); color: #fff; }
+.spod .i { width: 26px; height: 26px; stroke-width: 2.4; }
+.spod b { position: absolute; top: 5px; left: calc(50% + 8px); min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: grid; place-items: center; background: var(--zluta); color: var(--na-zlute); font: 900 13px/1 var(--font-text); box-shadow: 0 0 0 3px var(--pole); }
+.nahled-pruh { background: rgb(0 0 0 / .22); border-radius: 16px; font-weight: 600; max-width: var(--content); margin: 0 auto 18px; }
+/* práce po jedné: nic jiného na obrazovce není */
+[data-rezim="ukol"] :is(.spod, .topbar, .nahled-pruh) { display: none; }
+[data-rezim="ukol"] .shell > .main { padding: 0; }
+@media (max-width: 640px) {
+  .shell > .topbar { padding: 10px 16px 0; }
+  .shell > .main { padding: 14px 16px calc(var(--spod) + 20px); }
+}
+@media print { .spod { display: none; } }
+
+/* ---------- starší stránky na barevné ploše ---------- */
+.main .fin-kpi.is-accent { background: var(--zluta); color: var(--na-zlute); } .main .fin-kpi.is-accent :is(.kpi-label, .kpi-sub, .kpi-value, .kpi-value *) { color: var(--na-zlute); }
+.main .seg button { color: #fff; } .main .seg button :is(.muted, .n) { color: inherit; opacity: .85; }
+.av { font-size: 12px !important; } .av-toggle[aria-pressed="false"] { opacity: .75; }
+.badge, .main .badge { font-size: 13px; }
+kbd { background: rgb(0 0 0 / .25); color: inherit; border: 0; font-size: 12px; }
+.chip[aria-pressed="true"] .n, .main .chip[aria-pressed="true"] .n { opacity: 1; }
+.main .seg button[aria-pressed="true"] .badge { background: var(--inkoust); color: #fff; }
+.osoba, .th-n { font-size: 12px !important; color: #fff !important; } .main :is(.vd-n, .rt-btn, .tz-bar .btn, .cust-quick .chip) { color: #fff; }
+.main .cust-quick .chip { background: rgb(0 0 0 / .22) !important; }
+
+/* stránky, které vyplňují výšku okna: mezi horním pruhem a spodní lištou */
+:root { --vyska: calc(100dvh - 74px - 22px - var(--spod) - 14px); }
+body:has(.nahled-pruh) { --vyska: calc(100dvh - 74px - 22px - 62px - var(--spod) - 14px); }
+.main .chat { max-width: var(--content); margin-inline: auto; width: 100%; }
+@media (min-width: 641px) {
+  .main .chat, :root[data-font] .main .chat { height: var(--vyska); }
+  .main .inbox .inbox-card { height: calc(var(--vyska) - 66px); min-height: 440px; }
+  :root .main .tuzka .tz-card, :root[data-font] .main .tuzka .tz-card { height: calc(var(--vyska) - 84px); min-height: 400px; }
+  .main .zed:not(.fs) { height: calc(var(--vyska) + 14px); }
+}
+@media (max-width: 640px) { .main .zed:not(.fs) { height: calc(100dvh - 74px - var(--spod)); } }
+.ct { position: relative; }
+.nav-count { flex: none; margin-left: auto; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; display: inline-grid; place-items: center; font: 900 13px/1 var(--font-text); font-variant-numeric: tabular-nums; background: var(--zluta); color: var(--na-zlute); }
+ .ct-emo { background: rgb(0 0 0 / .24); color: #fff; }
+.main .jede:is(.kal-d, .kal-key) { background: color-mix(in srgb, #5fe0a0 42%, var(--pole)); color: #fff; }
+.main .nejede:is(.kal-d, .kal-key) { background: #ff8a75; color: var(--inkoust); }
+.main .omezene:is(.kal-d, .kal-key) { background: var(--zluta); color: var(--na-zlute); }

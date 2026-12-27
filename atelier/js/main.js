@@ -3,8 +3,10 @@ import * as store from './store.js';
 import { ui, set, onUi, toast, undoToast, dismiss, settle, confirmHtml, renderToasts, ukvapene } from './ui.js';
 import { esc, czTypo, norm } from './format.js';
 import { icon } from './icons.js';
-import { brand, account, accountIcon, setLook, act as ucetAct } from './ucet.js';
+import { brand, accountIcon, act as ucetAct } from './ucet.js';
 import { route as routeOf, go, openOrder } from './router.js';
+import prace, { pocet as praceCeka } from './screens/prace.js';
+import firma from './screens/firma.js';
 import dnes from './screens/dnes.js';
 import varka from './screens/varka.js';
 import varkaLive from './screens/varka-live.js';
@@ -30,7 +32,8 @@ import zalohy from './screens/zalohy.js';
 import navrhy from './screens/navrhy.js';
 import kalendar from './screens/kalendar.js';
 import { maybeAsk as pushAsk, initPush } from './push.js';
-import { tabbarHtml, moreHtml as moreSheet, menuScreen, act as mobileAct } from './mobile.js';
+import './cerstvy.js';
+import { nastav as nastavPole } from './pole.js';
 import { gateHtml, act as gateAct } from './screens/prihlaseni.js';
 import { auth, init as authInit, signIn, verifyTotp, signOut } from './auth.js';
 import { mode, data } from './data/index.js';
@@ -46,17 +49,16 @@ import { startTasksSync } from './tasks-sync.js';
 import './tray.js';
 import './pull.js'; // spodní panely na telefonu jako v iOS
 import { load as loadCountries, flags as countryFlags } from './zeme.js';
-import { settled as usageSettled, track as trackUse, chyba as zapisChybu, button as napadBtn, act as usageAct, PREVIEW } from './usage.js';
+import { settled as usageSettled, track as trackUse, chyba as zapisChybu, act as usageAct, PREVIEW } from './usage.js';
 
-const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat, mini, videa: videaQr, zalohy, navrhy, kalendar };
+const SCREENS = { prace, dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat, mini, videa: videaQr, zalohy, navrhy, kalendar };
 // In live modes the counts come from the live overview; sample counts would lie.
 const liveInbox = () => { const n = waitingCount(); if (n != null) return n; const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
-// Fulfilment (Jakub 18. 12.): sekce výroby a odbavení v jedné rozbalovací skupině, nově s Fulfilment 2.0 (tisk přes API).
-// Menu (Jakub 18. 12.): Dnes jen jako homepage pod logem, Tužka samostatně, všechny skupiny rozbalovací.
-const HOME = { id: 'dnes', label: 'Dnes', icon: 'sun', key: 'd' };
-// Menu podle skutečného používání (23. 12., měřeno z volání serveru za 2 dny): nahoře jen stránky, které tým otevírá denně.
-// Zbytek je pod „Další“ (sbalené). Pořadí hlídá denní úloha z tabulky private.admin_usage.
-// Menu 24. 12. (Jakub): krátké české názvy, pořadí podle práce (zpráva → kontrola → tisk → zásilka), skupiny vždy otevřené, jen málo používané pod „Další“.
+// Tři místa (Jakub 27. 12., podoba „Jedna po druhé“): Práce po jedné, Objednávky, Firma. Původní stránky mají stejné adresy:
+// seznamy práce jsou pod Prací, ostatní jsou dlaždice ve Firmě (NAV). Zkratky „g a písmeno“ a hledání vedou na všechny.
+const MISTA = [{ id: 'prace', label: 'Práce', icon: 'prace', key: 'h' }, { id: 'objednavky', label: 'Objednávky', icon: 'search', key: 'o' }, { id: 'firma', label: 'Firma', icon: 'firma', key: 'e' }];
+const HOME = { id: 'dnes', label: 'Přehled dne', icon: 'sun', key: 'd' };
+const MISTO = { objednavky: 'objednavky', zakaznici: 'objednavky', prace: 'prace', dnes: 'prace', inbox: 'prace', varka: 'prace', tisk: 'prace', gls: 'prace' };
 const NAV = [
   { group: 'Denně', items: [
     { id: 'inbox', label: 'Zprávy', icon: 'mail', key: 'i', count: () => (LIVE ? liveInbox() : store.unreadCount()) },
@@ -78,7 +80,7 @@ const NAV = [
     { id: 'finance', label: 'Peníze', icon: 'coins', key: 'f' },
     { id: 'kalendar', label: 'Kalendář', icon: 'calendar', key: 'j' },
   ] },
-  { group: 'Další', fold: true, closed: true, cls: 'nav-more', items: [
+  { group: 'Další', fold: true, closed: true, items: [
     { id: 'zpetna-vazba', label: 'Ohlasy', icon: 'star', tabs: [
       { id: 'zpetna-vazba', label: 'Recenze', icon: 'star', key: 'r', count: () => (LIVE ? peek('feedback')?.counts?.pending || 0 : 0) },
       { id: 'videa', label: 'Videa', icon: 'play', key: 'q', count: () => (LIVE ? peek('qr-videos')?.counts?.pending || 0 : 0) },
@@ -90,31 +92,17 @@ const NAV = [
     { id: 'zalohy', label: 'Zálohy webu', icon: 'undo', key: 'b' },
   ] },
 ];
-const foldKey = g => 'atelier.nav.' + g.group;
-const folded = g => { try { const v = localStorage.getItem(foldKey(g)); return v ? v === 'closed' : !!g.closed; } catch { return !!g.closed; } };
-const navGroup = (g, cur) => {
-  if (g.bare) return `<div class="nav-group nav-bare">${g.items.map(n => navItem(n, cur)).join('')}</div>`;
-  if (!g.fold) return `<div class="nav-group"><div class="nav-label">${g.group}</div>${g.items.map(n => navItem(n, cur)).join('')}</div>`;
-  const inside = g.items.some(n => flat(n).some(t => t.id === cur)), open = inside || !folded(g);
-  const sum = g.items.reduce((s, n) => s + (n.count?.() || 0), 0);
-  return `<div class="nav-group nav-fold${g.cls ? ' ' + g.cls : ''}${open ? ' is-open' : ''}"><button type="button" class="nav-label nav-fold-btn" data-act="nav-fold" data-arg="${esc(g.group)}" aria-expanded="${open}" ${inside ? 'aria-disabled="true" title="Otevřená sekce je uvnitř"' : ''}>${icon('chevR', 14)}<span>${g.group}</span>${!open && sum ? `<span class="nav-count">${sum}</span>` : ''}</button>${g.items.map(n => navItem(n, cur)).join('')}</div>`;
-};
 // Sloučené stránky (24. 12.): jedna položka menu, nahoře na stránce záložky. Adresy stránek zůstávají stejné.
 const flat = n => n.tabs || [n];
 const tabsOf = id => NAV.flatMap(g => g.items).find(n => n.tabs?.some(t => t.id === id))?.tabs || null;
 const tabStrip = id => { const ts = tabsOf(id); return ts ? `<nav class="page-tabs" aria-label="Části stránky" data-el="zalozky">${ts.map(t => { const c = t.count?.() || 0; return `<a href="#/${t.id}" ${t.id === id ? 'aria-current="page"' : ''}>${icon(t.icon, 16)}<span>${esc(t.label)}</span>${c ? `<b>${c}</b>` : ''}</a>`; }).join('')}</nav>` : ''; };
-const ALL = [HOME, ...NAV.flatMap(g => g.items.flatMap(flat))]; // HOME is not in the menu (logo opens it), but stays a screen + g d shortcut
+const ALL = [MISTA[0], MISTA[2], HOME, ...NAV.flatMap(g => g.items.flatMap(flat))];
+SCREENS.firma = SCREENS.menu = firma(NAV); // #/menu = stará adresa
 
 const route = () => routeOf(SCREENS);
 
-const navItem = (n, cur) => {
-  if (n.hidden) return '';
-  const c = n.tabs ? n.tabs.reduce((x, t) => x + (t.count?.() || 0), 0) : n.count?.() || 0, dot = n.dot?.(), on = cur === n.id || !!n.tabs?.some(t => t.id === cur);
-  return `<a class="nav-item" href="#/${n.id}" data-el="nav-${n.id}" title="${esc(n.label)}" ${on ? 'aria-current="page"' : ''}>${icon(n.icon)}<span>${esc(n.label)}</span>${c ? `<span class="nav-count" aria-label="${c} čeká">${c}</span>` : dot ? '<span class="nav-dot" aria-label="Pozor"></span>' : ''}</a>`;
-};
-
-const dark = () => document.documentElement.dataset.theme === 'dark';
-
+const mistoHtml = (n, cur) => { const c = n.id === 'prace' ? praceCeka() : 0, on = (MISTO[cur] || 'firma') === n.id;
+  return `<a href="#/${n.id}" data-el="misto-${n.id}" ${on ? 'aria-current="page"' : ''}>${icon(n.icon, 26)}<span>${n.label}</span>${c ? `<b aria-label="${c} čeká">${c > 99 ? '99+' : c}</b>` : ''}</a>`; };
 
 // Každý pop-up má vpravo nahoře jednoduchý křížek (Jakub 18. 12.); dialog bez vlastního ho dostane automaticky.
 function closeX(layer) {
@@ -125,30 +113,20 @@ function closeX(layer) {
   }
 }
 
-// Čtyři samostatné části: když se změní jen počet u Zpráv, překreslí se menu a rozdělaná práce na stránce zůstane, jak je.
+// Tři samostatné části: když se změní jen počet u Práce, překreslí se spodní lišta a rozdělaná práce na stránce zůstane, jak je.
 const KOSTRA = `<button type="button" class="skip" data-act="na-obsah">Přejít na obsah</button><div class="shell">
-    <nav class="rail" aria-label="Hlavní navigace" data-el="navigace" data-scroll="rail"></nav>
     <header class="topbar"></header>
     <main class="main" id="main" data-el="obsah" tabindex="-1"></main>
-  </div><div data-cast="podil"></div>`;
-const KDE = { rail: '.shell > .rail', top: '.shell > .topbar', main: '#main', podil: '[data-cast="podil"]' };
+    <nav class="spod" aria-label="Hlavní navigace" data-el="navigace"></nav>
+  </div>`;
+const KDE = { top: '.shell > .topbar', main: '#main', spod: '.shell > .spod' };
 function casti(r, body) {
-  const me = store.member(store.ME);
-  tabbarHtml(r, ALL); // kolečko na telefonu se kreslí samo mimo stránku
   return {
-    rail: `${brand()}
-      <div class="rail-top" data-el="ucet-a-hledani">
-        ${account(me)}
-        <button type="button" class="search-btn" data-act="palette" data-el="hledat" title="Hledat a příkazy (Ctrl K)">${icon('search', 18)}<span>Hledat</span><kbd>Ctrl K</kbd></button>
-      </div>
-      ${NAV.map(g => navGroup(g, r.id)).join('')}
-      <div class="nav-group nav-bare nav-foot">${napadBtn()}</div>`,
-    top: `${brand('top')}
-      <button type="button" class="btn btn-icon btn-quiet" data-act="palette" aria-label="Hledat a příkazy">${icon('search')}</button>
-      ${accountIcon()}
-      <button type="button" class="btn btn-icon btn-quiet" data-act="help" aria-label="Klávesové zkratky">${icon('keyboard')}</button>`,
+    spod: MISTA.map(n => mistoHtml(n, r.id)).join(''),
+    top: `${brand('top')}${profitPill()}
+      <button type="button" class="btn btn-icon btn-quiet" data-act="palette" data-el="hledat" title="Hledat a příkazy (Ctrl K)" aria-label="Hledat a příkazy">${icon('search')}</button>
+      ${accountIcon()}`,
     main: `${PREVIEW ? `<div class="nahled-pruh" data-el="zkusebni-verze">${icon('eye', 16)}<span><b>Zkušební verze</b><span class="m-hide">. Data jsou živá, změny se ukládají doopravdy.</span><span class="m-only">, živá data</span></span><a class="link" href="../atelier/">Běžný admin</a></div>` : ''}${LIVE && !CONNECTED.includes(r.id) ? `<div class="demo-banner" data-el="ukazkova-data">${icon('eye', 18)}<span>Tahle obrazovka zatím ukazuje <b>ukázková data</b>. Na živá data je napojeno: ${ALL.filter(n => CONNECTED.includes(n.id)).map(n => esc(n.label)).join(', ')}.</span></div>` : ''}${tabStrip(r.id)}${body}`,
-    podil: profitPill(),
   };
 }
 
@@ -159,14 +137,14 @@ function commands() {
   cmd.push(
     { g: 'Akce', label: 'Zeptat se Tužky', ico: 'spark', run: () => { go('tuzka'); setTimeout(() => document.querySelector('[data-k="tz-q"]')?.focus(), 30); } },
     { g: 'Akce', label: 'Zkontrolovat várku', ico: 'stack', hint: LIVE ? String(peek('overview')?.vyroba?.awaiting_qc ?? '') : store.batchQueue().length + ' čeká', run: () => go('varka') },
-    { g: 'Akce', label: 'Přidat úkol do týmového focusu', ico: 'plus', run: () => { go('dnes'); setTimeout(() => document.querySelector('[data-k="task-new"]')?.focus(), 30); } },
+    { g: 'Akce', label: 'Přidat úkol do týmového focusu', ico: 'plus', run: () => { go('firma'); setTimeout(() => document.querySelector('[data-k="task-new"]')?.focus(), 30); } },
     { g: 'Akce', label: 'Zkontrolovat všechny služby', ico: 'refresh', run: () => { go('provoz'); return SCREENS.provoz.act['run-checks'](); } },
     { g: 'Akce', label: 'Klávesové zkratky', ico: 'keyboard', hint: '?', run: () => set({ modal: { type: 'help' } }) },
     { g: 'Akce', label: 'Stáhnout finance jako CSV', ico: 'download', run: () => { go('finance'); return SCREENS.finance.act.csv(); } },
   );
   if (LIVE) return cmd; // objednávky a zprávy hledá hledat()
   cmd.push(
-    { g: 'Akce', label: 'Obnovit ukázková data', ico: 'refresh', run: () => { store.resetDemo(); toast('Ukázková data obnovena', { ico: 'refresh' }); go('dnes'); } },
+    { g: 'Akce', label: 'Obnovit ukázková data', ico: 'refresh', run: () => { store.resetDemo(); toast('Ukázková data obnovena', { ico: 'refresh' }); go('prace'); } },
   );
   s.orders.forEach(o => { const c = store.customer(o.customerId); cmd.push({ g: 'Objednávky', label: o.id + ' · ' + c.name, sub: o.subject.label, ico: 'box', hint: store.STATUS[o.status].label, run: () => go('objednavky/' + o.id) }); });
   s.customers.forEach(c => cmd.push({ g: 'Zákazníci', label: c.name, sub: c.email + ' ' + c.city, ico: 'people', hint: c.city, run: () => go('zakaznici/' + c.id) }));
@@ -256,8 +234,6 @@ const helpHtml = () => `<div class="layer-back" data-act="modal-cancel"></div>
     <div class="foot"><button type="button" class="btn btn-primary" data-act="modal-cancel" data-autofocus>Rozumím</button></div>
   </div>`;
 
-const moreHtml = () => moreSheet(NAV, navItem, route().id);
-SCREENS.menu = menuScreen(NAV, navItem); // Menu z kolečka = normální stránka (Jakub 18. 12.)
 
 // ---------- render ----------
 const app = document.getElementById('app'), layer = document.getElementById('layer');
@@ -289,7 +265,7 @@ function render() {
   const ce = a?.dataset?.rtEd != null ? caretGet(a) : null; // caret in a formatted mail editor
   document.querySelectorAll('[data-scroll]').forEach(el => { SCROLLS[el.dataset.scroll] = el.scrollTop; });
 
-  app.className = '';
+  app.className = ''; nastavPole(r.id, zkus(() => scr.pole?.(ctx), () => ''), scr.jeUkol?.(r));
   beginRender(); // what this render uses = what background refresh keeps fresh
   // Same markup as last time (e.g. only a dialog or the fullscreen picture closed): keep the DOM, no image reloads, no lag.
   const cast = casti(r, zkus(() => scr.render(ctx), spadla)), nova = !app._casti;
@@ -307,7 +283,7 @@ function render() {
   const m = ui.modal;
   const base = !m || m.over ? (r.o && r.id !== 'objednavky' ? zkus(() => orderDetail(r.o, '#/' + r.path), detailSpadl) : zkus(() => scr.layer?.(ctx) || '', detailSpadl)) : '';
   const baseKey = base ? 'd:' + r.id + '/' + r.params.join('/') + (r.o ? '?o=' + r.o : '') : '';
-  const layerHtml = base + (m ? (m.type === 'confirm' ? confirmHtml(m) : m.type === 'palette' ? paletteHtml() : m.type === 'help' ? helpHtml() : m.type === 'more' ? moreHtml() : m.html?.() || '') : '');
+  const layerHtml = base + (m ? (m.type === 'confirm' ? confirmHtml(m) : m.type === 'palette' ? paletteHtml() : m.type === 'help' ? helpHtml() : m.html?.() || '') : '');
   // Same panel re-rendered (data arrived, a picture got signed): no slide-in replay, and no DOM swap if nothing changed.
   const nextKey = m ? 'm:' + m.type : baseKey;
   if (layer._html !== layerHtml) { layer.classList.toggle('calm', !!baseKey && baseKey === lastBaseKey); layer.classList.toggle('calm-m', !!m && nextKey === lastLayerKey); const vrat = nextKey && nextKey === lastLayerKey ? zapamatuj(layer) : null; vymen(layer, layerHtml); layer._html = layerHtml; closeX(layer); vrat?.(); }
@@ -370,9 +346,6 @@ const GLOBAL = {
   help: () => set({ modal: { type: 'help' } }),
   napad: el => usageAct.napad(el, { screen: route().id }),
   'napad-send': () => usageAct['napad-send'](),
-  theme: () => { setLook({ theme: dark() ? 'light' : 'dark' }); set({}); },
-  more: () => set({ modal: { type: 'more' } }),
-  'nav-fold': el => { const g = NAV.find(x => x.group === el.dataset.arg); if (!g || el.getAttribute('aria-disabled') === 'true') return; try { localStorage.setItem(foldKey(g), folded(g) ? 'open' : 'closed'); } catch { /* private mode */ } set({}); },
   'modal-cancel': () => (ui.modal?.type === 'confirm' ? settle(false) : set({ modal: null })),
   'modal-ok': (el, e) => { if (!ukvapene(e)) settle(true); },
   'toast-undo': el => undoToast(el.dataset.arg),
@@ -382,7 +355,6 @@ const GLOBAL = {
   ...gateAct,
   'auth-out': () => signOut(),
   ...rtAct,
-  ...mobileAct,
   ...ucetAct,
   pcode: el => { const c = el.dataset.arg; (navigator.clipboard?.writeText(c) || Promise.reject()).then(() => toast('Kód ' + c + ' zkopírován', { ico: 'check', ms: 2000 }), () => toast('Kód portrétu: ' + c, { ms: 4000 })); },
   'pal-run': el => { const c = paletteResults()[Number(el.dataset.arg)]; set({ modal: null }); return c?.run(); },

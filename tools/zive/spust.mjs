@@ -1,16 +1,16 @@
-// Zkoušky živého režimu: node tools/zive/spust.mjs [oblast,oblast]   (běží na vymyšleném serveru, nic neposílá ven)
+// Zkoušky živého režimu: node tools/zive/spust.mjs [oblast,oblast] [část názvu|jiná část]   (běží na vymyšleném serveru, nic neposílá ven)
 // Každý soubor v testy/ exportuje `testy` = { 'co má platit': async ({ open, RpcError, ok, eq }) => { … } }.
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { open, closeBrowser, RpcError } from './server.mjs';
-const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'testy'), jen = process.argv[2]?.split(',');
+const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'testy'), jen = process.argv[2]?.split(','), nazev = process.argv[3] && new RegExp(process.argv[3], 'i');
 const ok = (v, msg) => { if (!v) throw new Error(msg || 'neplatí'); };
 const eq = (a, b, msg) => { const x = JSON.stringify(a), y = JSON.stringify(b); if (x !== y) throw new Error(`${msg || 'nesedí'}: je ${x}, má být ${y}`); };
 const queue = [];
 for (const f of readdirSync(DIR).filter(x => x.endsWith('.mjs')).sort()) {
   const area = f.replace('.mjs', ''); if (jen && !jen.includes(area)) continue;
-  for (const [name, fn] of Object.entries((await import(path.join(DIR, f))).testy)) queue.push({ area, name, fn });
+  for (const [name, fn] of Object.entries((await import(path.join(DIR, f))).testy)) if (!nazev || nazev.test(name)) queue.push({ area, name, fn });
 }
 const total = queue.length; let bad = 0; const t0 = Date.now();
 await Promise.all(Array.from({ length: 4 }, async () => {

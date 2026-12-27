@@ -222,6 +222,14 @@ async function openPrint(el) {
 // Row strip: every portrait of the order; a click opens it fullscreen.
 const strip = o => (o.nahledy || []).length ? `<div class="o-strip">${o.nahledy.map((n, k) => { const u = sig(n.thumb);
   return `<button type="button" class="o-th" data-act="o-print" data-arg="${esc(n.item)}" data-thumb="${esc(n.thumb || '')}" data-file="${n.file ? 1 : ''}" title="${esc(label(o) + ' · ' + (k + 1) + (n.styl ? ' · ' + n.styl : ''))}">${u ? `<img src="${esc(u)}" alt="" loading="lazy">` : `<span class="o-pv-empty">${icon('eye', 16)}</span>`}</button>`; }).join('')}</div>` : '';
+// Na kartě v seznamu jen první portrét a kolik jich je; ťuknutí na obrázek ho otevře celý, ostatní jsou v detailu.
+const prvni = o => { const n = (o.nahledy || [])[0], u = n && sig(n.thumb), k = o.polozek || (o.nahledy || []).length;
+  return n ? `<button type="button" class="o-th" data-act="o-print" data-arg="${esc(n.item)}" data-thumb="${esc(n.thumb || '')}" data-file="${n.file ? 1 : ''}" title="${esc(label(o) + (n.styl ? ' · ' + n.styl : ''))}" aria-label="Ukázat portrét ${esc(label(o))}">${u ? `<img src="${esc(u)}" alt="" loading="lazy">` : `<span class="o-pv-empty">${icon('eye', 16)}</span>`}${k > 1 ? `<b aria-label="${count(k, 'portrét', 'portréty', 'portrétů')}">${k}×</b>` : ''}</button>` : `<span class="o-th is-prazdny">${icon('image', 22)}</span>`; };
+// Cesta objednávky v pěti krocích. Ukazuje nejpomalejší portrét, aby neslibovala víc, než je pravda.
+const KROKY = ['Kontrola', 'Příprava', 'Tiskárna', 'Na cestě', 'Doma'], KROK_STAVU = { awaiting_qc: 0, queued: 1, preparing: 1, ready_to_print: 1, blocked: 1, nejasne: 2, submitted: 2 };
+const cesta = list => { const l = list.filter(x => x.s !== 'cancelled'); if (!l.length) return '';
+  const k = Math.min(...l.map(x => (x.s === 'fulfilled' ? (x.co === 'Doručeno' ? 4 : 3) : KROK_STAVU[x.s] ?? 1))), stoji = l.some(x => ['blocked', 'nejasne'].includes(x.s));
+  return `<div class="ob-cesta" role="img" aria-label="${k === 4 ? 'Doručeno' : `Krok ${k + 1} z 5: ${KROKY[k]}`}${stoji ? ', stojí' : ''}">${KROKY.map((n, i) => `<span class="${i < k || k === 4 ? 'je' : i === k ? (stoji ? 'stoji' : 'ted') : ''}"><i></i><small>${n}</small></span>`).join('')}</div>`; };
 // Order detail drawer. Also opened beside an Inbox conversation (close then goes back to the conversation).
 const znovu = `<button type="button" class="btn" data-act="o-reload">${icon('refresh', 18)}Zkusit znovu</button>`;
 // Kontakt: jméno, e-mail, telefon na jedno klepnutí. Stejný v rychlém i úplném detailu, aby nic neposkočilo.
@@ -238,7 +246,7 @@ function rychly(id, res, close) {
   const items = (o.nahledy || []).map(x => ({ stav: (o.stavy || []).length === 1 ? o.stavy[0] : null, hold: o.hold }));
   const kde = items.every(i => i.stav) ? kdeJe(null, items) : (o.stavy || []).flatMap(s => kdeJe(null, [{ stav: s }])).map(x => ({ ...x, n: 0, ...(x.s === 'cancelled' ? { veta: 'Část objednávky je zrušená.' } : {}) }));
   return drawer({ el: 'detail-objednavky', label: 'Objednávka ' + label(o), title: `<div class="row"><h2>${esc(label(o))}</h2>${stavBadge(mainState(o.stavy))}${flags(o)}</div>`, sub: `${count(o.polozek, 'portrét', 'portréty', 'portrétů')} · zaplaceno ${tShort(o.vytvoreno)}${chyba ? '' : ' · načítám podrobnosti…'}`,
-    body: `${kdeHtml(kde, o.zeme, label(o))}${chyba ? `<div class="note warn">${icon('alert', 18)}<p><b>Podrobnosti se nepodařilo načíst.</b> ${esc(res.error?.message || '')}</p></div>${znovu}` : ''}${kontakt(o, '')}${strip(o)}${chyba ? '' : '<div class="skeleton sk-block"></div>'}`, close });
+    cls: 'je-velky', body: `<div class="od"><div class="od-portrety">${strip(o)}</div><div class="od-vse">${cesta(kde)}${kdeHtml(kde, o.zeme, label(o))}${chyba ? `<div class="note warn">${icon('alert', 18)}<p><b>Podrobnosti se nepodařilo načíst.</b> ${esc(res.error?.message || '')}</p></div>${znovu}` : ''}${kontakt(o, '')}${chyba ? '' : '<div class="skeleton sk-block"></div>'}</div></div>`, close });
 }
 // Co se s objednávkou dělo: skládá se z toho, co opravdu víme (server samostatnou historii kroků neposílá).
 function prubeh(d, items) {
@@ -263,30 +271,33 @@ export function detail(id, close = '#/objednavky') {
   const name = o?.cislo || '#' + id, stitky = [...new Set(items.map(i => stavKusu(o, i)))];
   const hold = items.some(i => i.hold) || d.hold_shopify?.aktivni, reason = items.find(i => i.hold && i.duvod)?.duvod;
   const kontaktni = o && { ...o, telefon: o.adresa?.phone || (peek('orders') || []).find(x => x.id === o.shopify_id)?.telefon || null }, kroky = prubeh(d, items);
-  const body = `
-    ${kdeHtml(kdeJe(o, items), o?.zeme, name, !!o?.adresa?.stav_zasilek && !(d.nenacteno || []).includes('adresa') && !res.saved && !res.error)}
-    ${hold ? `<div class="note warn">${icon('pause', 18)}<p><b>Pozastaveno${d.hold_shopify?.refund ? ' kvůli vrácení peněz' : d.hold_shopify?.zruseno ? ' kvůli stornu' : ''}.</b> ${esc(DUVOD[reason] || reason || 'Do tisku nepůjde, dokud ji někdo neuvolní.')}</p></div>` : ''}
-    ${o?.poznamka_zakaznika ? `<div class="note">${icon('chat', 18)}<p><b>Poznámka zákazníka:</b> ${esc(o.poznamka_zakaznika)}</p></div>` : ''}
-    ${kontakt(kontaktni, (o?.relace || [])[0])}
-    ${o?.email || (o?.relace || []).length ? `<div class="row wrap-row" data-el="o-zakaznik-akce">${(o.relace || []).map((r, k, all) => `<a class="btn btn-sm" href="#/zakaznici/${esc(r)}">${icon('people', 16)}Účet zákazníka${all.length > 1 ? ' ' + (k + 1) : ''}</a>`).join('')}${o.email ? `<button type="button" class="btn btn-sm" data-act="o-mail" data-arg="${esc(o.email)}">${icon('chat', 16)}Zprávy se zákazníkem</button>` : ''}</div>` : ''}
-    ${adresa(o, id, (d.nenacteno || []).includes('adresa'))}
-    <div><p class="section-title">${count(items.length, 'portrét', 'portréty', 'portrétů')}</p>
-      <ul class="items">${items.map((i, k) => { const u = sig(i.thumb); return `<li class="item item-pv" data-el="polozka-${k}">
+  const polozka = (i, k) => { const u = sig(i.thumb); return `<li class="item item-pv" data-el="polozka-${k}">
         <button type="button" class="o-pv" data-act="o-print" data-arg="${esc(i.item || '')}" data-thumb="${esc(i.thumb || '')}" data-file="${i.tiskovy_soubor ? 1 : ''}" title="${i.tiskovy_soubor ? 'Otevřít tiskový soubor' : 'Tiskový soubor zatím není, otevře se náhled'}" ${i.item || i.thumb ? '' : 'disabled'}>${u ? `<img src="${esc(u)}" alt="Portrét ${esc(name)}" loading="lazy">` : `<span class="o-pv-empty">${icon('eye', 20)}</span>`}</button>
         <div class="item-txt"><div class="row wrap-row"><b>${esc(MATERIAL[i.material] || i.material || 'Portrét')}${i.rozmer_cm ? ' ' + esc(String(i.rozmer_cm).replace('x', ' × ')) + NB + 'cm' : ''}</b>${pcode(i.kod)}${stavKusu(o, i)}${i.platba && i.platba !== 'paid' ? `<span class="badge bad">${i.platba === 'refunded' ? 'Vráceno' : 'Platba zrušena'}</span>` : ''}</div>
         <div class="muted small">Kontrola: ${esc(QC[i.qc] || i.qc || '—')} · tiskový soubor ${i.tiskovy_soubor ? 'připraven' : 'chybí'}${i.revize > 1 ? ' · revize ' + i.revize : ''}${i.original_px && i.original_px !== 'x' ? ' · originál ' + esc(i.original_px.replace('x', ' × ')) + NB + 'px' : ''}</div>
         ${i.predano_tiskarne ? `<div class="muted small">Předáno tiskárně ${tShort(i.predano_tiskarne)} · ${i.gls ? 'GLS ' + esc(i.gls) : 'číslo GLS zatím není'}</div>` : ''}
         ${i.pozadavek_na_upravu ? `<div class="note">${icon('return', 18)}<p><b>Žádost o úpravu:</b> ${esc(i.pozadavek_na_upravu)}</p></div>` : ''}
-        ${i.duvod && !i.hold ? `<div class="muted small">Poznámka z kontroly: ${esc(DUVOD[i.duvod] || i.duvod)}</div>` : ''}</div></li>`; }).join('')}</ul></div>
-    <div><p class="section-title">Průběh</p><ol class="timeline">${kroky.map(e => `<li class="tl ${e.k || ''}"><div class="t">${tShort(e.kdy)}${e.kdo ? ' · ' + osoba(e.kdo) : ''}</div><div class="x">${esc(e.co)}</div></li>`).join('')}</ol></div>
+        ${i.duvod && !i.hold ? `<div class="muted small">Poznámka z kontroly: ${esc(DUVOD[i.duvod] || i.duvod)}</div>` : ''}</div></li>`; };
+  const kde = kdeJe(o, items);
+  const portrety = `<div class="od-portrety"><h3 class="sr">${count(items.length, 'portrét', 'portréty', 'portrétů')}</h3>
+      <ul class="items">${items.map(polozka).join('')}</ul></div>`;
+  const body = `<div class="od">${portrety}<div class="od-vse">
+    ${cesta(kde)}
+    ${kdeHtml(kde, o?.zeme, name, !!o?.adresa?.stav_zasilek && !(d.nenacteno || []).includes('adresa') && !res.saved && !res.error)}
+    ${hold ? `<div class="note warn">${icon('pause', 18)}<p><b>Pozastaveno${d.hold_shopify?.refund ? ' kvůli vrácení peněz' : d.hold_shopify?.zruseno ? ' kvůli stornu' : ''}.</b> ${esc(DUVOD[reason] || reason || 'Do tisku nepůjde, dokud ji někdo neuvolní.')}</p></div>` : ''}
+    ${o?.poznamka_zakaznika ? `<div class="note">${icon('chat', 18)}<p><b>Poznámka zákazníka:</b> ${esc(o.poznamka_zakaznika)}</p></div>` : ''}
+    ${kontakt(kontaktni, (o?.relace || [])[0])}
+    ${o?.email || (o?.relace || []).length ? `<div class="row wrap-row" data-el="o-zakaznik-akce">${(o.relace || []).map((r, k, all) => `<a class="btn btn-sm" href="#/zakaznici/${esc(r)}">${icon('people', 16)}Účet zákazníka${all.length > 1 ? ' ' + (k + 1) : ''}</a>`).join('')}${o.email ? `<button type="button" class="btn btn-sm" data-act="o-mail" data-arg="${esc(o.email)}">${icon('chat', 16)}Zprávy se zákazníkem</button>` : ''}</div>` : ''}
+    ${adresa(o, id, (d.nenacteno || []).includes('adresa'))}
+    <div><p class="section-title">Průběh</p><ol class="timeline">${kroky.map(e => `<li class="krok ${e.k || ''}"><div class="t">${tShort(e.kdy)}${e.kdo ? ' · ' + osoba(e.kdo) : ''}</div><div class="x">${esc(e.co)}</div></li>`).join('')}</ol></div>
     ${(d.shopify_sync || []).length ? `<div><p class="section-title">Zápis stavu do Shopify</p><ul class="mini">${d.shopify_sync.map(s => `<li><span class="dot ${s.stav === 'done' ? '' : s.stav === 'failed' ? 'bad' : 'warn'}"></span><span class="grow">${esc({ in_progress: 'Ve výrobě', handoff: 'Předáno dopravci', fulfil: 'Odesláno' }[s.akce] || s.akce)} · ${esc({ done: 'zapsáno', failed: 'selhalo', queued: 've frontě', leased: 'zapisuje se' }[s.stav] || s.stav)}${s.chyba ? ' · ' + esc(String(s.chyba).slice(0, 120)) : ''}</span><span class="muted tiny">${tShort(s.kdy)}</span></li>`).join('')}</ul></div>` : ''}
     ${(d.nenacteno || []).some(x => x !== 'adresa') ? `<p class="muted small">Nenačetlo se: ${esc(d.nenacteno.filter(x => x !== 'adresa').map(x => ({ 'zprávy': 'zprávy k objednávce', shopify: 'zápis stavu do Shopify' }[x] || x)).join(', '))}. <button type="button" class="link" data-act="o-reload">Zkusit znovu</button></p>` : ''}
     ${(d.zpravy || []).length ? `<div><p class="section-title">Zprávy k objednávce</p><ul class="mini">${d.zpravy.map(m => `<li>${icon(m.smer === 'out' ? 'send' : 'mail', 16)}<a class="link grow trunc" href="#/inbox/${esc(m.id)}">${esc(m.predmet || '(bez předmětu)')}</a><span class="muted tiny nowrap">${esc((MSG[m.stav] || [m.stav])[0])} · ${dShort(m.kdy)}</span></li>`).join('')}</ul></div>` : ''}
     ${kviktisk(o)}
-    ${zrusit(o, items, id)}`;
+    ${zrusit(o, items, id)}</div></div>`;
   const foot = `${data.invoice ? `<button type="button" class="btn" data-act="o-inv-open" data-arg="${esc(id)}" data-el="faktura-otevrit">${icon('download', 18)}Faktura</button>` : ''}<button type="button" class="btn" data-act="discuss" data-arg="Podívej se na objednávku ${esc(name)}. V jakém je stavu, co ji drží a co navrhuješ?">${icon('spark', 18)}<span><span class="m-hide">Probrat s${NB}</span>Tužk<span class="m-hide">ou</span><span class="m-only">a</span></span></button>
     ${o?.shopify_id ? `<a class="btn btn-primary" href="${SHOP_ADMIN}${esc(o.shopify_id)}" target="_blank" rel="noopener" data-k="o-shopify" aria-label="Otevřít v Shopify"><span><span class="m-hide">Otevřít v${NB}</span>Shopify</span>${icon('arrowR', 18)}</a>` : `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/orders" target="_blank" rel="noopener" data-k="o-step">Otevřít v${NB}současném adminu${icon('arrowR', 18)}</a>`}`;
-  return drawer({ el: 'detail-objednavky', label: 'Objednávka ' + name, title: `<div class="row">${o?.shopify_id ? `<h2><a class="link" href="${SHOP_ADMIN}${esc(o.shopify_id)}" target="_blank" rel="noopener" title="Otevřít v Shopify">${esc(name)}</a></h2>` : `<h2>${esc(name)}</h2>`}${stitky.length > 1 ? stavBadge(mainState(items.map(i => i.stav))) : stitky[0]}</div>`, sub: `${count(items.length, 'portrét', 'portréty', 'portrétů')} · zaplaceno ${tShort(o?.vytvoreno || items[0].vytvoreno)}${res.busy ? ' · obnovuji…' : ''}`, body, foot, close });
+  return drawer({ el: 'detail-objednavky', label: 'Objednávka ' + name, title: `<div class="row">${o?.shopify_id ? `<h2><a class="link" href="${SHOP_ADMIN}${esc(o.shopify_id)}" target="_blank" rel="noopener" title="Otevřít v Shopify">${esc(name)}</a></h2>` : `<h2>${esc(name)}</h2>`}${stitky.length > 1 ? stavBadge(mainState(items.map(i => i.stav))) : stitky[0]}</div>`, sub: `${o?.jmeno ? `<b>${esc(o.jmeno)}</b>, ` : ''}${count(items.length, 'portrét', 'portréty', 'portrétů')}, zaplaceno ${tShort(o?.vytvoreno || items[0].vytvoreno)}${res.busy ? ' · obnovuji…' : ''}`, body, foot, close, cls: 'je-velky' });
 }
 
 // Hledání: číslo s # i bez, kód portrétu, jméno v jakémkoli pořadí a bez diakritiky, e-mail, telefon s mezerami i předvolbou.
@@ -325,10 +336,9 @@ export default {
   render({ r }) {
     if (r.params[0] === 's' && STAV[r.params[1]]) ui.f.ordStav = r.params[1];
     const res = use('orders', data.orders), all = res.data, stav = cur(), q = (ui.q.orders || '').trim(), limit = ui.f.ordersLimit || 40, now = Date.now();
-    const head = (lede, extra = '') => `<header class="page-head"><div class="titles"><h1>Objednávky</h1><p class="lede">${lede}</p></div>
-      <div class="actions">${extra}<button type="button" class="btn" data-act="o-reload" ${res.busy ? 'disabled' : ''}>${icon('refresh', 18)}Obnovit</button></div></header>`;
+    const head = lede => `<header class="ob-hlava"><h1>Koho hledáš?</h1><p class="slabe">${lede}</p></header>`;
     if (!all) return `<div class="page orders">${head(res.status === 'error' ? 'Objednávky se nepodařilo načíst.' : 'Načítám objednávky…')}
-      <section class="card">${res.status === 'error' ? empty({ art: artSearch(), title: 'Data nejsou k dispozici', text: res.error?.message || '', action: '<button type="button" class="btn" data-act="o-reload">Zkusit znovu</button>' }) : '<div class="skeleton sk-block"></div>'}</section></div>`;
+      ${res.status === 'error' ? empty({ art: artSearch(), title: 'Data nejsou k dispozici', text: res.error?.message || '', action: '<button type="button" class="btn" data-act="o-reload">Zkusit znovu</button>' }) : '<div class="skeleton sk-block"></div>'}</div>`;
     const fresh = all.filter(o => !o.stary);
     const vStavu = l => (stav === 'all' ? l : l.filter(o => hasState(o, stav)));
     let os, jinde = false, mimo = 0;
@@ -340,28 +350,24 @@ export default {
       os = vStavu(all).filter(o => !o.stary).sort((a, b) => (oldestFirst ? 1 : -1) * (new Date(a.vytvoreno) - new Date(b.vytvoreno)));
     }
     vysledek = q ? os.slice(0, 1).map(o => o.id) : [];
-    const open = all.filter(o => !o.stary && (o.stavy || []).some(s => s !== 'fulfilled' && s !== 'cancelled')).length, qc = all.filter(o => hasState(o, 'awaiting_qc')).length;
-    const rows = os.slice(0, limit).map(o => { const s = stav !== 'all' && !jinde ? stav : mainState(o.stavy), fl = flags(o), more = (o.stavy || []).filter(x => x !== s);
-      return `<tr class="click" data-act="nav" data-arg="#/objednavky/${esc(o.id)}" data-el="objednavka-${esc(o.id)}">
-        <td><a class="row-link" href="#/objednavky/${esc(o.id)}" data-k="ol-${esc(o.id)}"><b>${esc(label(o))}</b></a>${o.jmeno ? `<div class="small o-jm">${esc(o.jmeno)}</div>` : ''}<div class="muted tiny nowrap">${tShort(o.vytvoreno)}</div></td>
-        <td>${strip(o)}<span class="nowrap muted tiny">${count(o.polozek, 'portrét', 'portréty', 'portrétů')}</span></td>
-        <td>${stavBadge(s)}${more.length ? `<div class="muted tiny">+ ${more.map(x => esc((STAV[x] || [x])[0].toLowerCase())).join(', ')}</div>` : ''}${fl ? `<div class="o-fl">${fl}</div>` : ''}</td>
-        <td class="hide-md">${printer(o, now)}</td>
-        <td class="hide-lg">${fl || '<span class="muted dash">—</span>'}</td></tr>`; }).join('');
+    const open = all.filter(o => !o.stary && (o.stavy || []).some(s => s !== 'fulfilled' && s !== 'cancelled')).length;
+    const karta = o => { const s = stav !== 'all' && !jinde ? stav : mainState(o.stavy), fl = flags(o), more = (o.stavy || []).filter(x => x !== s), zakaz = hasState(o, 'submitted') || hasState(o, 'fulfilled');
+      return `<li class="ob-karta click" data-act="nav" data-arg="#/objednavky/${esc(o.id)}" data-el="objednavka-${esc(o.id)}">${prvni(o)}
+        <div class="ob-text"><a class="row-link" href="#/objednavky/${esc(o.id)}" data-k="ol-${esc(o.id)}"><b>${esc(o.jmeno || label(o))}</b></a>
+          <span class="slabe">${o.jmeno ? esc(label(o)) + ', ' : ''}${tShort(o.vytvoreno)}</span>
+          <span class="ob-stav">${stavBadge(s)}${more.length ? `<small class="slabe">+ ${more.map(x => esc((STAV[x] || [x])[0].toLowerCase())).join(', ')}</small>` : ''}${fl}</span>
+          ${zakaz ? `<div class="ob-tisk">${printer(o, now)}</div>` : ''}</div></li>`; };
     return `<div class="page orders${q ? ' is-q' : ''}">
-      ${head(`<b>${count(open, 'otevřená objednávka', 'otevřené objednávky', 'otevřených objednávek')}</b>${qc ? `, z${NB}toho ${num(qc)} čeká na kontrolu` : ''}.<span class="m-hide"> Starší najdete hledáním.</span>`,
-        qc ? (WRITES ? `<a class="btn btn-primary" href="#/varka" data-el="akce-kontrola">${icon('stack', 18)}Zkontrolovat várku</a>` : `<a class="btn btn-primary" href="${OLD_ADMIN_URL}/#/orders" target="_blank" rel="noopener" data-el="akce-kontrola">${icon('stack', 18)}Schvalovat v${NB}současném adminu</a>`) : '')}
+      ${head(`${count(open, 'objednávka je', 'objednávky jsou', 'objednávek je')} na cestě k zákazníkovi. Starší najdeš hledáním.`)}
+      <label class="ob-hled search"><span class="sr">Hledat objednávky</span><input class="input" data-search data-input="q" data-k="orders-q" value="${esc(ui.q.orders || '')}" placeholder="Jméno, číslo, telefon…" title="Číslo objednávky, jméno, e-mail, telefon nebo kód portrétu. Enter otevře první nález." autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">${q ? `<button type="button" class="o-q-x" data-act="o-q-clear" aria-label="Smazat hledání">${icon('x', 20)}</button>` : icon('search', 24)}</label>
       ${res.error ? `<div class="note warn" data-el="stary-stav">${icon('alert', 18)}<p class="grow"><b>Nové údaje se nenačetly.</b> ${res.okAt ? `Vidíte stav z${NB}${tShort(res.okAt)}. ` : ''}${esc(res.error.message || '')}</p><button type="button" class="btn btn-sm" data-act="o-reload">Zkusit znovu</button></div>` : ''}
-      <section class="card" data-el="seznam-objednavek">
-        <div class="toolbar">
-          <label class="search"><span class="sr">Hledat objednávky</span>${icon('search', 18)}<input class="input" data-search data-input="q" data-k="orders-q" value="${esc(ui.q.orders || '')}" placeholder="Číslo, jméno, telefon…" title="Číslo objednávky, jméno, e-mail, telefon nebo kód portrétu. Enter otevře první nález." autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">${q ? `<button type="button" class="o-q-x" data-act="o-q-clear" aria-label="Smazat hledání">${icon('x', 16)}</button>` : '<kbd>/</kbd>'}</label>
-          <span class="muted small m-hide">${LIVE ? 'Živá data' : 'Ukázková data'}${WRITES ? '' : ' · jen čtení'}</span>
-        </div>
+      <section data-el="seznam-objednavek">
         <div class="chips status-chips" role="group" aria-label="Stav" data-el="filtr-stav">${FILTERS.map(s => `<button type="button" class="chip" aria-pressed="${stav === s}" data-act="o-stav" data-arg="${s}">${s === 'all' ? 'Vše' : esc(STAV[s][0])}<span class="n">${num(s === 'all' ? fresh.length : fresh.filter(o => hasState(o, s)).length)}</span></button>`).join('')}</div>
-        ${jinde ? `<p class="muted small o-jinde">Ve stavu „${esc(STAV[stav][0])}“ nic není, tohle je z${NB}ostatních objednávek.</p>` : mimo ? `<p class="muted small o-jinde">Jen stav „${esc(STAV[stav][0])}“. <button type="button" class="link" data-act="o-stav" data-arg="all">Ukázat i${NB}další nalezené (${num(mimo)})</button></p>` : ''}
-        ${os.length ? `<div class="table-wrap"><table class="table orders-table"><thead><tr><th>Objednávka</th><th>Portréty</th><th>Stav výroby</th><th class="hide-md">Tiskárna a GLS</th><th class="hide-lg">Pozor</th></tr></thead><tbody>${rows}</tbody></table></div>
-          ${os.length > limit ? `<div class="more-row"><button type="button" class="btn" data-act="more-rows">Zobrazit dalších ${Math.min(40, os.length - limit)} z${NB}${os.length - limit}</button></div>` : ''}`
-          : empty({ art: artSearch(), title: 'Nic tu není', text: q ? `Na „${q}“ nesedí žádná objednávka. Zkuste číslo, příjmení, e-mail nebo telefon.` : 'V tomhle stavu teď není žádná objednávka.', action: q || stav !== 'all' ? `<button type="button" class="btn" data-act="reset-filters">${q ? 'Smazat hledání' : 'Ukázat všechny'}</button>` : '' })}
+        ${jinde ? `<p class="slabe o-jinde">Ve stavu „${esc(STAV[stav][0])}“ nic není, tohle je z${NB}ostatních objednávek.</p>` : mimo ? `<p class="slabe o-jinde">Jen stav „${esc(STAV[stav][0])}“. <button type="button" class="link" data-act="o-stav" data-arg="all">Ukázat i${NB}další nalezené (${num(mimo)})</button></p>` : ''}
+        ${os.length ? `<ul class="ob-karty">${os.slice(0, limit).map(karta).join('')}</ul>
+          ${os.length > limit ? `<div class="more-row"><button type="button" class="tl ne" data-act="more-rows">Ukázat dalších ${Math.min(40, os.length - limit)} z${NB}${os.length - limit}</button></div>` : ''}`
+          : empty({ art: artSearch(), title: 'Nic tu není', text: q ? `Na „${q}“ nesedí žádná objednávka. Zkus číslo, příjmení, e-mail nebo telefon.` : 'V tomhle stavu teď není žádná objednávka.', action: q || stav !== 'all' ? `<button type="button" class="btn" data-act="reset-filters">${q ? 'Smazat hledání' : 'Ukázat všechny'}</button>` : '' })}
+        <p class="ob-dole"><a class="link" href="#/zakaznici">Zákazníci a jejich galerie</a><button type="button" class="link" data-act="o-reload" ${res.busy ? 'disabled' : ''}>Obnovit</button></p>
       </section>
     </div>`;
   },

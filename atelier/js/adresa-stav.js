@@ -43,6 +43,9 @@ export function zprava(t) {
 }
 
 const all = () => (data.addressTodos ? use('addr-todos', data.addressTodos).data : null) || [];
+// Pro Práci: otevřené kroky a stejné řádky, jaké má karta.
+export const adresyKReseni = () => (data.addressTodos ? all() : []);
+export const kdeZbyva = t => `<ul class="adr-kde">${row('is-ok', 'check', 'Změněno u nás' + (t.shopify === 'done' || t.shopify === 'ok' ? ' a v Shopify' : ''))}${t.zbyva.map(z => row('is-todo', 'alert', `<b>Zbývá</b> ${esc(where(z))}`)).join('')}</ul><p class="uk-adr">${esc(lines(t.adresa)).replace(/\n/g, '<br>')}</p>`;
 function card(t) {
   const shop = t.shopify === 'done' || t.shopify === 'ok', tisk = [...new Set(t.zbyva.map(z => z.tiskarna))].join(' a ');
   return `<section class="adr-todo" data-el="adresa-zbyva"><p><b>${esc(t.cislo)}: nová adresa ještě není na balíku</b></p>

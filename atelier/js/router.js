@@ -4,12 +4,12 @@ export function route(known) {
   const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
   const [id, ...params] = path.split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
   const o = (query.match(/(?:^|&)o=([0-9]{1,20})/) || [])[1] || null;
-  return known[id] ? { id, params: params.filter(Boolean), o, path } : { id: 'dnes', params: [], o, path: 'dnes' };
+  return known[id] ? { id, params: params.filter(Boolean), o, path } : { id: 'prace', params: [], o, path: 'prace' };
 }
 // Open an order's panel on top of the current screen (on Objednávky itself the usual #/objednavky/<id>).
 export function openOrder(id) {
   const n = String(id || '').replace(/[^0-9]/g, ''); if (!n) return;
-  const path = location.hash.replace(/^#\/?/, '').split('?')[0] || 'dnes';
+  const path = location.hash.replace(/^#\/?/, '').split('?')[0] || 'prace';
   if (path.split('/')[0] === 'objednavky') { location.hash = '#/objednavky/' + n; return; }
   location.hash = '#/' + path + '?o=' + n;
 }

@@ -74,14 +74,14 @@ export const testy = {
     for (const k of ['tisk', 'stoji']) {
       const ceka = await cislo(t.page, `[data-el="ukol-${k}"] .flow-title`);
       await t.page.click(`[data-el="ukol-${k}"]`); await t.page.waitForTimeout(600);
-      eq(await t.page.locator('tr[data-el^="objednavka-"]').count(), ceka, k);
+      eq(await t.page.locator('.ob-karta').count(), ceka, k);
       await t.go('dnes', 600);
     }
   },
   'počet konverzací souhlasí se Zprávami': async ({ open, eq }) => {
     const t = await dnes(open), ceka = await cislo(t.page, '[data-el="ukol-zpravy"] .flow-title');
     eq(await cislo(t.page, '.lede b'), ceka, 'věta nahoře');
-    eq(await cislo(t.page, 'a[href="#/inbox"] .nav-count'), ceka, 'menu');
+    await t.go('prace', 1500); eq(await cislo(t.page, '[data-el="druh-zprava"] b'), ceka - 1, 'Práce'); // jedné odpověď teprve píše Tužka (pise.se.koncept@), s tou se nedá nic dělat
   },
   'odškrtnutý mail zmizí hned, jde vrátit, a po chybě se vrátí sám': async ({ open, ok, eq, RpcError }) => {
     const t = await dnes(open, { delay: { admin_hori_done: 900 } }), radek = prvni(t, 'Chce peníze zpět').first();

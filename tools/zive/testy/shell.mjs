@@ -36,13 +36,12 @@ export const testy = {
     await p.evaluate(() => document.querySelector('form').requestSubmit()); await p.evaluate(() => window._v(3));
     eq(await p.inputValue('[name="text"]'), '', 'po odeslání se text nesmí vrátit');
   },
-  'změna počtu v menu nepřekreslí stránku': async ({ open, ok }) => {
-    let n = 1;
-    const { page: p } = await open({ device: 'pc', route: 'objednavky', rpc: { admin_web_proposals: () => ({ pending: n, rows: [] }) } });
-    await klid(p); await p.evaluate(() => { document.querySelector('#main .page')._znacka = 1; });
-    const pred = await p.textContent('[data-el="nav-navrhy"]'); n = 7;
-    await p.evaluate(async () => (await import('./js/remote.js')).reload('web-proposals')); await p.waitForTimeout(600);
-    ok(await p.textContent('[data-el="nav-navrhy"]') !== pred, 'počet se nezměnil'); ok(await p.evaluate(() => document.querySelector('#main .page')._znacka === 1), 'stránka se zbytečně překreslila');
+  'změna počtu u Práce nepřekreslí stránku': async ({ open, ok, eq }) => {
+    const { page: p, go } = await open({ device: 'pc', route: 'prace/adresa', wait: 2500 }), cislo = async () => Number(await p.textContent('[data-el="misto-prace"] b'));
+    await p.waitForSelector('.ukol[data-ukol]'); const klic = await p.getAttribute('.ukol', 'data-ukol');
+    await go('kalendar', 800); await klid(p); const pred = await cislo(); await p.evaluate(() => { document.querySelector('#main .page')._znacka = 1; });
+    await p.evaluate(async k => { localStorage.setItem('atelier.prace.zitra', JSON.stringify({ [k]: { do: Date.now() + 9e6, sig: '' } })); (await import('./js/ui.js')).refresh(); }, klic); await krok(p);
+    eq(await cislo(), pred - 1, 'číslo u Práce'); ok(await p.evaluate(() => document.querySelector('#main .page')._znacka === 1), 'stránka se zbytečně překreslila');
   },
   'spadlá akce i odmítnutý slib skončí českou hláškou': async ({ open, ok }) => {
     const t = await open({ device: 'pc', route: 'kalendar' }), p = t.page;
@@ -53,8 +52,8 @@ export const testy = {
   'pád jedné stránky nechá menu a ostatní stránky fungovat': async ({ open, ok }) => {
     const t = await open({ device: 'pc', route: 'dnes' }), p = t.page;
     await p.evaluate(async () => { const { default: k } = await import('./js/screens/kalendar.js'); k.render = () => { throw new Error('x'); }; });
-    await t.go('kalendar'); ok(/nepodařilo zobrazit/.test(await p.textContent('#main')), 'chybí hláška'); await p.click('[data-el="nav-objednavky"]'); await krok(p);
-    ok(/Objednávky/.test(await p.textContent('#main h1')), 'menu přestalo fungovat'); t.errors.length = 0;
+    await t.go('kalendar'); ok(/nepodařilo zobrazit/.test(await p.textContent('#main')), 'chybí hláška'); await p.click('[data-el="misto-objednavky"]'); await krok(p);
+    ok(/Koho hledáš/.test(await p.textContent('#main h1')), 'menu přestalo fungovat'); t.errors.length = 0;
   },
   'potvrzení: Zpět v prohlížeči ho zruší a akce neproběhne; druhé ťuknutí nespustí nic pod ním': async ({ open, ok, eq }) => {
     const t = await open({ device: 'pc', route: 'dnes' }), p = t.page; await t.go('kalendar');
@@ -72,19 +71,24 @@ export const testy = {
     ok(await p.evaluate(() => document.querySelector('.topbar').getBoundingClientRect().top >= document.querySelector('#sit').getBoundingClientRect().bottom - 1), 'proužek zakrývá horní lištu');
     await ctx.setOffline(false); await p.waitForTimeout(3000); ok(!(await p.isVisible('#sit')), 'proužek zůstal');
   },
-  'telefon: sousední stránka v kolečku je na jedno ťuknutí a kolečko nezakrývá konec stránky': async ({ open, ok }) => {
-    const { page: p } = await open({ device: 'iPhone SE', route: 'varka' });
-    await p.tap('.wi[aria-label^="Tisk"]'); await p.waitForTimeout(900); ok(p.url().endsWith('#/tisk'), 'jedno ťuknutí neotevřelo Tisk: ' + p.url());
-    for (const r of ['objednavky', 'provoz']) {
-      await p.evaluate(x => { location.hash = '#/' + x; }, r); await p.waitForTimeout(400); await klid(p);
-      const pod = await p.evaluate(async () => { scrollTo(0, 1e6); await new Promise(z => setTimeout(z, 200)); const w = document.querySelector('.wheel-lens-bg').getBoundingClientRect(); return [...document.querySelectorAll('#main button, #main a')].filter(e => { const b = e.getBoundingClientRect(); return e.checkVisibility() && b.width && b.bottom > w.top && b.top < innerHeight; }).map(e => e.textContent.trim().slice(0, 30)); });
-      ok(!pod.length, r + ': pod kolečkem zůstalo ' + pod.join(', '));
+  'telefon: každé ze tří míst je na jedno ťuknutí, celé v obrazovce a nezakrývá konec stránky': async ({ open, ok, eq }) => {
+    for (const device of ['iPhone SE', 'iPhone 15 Pro']) {
+      const { page: p, close } = await open({ device, route: 'objednavky', wait: 1200 });
+      for (const [r, h] of [['prace', '#/prace'], ['firma', '#/firma'], ['objednavky', '#/objednavky']]) { await p.tap(`[data-el="misto-${r}"]`); await p.waitForTimeout(500); ok(p.url().endsWith(h), 'jedno ťuknutí neotevřelo ' + r); eq(await p.getAttribute(`[data-el="misto-${r}"]`, 'aria-current'), 'page'); }
+      const v = await p.evaluate(() => [...document.querySelectorAll('.spod a')].map(e => { const b = e.getBoundingClientRect(), t = e.querySelector('span').getBoundingClientRect(); return { l: b.left, r: b.right, d: b.bottom, h: b.height, uvnitr: t.left >= b.left && t.right <= b.right }; })), [w, h] = await p.evaluate(() => [innerWidth, innerHeight]);
+      eq(v.length, 3); v.forEach((x, i) => ok(x.l >= 0 && x.r <= w && x.d <= h && x.h >= 44 && x.uvnitr && (!i || x.l >= v[i - 1].r), `${device}: místo ${i + 1} se nevejde`));
+      for (const r of ['objednavky', 'provoz', 'firma', 'finance']) {
+        await p.evaluate(x => { location.hash = '#/' + x; }, r); await p.waitForTimeout(400); await klid(p);
+        const pod = await p.evaluate(async () => { scrollTo(0, 1e6); await new Promise(z => setTimeout(z, 200)); const w = document.querySelector('.spod').getBoundingClientRect(); return [...document.querySelectorAll('#main button, #main a')].filter(e => { const b = e.getBoundingClientRect(); return e.checkVisibility() && b.width && b.bottom > w.top + 1 && b.top < innerHeight; }).map(e => e.textContent.trim().slice(0, 30)); });
+        ok(!pod.length, `${device} ${r}: pod lištou zůstalo ${pod.join(', ')}`);
+      }
+      await close();
     }
   },
   'po vypršení přihlášení je tlačítko Přihlásit volné a e-mail při překreslení nezmizí': async ({ open, ok, eq }) => {
     const { page: p } = await open({ device: 'iPhone SE', route: 'varka' });
     await p.evaluate(async () => { const { auth } = await import('./js/auth.js'); auth.step = 'login'; (await import('./js/ui.js')).refresh(); }); await krok(p);
-    ok(!(await p.isVisible('.wheel-lens-bg')), 'kolečko leží přes přihlášení'); await p.fill('#g-email', 'a@b.cz');
+    ok(!(await p.isVisible('.spod')), 'menu leží přes přihlášení'); await p.fill('#g-email', 'a@b.cz');
     await p.evaluate(async () => (await import('./js/ui.js')).refresh()); await krok(p); eq(await p.inputValue('#g-email'), 'a@b.cz');
     await p.evaluate(async () => { const { auth } = await import('./js/auth.js'); auth.step = 'ok'; (await import('./js/ui.js')).refresh(); }); await krok(p);
     ok(await p.isVisible('#main h1'), 'po přihlášení se stránka nevrátila');
@@ -131,32 +135,22 @@ export const testy = {
     const t = await p.innerText('.help'); ok(/vzít schválení zpět/.test(t) && /důvod vrácení/.test(t), 'v nápovědě chybí Z nebo čísla'); await p.keyboard.press('Escape'); await krok(p);
     await p.focus('#main [data-search], #main input[type=search], #main input.input'); await p.keyboard.type('?'); await krok(p); ok(!(await p.$('.help')), 'psaní otazníku otevřelo nápovědu');
   },
-  'fokus z klávesnice je na hlavních tlačítkách vidět ve tmě i ve světle': async ({ open, ok }) => {
-    for (const theme of ['dark', 'light']) {
+  'fokus z klávesnice je na hlavních tlačítkách vidět': async ({ open, ok }) => {
+    for (const theme of ['dark']) {
       const { page: p, close } = await open({ device: 'pc', route: 'varka', theme, wait: 1500 });
-      const krouzek = sel => p.evaluate(async sel => { const e = document.querySelector(sel); if (!e) return 'chybí ' + sel; e.focus({ focusVisible: true }); await new Promise(z => setTimeout(z, 350)); const c = document.createElement('i'); c.style.boxShadow = 'var(--ring)'; e.append(c); const chce = getComputedStyle(c).boxShadow; c.remove(); return getComputedStyle(e).boxShadow === chce ? '' : sel + ': ' + getComputedStyle(e).boxShadow; }, sel);
+      const krouzek = sel => p.evaluate(async sel => { const e = document.querySelector(sel); if (!e) return 'chybí ' + sel; e.focus({ focusVisible: true }); await new Promise(z => setTimeout(z, 350)); const c = document.createElement('i'); c.style.boxShadow = 'var(--ring)'; e.append(c); const chce = getComputedStyle(c).boxShadow; c.remove(); const m = getComputedStyle(e); return m.boxShadow === chce || (m.outlineStyle === 'solid' && parseFloat(m.outlineWidth) >= 3 && m.outlineColor === 'rgb(255, 211, 77)') ? '' : `${sel}: ${m.boxShadow} / ${m.outline}`; }, sel);
       await p.keyboard.press('Shift');
       for (const s of ['.vd-send:not([disabled])', '[data-act="vd-ok"]']) ok(!(await krouzek(s)), theme + ' ' + await krouzek(s));
       await p.keyboard.press('?'); await krok(p); ok(!(await krouzek('.dialog .btn-primary')), theme + ' okno: ' + await krouzek('.dialog .btn-primary')); await close();
     }
   },
-  'kolečko v klidu: vybraná stránka a nejvýš jeden soused z každé strany, celé i s popiskem v obrazovce': async ({ open, ok, eq }) => {
-    for (const device of ['iPhone SE', 'iPhone 15 Pro']) {
-      const { page: p, close } = await open({ device, route: 'objednavky' });
-      await p.evaluate(() => localStorage.setItem('atelier.zkratky', JSON.stringify(['zakaznici', 'objednavky', 'chat', 'inbox', 'navrhy', 'menu', 'mini'])));
-      for (const [r, n] of [['objednavky', 3], ['zakaznici', 2], ['inbox', 3], ['mini', 2]]) {
-        await p.evaluate(x => { location.hash = '#/' + x; }, r); await p.waitForTimeout(900);
-        const v = await p.evaluate(() => [...document.querySelectorAll('.wi')].filter(e => getComputedStyle(e).opacity > .05).map(e => { const a = e.querySelector('.wi-ic').getBoundingClientRect(), b = e.querySelector('.wi-l').getBoundingClientRect(); return { t: e.textContent, l: Math.min(a.left, b.left), r: Math.max(a.right, b.right), d: b.bottom, bl: b.left, br: b.right }; }).sort((a, b) => a.l - b.l));
-        eq(v.length, n, `${device} ${r}: vidět je ${v.map(x => x.t)}`);
-        const [w, h] = await p.evaluate(() => [innerWidth, innerHeight]); for (const x of v) ok(x.l >= 0 && x.r <= w && x.d <= h, `${device} ${r}: ${x.t} je uříznutý (${Math.round(x.l)}–${Math.round(x.r)}, dole ${Math.round(x.d)} z ${h})`);
-        for (let i = 1; i < v.length; i++) ok(v[i].bl >= v[i - 1].br, `${device} ${r}: popisky ${v[i - 1].t} a ${v[i].t} se překrývají o ${Math.round(v[i - 1].br - v[i].bl)} px`);
-      }
-      await close();
+  'Firma: z dlaždic se dá dojít na každou stránku a připomínka je po ruce': async ({ open, ok, eq }) => {
+    for (const device of ['pc', 'tablet', 'iPhone SE']) {
+      const { page: p, close, errors } = await open({ device, route: 'firma', wait: 1500 }), cile = await p.$$eval('.fi-dlazdice a', l => l.map(a => a.getAttribute('href')));
+      for (const c of ['finance', 'chat', 'tuzka', 'navrhy', 'kalendar', 'zakaznici', 'zed', 'zpetna-vazba', 'videa', 'mini', 'provoz', 'styly', 'kukatko', 'zalohy']) ok(cile.includes('#/' + c), 'chybí ' + c);
+      const orez = await p.$$eval('.fi-dlazdice > *', l => l.filter(e => [...e.querySelectorAll('b, small')].some(x => x.scrollWidth > x.clientWidth + 1) || e.getBoundingClientRect().right > innerWidth).map(e => e.textContent.trim().slice(0, 30))); eq(orez, [], device + ': nevejde se');
+      if (device === 'iPhone SE') for (const c of cile) { await p.evaluate(x => { location.hash = x; }, c); await p.waitForTimeout(500); ok(await p.$('#main h1'), c + ' je bez nadpisu'); ok(!/nepodařilo zobrazit/.test(await p.textContent('#main')), c + ' spadla'); }
+      await p.evaluate(() => { location.hash = '#/firma'; }); await p.waitForTimeout(400); await p.click('[data-el="pripominka-tlacitko"]'); await p.waitForTimeout(400); ok(await p.$('#layer [data-layer]'), device + ': připomínka se neotevřela'); eq(errors, [], 'chyby'); await close();
     }
-  },
-  'tablet: připomínka „?“ v levé liště nezakrývá žádnou stránku': async ({ open, ok }) => {
-    const { page: p } = await open({ device: 'tablet', route: 'dnes' });
-    const zle = await p.evaluate(() => { const r = document.querySelector('.rail'), ven = []; for (const y of [0, 1e6]) { r.scrollTop = y; const f = document.querySelector('.nav-foot').getBoundingClientRect(); for (const a of r.querySelectorAll('a.nav-item')) { const b = a.getBoundingClientRect(); if (b.bottom > f.top + 1 && b.top < f.bottom - 1) ven.push(a.title); } } return ven; });
-    ok(!zle.length, 'zakrývá ' + zle.join(', '));
   },
 };

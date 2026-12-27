@@ -15,7 +15,7 @@ const rubber = d => (d * 0.55 * 160) / (160 + 0.55 * d);
 addEventListener('touchstart', e => {
   if (!PHONE() || e.touches.length !== 1 || scrollY > 2 || g?.spin) return;
   const t = e.target;
-  if (t.closest?.('#dock, #layer, .wed-root, input, textarea, select, [contenteditable], .chat-conv, .drawer, .dialog')) return;
+  if (t.closest?.('#dock, #layer, input, textarea, select, [contenteditable], .chat-conv, .drawer, .dialog')) return;
   for (let n = t; n && n !== document.body; n = n.parentElement) if (n.scrollTop > 0) return;
   if (!reloadBtn()) return;
   g = { x: e.touches[0].clientX, y: e.touches[0].clientY, on: false, d: 0 };

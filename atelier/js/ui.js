@@ -64,8 +64,8 @@ export const confirmHtml = m => `<div class="layer-back" data-act="modal-cancel"
   </div>`;
 
 // drawer shell: close goes back to the list route
-export const drawer = ({ el, title, sub = '', body, foot = '', close, label, tools = '' }) => `<div class="layer-back" data-act="nav" data-arg="${esc(close)}"></div>
-  <aside class="drawer" role="dialog" aria-modal="true" aria-label="${esc(label || title)}" data-el="${esc(el)}" data-layer>
+export const drawer = ({ el, title, sub = '', body, foot = '', close, label, tools = '', cls = '' }) => `<div class="layer-back" data-act="nav" data-arg="${esc(close)}"></div>
+  <aside class="drawer ${cls}" role="dialog" aria-modal="true" aria-label="${esc(label || title)}" data-el="${esc(el)}" data-layer>
     <div class="drawer-head"><div class="grow">${title}${sub ? `<div class="sub">${sub}</div>` : ''}</div>${tools}
       <a class="btn btn-icon btn-quiet" href="${esc(close)}" data-k="layer-x" aria-label="Zavřít detail" data-autofocus>${icon('x')}</a></div>
     <div class="drawer-body" data-scroll="${esc(el + location.hash)}">${body}</div>

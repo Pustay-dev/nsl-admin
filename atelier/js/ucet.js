@@ -7,27 +7,21 @@ import { mode, data } from './data/index.js';
 import { auth, signOut } from './auth.js';
 import { accountSection as pushSection, act as pushAct } from './push.js';
 
-export const brand = (where = 'rail') => `<a class="brand brand-${where}" href="#/dnes" aria-label="nechsenakreslit.cz admin, úvod" data-el="logo">
+export const brand = (where = 'rail') => `<a class="brand brand-${where}" href="#/prace" aria-label="nechsenakreslit.cz admin, úvod" data-el="logo">
   <img class="logo-img logo-l" src="img/logo.webp" alt="" width="720" height="212"><img class="logo-img logo-d" src="img/logo-dark.webp" alt="" width="720" height="212"><img class="logo-fav" src="favicon.svg" alt="" width="32" height="32">${where === 'rail' ? '<span class="brand-tag">admin</span>' : ''}</a>`;
 
 
-// ---------- vzhled (Jakub 18. 12.: tmavý režim a úpravy vzhledu jen v účtu) ----------
-export const ACCENTS = { oranzova: ['Oranžová', '#EA653F'], malinova: ['Malinová', '#D6336C'], modra: ['Modrá', '#2F6FDB'], zelena: ['Zelená', '#1F9D6B'], fialova: ['Fialová', '#6A4BE0'], grafit: ['Grafit', '#4E4541'] };
+// ---------- vzhled: jeden pro všechny (Jedna po druhé, 27. 12.), nastavit jde jen velikost písma ----------
+// Režim a barva zůstávají v uloženém vzhledu beze změny, ať se nerozbije nastavení běžného adminu na stejné adrese.
 const LOOK0 = { theme: 'light', accent: 'oranzova', density: 'normal', font: 'm' };
 export function look() {
   let l = {}; try { l = JSON.parse(localStorage.getItem('atelier.look') || '{}') || {}; if (!l.theme) l.theme = localStorage.getItem('atelier.theme') || 'light'; } catch { /* private mode */ }
   return { ...LOOK0, ...l };
 }
-const mq = matchMedia('(prefers-color-scheme: dark)');
 function applyLook(l = look()) {
-  const h = document.documentElement, dark = l.theme === 'dark' || (l.theme === 'auto' && mq.matches);
-  if (dark) h.dataset.theme = 'dark'; else delete h.dataset.theme;
-  if (l.accent && l.accent !== 'oranzova') h.dataset.accent = l.accent; else delete h.dataset.accent;
-  if (l.density === 'compact') h.dataset.density = 'compact'; else delete h.dataset.density;
+  const h = document.documentElement; h.dataset.theme = 'dark';
   if (l.font === 's' || l.font === 'l') h.dataset.font = l.font; else delete h.dataset.font;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#111113' : '#FFFDFB');
 }
-mq.addEventListener?.('change', () => { if (look().theme === 'auto') { applyLook(); set({}); } });
 let lookTimer = null;
 /** Změní vzhled, uloží v prohlížeči a (přihlášeně) do profilu, ať platí i na dalších zařízeních. */
 export function setLook(patch, sync = true) {
@@ -116,9 +110,6 @@ function dialog() {
       ${pushSection()}
       <section class="ucet-vzhled" aria-label="Vzhled">
         ${mode === 'api' ? '<h3 id="ucet-vz-t">Vzhled</h3>' : ''}
-        ${segs('Režim', 'theme', [['light', 'Světlý'], ['dark', 'Tmavý'], ['auto', 'Podle systému']])}
-        <div class="field"><span class="label">Barva</span><div class="ucet-barvy" role="group" aria-label="Barva">${Object.entries(ACCENTS).map(([k, [n, c]]) => `<button type="button" class="ucet-barva" data-act="ucet-look" data-arg="accent:${k}" aria-pressed="${L.accent === k}" title="${n}" aria-label="${n}" data-css="--sw:${c}"></button>`).join('')}</div></div>
-        ${segs('Hustota', 'density', [['normal', 'Běžná'], ['compact', 'Kompaktní']])}
         ${segs('Písmo', 'font', [['s', 'Menší'], ['m', 'Běžné'], ['l', 'Větší']])}
       </section>
       ${accessHtml()}

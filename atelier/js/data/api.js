@@ -25,10 +25,15 @@ const lock = async (name, _timeout, fn) => {
 const sent = new WeakSet(); // requests that really left the page: the library first refreshes the sign-in and that can hang or fail
 // One client for the whole page: the first screen asks for several things at once, and each call used to create its own
 // client (they then refreshed the same sign-in against each other).
-const sb = () => (clientP ||= loadLib().then(() => window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { storageKey: KEY, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, lock },
-  global: { headers: { 'x-client-info': 'nk-studio/1' }, fetch: (u, o) => { if (o?.signal && !o.signal.aborted) sent.add(o.signal); return fetch(u, o); } },
-})).catch(e => { clientP = null; throw e; }));
+const sb = () => (clientP ||= loadLib().then(() => {
+  const c = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { storageKey: KEY, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, lock },
+    global: { headers: { 'x-client-info': 'nk-studio/1' }, fetch: (u, o) => { if (o?.signal && !o.signal.aborted) sent.add(o.signal); return fetch(u, o); } },
+  });
+  // Knihovna si přihlášení obnovuje sama. Když jí ho server odmítne, ukáže se přihlášení hned, ne až při dalším uložení.
+  c.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') setTimeout(gate); });
+  return c;
+}).catch(e => { clientP = null; throw e; }));
 
 const MESSAGES = {
   FOLLOWUP_NOT_NEEDED: 'Z objednávky ještě nic neodešlo, změňte ji rovnou. Nová není potřeba.',

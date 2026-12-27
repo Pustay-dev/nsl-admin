@@ -95,7 +95,7 @@
   .fb-item .btn, .zv .zv-acts .btn, .zv-ups-b .btn, .qrv-done .btn, .qrv-stuck-row .btn, .qrv-mode .btn, .ops-cases .btn, .styles .var-acts .btn, .drawer .var-acts .btn { min-height: 44px; }
   .zv .zv-acts .btn-icon { min-width: 44px; }
   .feedback .seg button, .qrv .seg button, .navrhy .seg button, .styles .seg button, .zv-page .seg button, .styles .chip, .zv .chip, .feedback .chip, .fb-bar { min-height: 44px; }
-  .nav-foot a, .nav-why summary, .qrv-stuck summary, .qrv-dl, .zv-wait > summary { min-height: 44px; }
+  .nav-why summary, .qrv-stuck summary, .qrv-dl, .zv-wait > summary { min-height: 44px; }
   .zv-wait > summary { line-height: 44px; }
 }
 

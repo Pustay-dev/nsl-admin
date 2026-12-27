@@ -386,11 +386,16 @@ function penizeCards(cards) {
   return html + (open ? cards() + graf() : '');
 }
 
+// Pro obrazovku Práce a Firma: stejná data, stejné pojistky, jen jiné zobrazení.
+export const skryto = () => { loadIgnored(); return ignored; };
+export const horiBezi = busy;
+export { horiData, horiMedia, claudeParts, refundy, podpora, focusCard, greet, watch as horiHlidej };
+
 export default {
-  title: () => 'Dnes',
+  title: () => 'Přehled dne',
   render() {
     const res = use('overview', data.overview), o = res.data, n = Date.now(), h = horiData();
-    const head = (lede, cls = '') => `<header class="page-head" data-el="hlavicka-dnes"><div class="titles"><h1>Dnes</h1><p class="lede ${cls}">${lede}</p></div>
+    const head = (lede, cls = '') => `<header class="page-head" data-el="hlavicka-dnes"><div class="titles"><h1>Přehled dne</h1><p class="lede ${cls}">${lede}</p></div>
       <div class="actions">${o ? `<span class="muted small stamp">${esc(weekday(n))} ${dateLong(n)} · ${LIVE ? 'data z' : 'ukázková data z'} ${tShort(o.at)}</span>` : ''}<button type="button" class="btn" data-act="dnes-reload" ${res.busy ? 'disabled' : ''}>${icon('refresh', 18)}Obnovit</button></div></header>`;
     // Hoří a úkoly mají vlastní data: ukážou se, i když stav výroby ještě není nebo se nenačetl.
     if (!o) return `<div class="page dnes">${head(res.status === 'error' ? 'Stav výroby se nepodařilo načíst.' : 'Načítám stav výroby a podpory…')}

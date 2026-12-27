@@ -13,12 +13,12 @@ h1, h2, h3, h4 { font-family: var(--font-display); }
 h2 { font-weight: 750; letter-spacing: -.022em; line-height: 1.15; }
 h3, h4 { font-weight: 700; letter-spacing: -.012em; line-height: 1.25; }
 .kpi-value, .fb-big, .mini-v, .vd-big, .vd-ring > span { font-weight: 800; letter-spacing: -.035em; }
-.muted, .small, .tiny, .badge, .chip, .nav-label, .wi-l, .dk-l { letter-spacing: .004em; }
-.tiny, .wi-l { letter-spacing: .012em; }
+.muted, .small, .tiny, .badge, .chip { letter-spacing: .004em; }
+.tiny { letter-spacing: .012em; }
 b, strong { font-weight: 700; }
 .btn { font-weight: 650; letter-spacing: -.005em; }
 /* čísla, data, ceny a počty neposkakují */
-.num, .r, td, .badge, .chip .n, .nav-count, .dk-n, .kpi-value, .mini-v, time, .muted.small, .tiny { font-variant-numeric: tabular-nums; }
+.num, .r, td, .badge, .chip .n, .kpi-value, .mini-v, time, .muted.small, .tiny { font-variant-numeric: tabular-nums; }
 @media (max-width: 640px) {
   .page-head h1 { font-size: 32px; }
   h2 { font-size: 21px; }
