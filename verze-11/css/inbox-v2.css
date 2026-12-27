@@ -1,0 +1,149 @@
+/* Inbox 2 (Jakub 18. 12.): the conversation gets the whole height, the reply sits bottom right under the customer card,
+   one editor that already looks like the mail. Loaded after inbox-hromadne.css and overrides its "one scroll" rules. */
+/* full screen (Jakub 18. 12.): only "Inbox" + buttons above, the card takes the whole width and height */
+.page.inbox { max-width: none; gap: var(--s-3); }
+.inbox .in-head { margin-bottom: 0; align-items: center; }
+.inbox .in-head h1 { margin: 0; }
+.inbox .inbox-card { height: calc(100vh - 112px); min-height: 520px; }
+.inbox .inbox-card, .inbox .inbox-card.has-conv { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); }
+/* message list: topic emoji, order numbers under it, full name, status, date + count bottom right */
+.thread.th2 { gap: 10px; padding: 10px; }
+.th2 .th-l { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 52px; }
+.th2 .th-emo { width: 36px; height: 36px; font-size: 19px; display: grid; place-items: center; background: var(--mist); }
+.th2 .th-ords { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 11px; font-weight: 600; color: var(--ink-2); line-height: 1.25; font-variant-numeric: tabular-nums; }
+.th2 .th-main { min-width: 0; gap: 2px; }
+.th2 .th-name { overflow-wrap: anywhere; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.th2 .th-subj { font-size: 13px; min-width: 0; }
+.th2 .th-foot { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 2px; }
+/* topic filter folds away */
+.in-tagbox { display: flex; flex-direction: column; gap: 6px; }
+.in-tagtoggle { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--sheet); color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.in-tagtoggle:hover { background: var(--mist); }
+.in-tagtoggle[aria-expanded="true"] { border-color: var(--lilac-200); background: var(--lilac-50); }
+.in-tagx { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; background: var(--lilac-600); color: #fff; font-size: 14px; line-height: 1; }
+.in-tags { max-height: 160px; overflow-y: auto; }
+/* subject without label: the field takes the whole row */
+.conv-side .subj-row { display: flex; }
+.conv-side .subj-row .input { flex: 1; width: 100%; }
+.inbox .conv-wrap { grid-template-columns: minmax(0, 1fr) minmax(400px, 520px); height: 100%; min-height: 0; }
+/* left: messages only, own scroll, newest at the bottom */
+.inbox .conv { overflow: hidden; }
+.inbox .conv .msgs { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--s-4) var(--s-5); gap: var(--s-3); }
+.inbox .msg { max-width: min(86%, 640px); }
+.inbox .conv-head { padding: var(--s-3) var(--s-5); }
+.inbox .conv-head h2 { font-size: var(--fs-17, 17px); }
+/* right: customer card on top (shrinks, scrolls), reply below it (takes the rest) */
+.conv-side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--sheet); }
+.conv-side .cust-card { border: 0; border-bottom: 1px solid var(--line); flex: 0 1 auto; max-height: 42%; padding: var(--s-3) var(--s-4); gap: var(--s-2); }
+.conv-side:not(:has(form.composer)) .cust-card { max-height: none; flex: 1 1 auto; }
+.conv-side .composer { flex: 1 1 auto; min-height: 0; overflow-y: auto; border-top: 0; padding: var(--s-3) var(--s-4) 0; gap: var(--s-2); }
+.conv-side .composer > * { flex-shrink: 0; }
+.conv-side .composer-foot { position: sticky; bottom: 0; z-index: 2; background: var(--sheet); padding: var(--s-2) 0 var(--s-3); margin-top: auto; flex-wrap: wrap; gap: var(--s-2); }
+.conv-side .composer-foot .tz-bar { flex: 1 1 100%; display: flex; gap: var(--s-2); min-width: 0; }
+.conv-side .composer-foot .tz-bar .input { flex: 1; min-width: 0; }
+.conv-side .composer-foot > .btn-primary { flex: 1 1 auto; justify-content: center; margin-left: 0; }
+.conv-side .tz-plan { margin-top: 0; padding: 8px 10px; gap: 4px; }
+.conv-side .tz-steps li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.conv-side .tz-steps details { flex-basis: 100%; }
+.conv-side .att-pick .btn { padding-left: 0; }
+/* the one editor: looks like the mail, grows with the space */
+.rt-ed { min-height: 160px; flex: 1 0 160px !important; overflow-y: auto; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; outline: none; }
+.rt-ed:focus { box-shadow: 0 0 0 3px var(--lilac-100), inset 0 0 0 1px var(--lilac-600); }
+.rt-ed a { color: inherit; text-decoration: underline; }
+.rt-ed:empty::before, .rt-ed.is-empty::before { content: attr(data-ph); color: var(--ink-3); pointer-events: none; }
+.conv-side .rt-bar { margin-bottom: 0; }
+/* customer card: bigger previews with quick actions */
+.cust-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.cust-quick .chip { height: 28px; padding: 0 10px; font-size: 12px; gap: 4px; }
+.conv-side .cust-ths { gap: 10px; }
+.cust-pvw { display: flex; flex-direction: column; gap: 4px; width: 84px; }
+.cust-pvw .cust-pv { width: 84px; position: relative; }
+.cust-pvw .cust-th { width: 84px; max-height: 126px; transition: transform var(--t) var(--ease), box-shadow var(--t) var(--ease); }
+.cust-pvw .cust-pv:hover .cust-th { transform: translateY(-2px) rotate(-1deg); box-shadow: 0 8px 18px rgb(0 0 0 / .14); }
+.cust-acts { display: flex; gap: 4px; }
+.cust-act { flex: 1; height: 26px; min-width: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--sheet); color: var(--ink-2); display: inline-grid; place-items: center; cursor: pointer; transition: background var(--t) var(--ease), transform var(--t) var(--ease), color var(--t) var(--ease); }
+.cust-act:hover { background: var(--lilac-50); color: var(--lilac-600); transform: translateY(-1px); }
+.cust-act:active { transform: scale(.94); }
+.cust-act.is-main { background: var(--lilac-600); border-color: var(--lilac-600); color: #fff; }
+.cust-act.is-main:hover { background: var(--lilac-600); color: #fff; filter: brightness(1.08); }
+.cust-ord.is-here { border-radius: 12px; box-shadow: inset 3px 0 0 var(--lilac-600); padding-left: 8px; }
+.cust-g { position: relative; }
+.cust-g .cust-gn { position: absolute; left: 4px; bottom: 4px; padding: 1px 6px; border-radius: 6px; background: rgb(0 0 0 / .55); color: #fff; font-size: 10px; }
+/* laptop: list narrower, side a bit narrower */
+@container page (max-width: 1250px) {
+  .inbox .inbox-card, .inbox .inbox-card.has-conv { grid-template-columns: minmax(240px, 290px) minmax(0, 1fr); }
+  .inbox .conv-wrap { grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); }
+}
+/* narrower page: the list hides while a conversation is open (back arrow returns), conversation | reply stay side by side */
+@container page (max-width: 1100px) {
+  .inbox .inbox-card.has-conv { grid-template-columns: minmax(0, 1fr); }
+  .inbox .inbox-card.has-conv .inbox-list { display: none; }
+  .inbox .conv-back { display: inline-flex; }
+  .inbox .conv-wrap { grid-template-columns: minmax(0, 1fr) minmax(290px, 340px); height: 100%; }
+  .inbox .inbox-conv { overflow: hidden; }
+  .inbox .conv .msgs { overflow-y: auto; }
+  .conv-side { border-left: 1px solid var(--line); border-top: 0; }
+  .conv-side .cust-card { max-height: 42%; overflow-y: auto; }
+}
+/* phone: everything under each other, page scrolls */
+@container page (max-width: 760px) {
+  .inbox .inbox-card { height: auto; }
+  .inbox .conv-wrap { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .inbox .inbox-conv, .inbox .conv, .inbox .conv .msgs { overflow: visible; height: auto; }
+  .conv-side { border-left: 0; border-top: 1px solid var(--line); }
+  .conv-side .cust-card { max-height: none; }
+}
+.cust-acts a.cust-act { width: auto; display: inline-grid; flex-direction: initial; border: 1px solid var(--line); background: var(--sheet); }
+/* Přiřadit k portrétu (priradit.js) */
+.att-link { align-self: flex-start; }
+.pr-dialog { width: min(720px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; }
+.pr-dialog > .body { overflow: auto; min-height: 0; flex: 1; gap: var(--s-3); }
+.pr-top { display: flex; gap: var(--s-4); align-items: flex-start; }
+.pr-shot { margin: 0; width: 170px; flex: none; display: flex; flex-direction: column; gap: 4px; }
+.pr-shot img { width: 100%; max-height: 260px; object-fit: contain; border-radius: 12px; background: var(--mist); box-shadow: 0 6px 18px rgb(0 0 0 / .12); }
+.pr-chosen { display: flex; gap: var(--s-3); align-items: center; padding: var(--s-3); border-radius: 14px; background: var(--lilac-50); animation: pop 200ms var(--ease); }
+.pr-chosen img { width: 72px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; }
+.pr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; max-height: 320px; overflow: auto; padding: 2px; }
+.pr-g { display: flex; flex-direction: column; gap: 3px; padding: 4px; border-radius: 10px; border: 2px solid var(--line); background: var(--sheet); color: inherit; cursor: pointer; text-align: left; min-width: 0; transition: transform var(--t) var(--ease), border-color var(--t) var(--ease); }
+.pr-g:hover { transform: translateY(-2px); border-color: var(--lilac-100); }
+.pr-g img, .pr-g .pr-ph { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 7px; background: var(--line); display: block; }
+.pr-g.is-on { border-color: var(--lilac-600); box-shadow: 0 0 0 2px var(--lilac-100); }
+.pr-g.is-ordered::after { content: 'objednaný'; font-size: 10px; opacity: .7; }
+.pr-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.pr-sec { display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 560px) { .pr-top { flex-direction: column; } .pr-shot { width: 140px; } }
+
+/* 18. 12. (Jakub): more room for writing. Customer card head sticks, quick chips in one row, no count line;
+   attach + rewrite + send in one row under the editor; mail pictures keep their own shape. */
+.conv-side .cust-card { overflow-y: auto; padding-top: 0; }
+.cust-head { position: sticky; top: 0; z-index: 3; background: var(--sheet); display: flex; flex-direction: column; gap: 6px; padding: var(--s-3) 0 6px; }
+.cust-quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.cust-quick .chip { flex: none; }
+.conv-side .composer-foot { flex-wrap: nowrap; align-items: center; }
+.conv-side .composer-foot .tz-bar { flex: 0 1 auto; }
+.conv-side .composer-foot .tz-bar:has(.input) { flex: 1 1 auto; }
+.conv-side .composer-foot > .btn-primary { flex: 1 1 auto; white-space: nowrap; }
+.foot-att { flex: none; cursor: pointer; }
+.conv-side .rt-ed { flex: 1 0 220px !important; }
+.att-img { width: auto; height: auto; max-width: 220px; max-height: 180px; object-fit: contain; background: var(--mist); }
+.conv-side .composer-foot .tz-bar:not(:has(.input)) { flex: none; }
+.conv-side .composer-foot > .btn-primary { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cust-mail { border: 0; background: none; padding: 0; font: inherit; text-align: left; cursor: copy; max-width: 100%; }
+.cust-mail:hover { color: var(--lilac-600); text-decoration: underline; }
+
+/* Team note about the order, above the messages. */
+.conv-note { display: flex; gap: 10px; align-items: flex-start; flex: none; margin: 8px var(--s-3) 0; padding: 10px 12px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); }
+.conv-note .ico, .conv-note svg { flex: none; margin-top: 1px; }
+.conv-note p { margin: 0; color: var(--ink); }
+.conv-note-err { margin: 8px var(--s-3) 0; }
+
+/* Změna adresy: co je hotové a co zbývá člověku (js/adresa-stav.js) */
+.adr-kde { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; flex: 1 0 100%; font-size: var(--fs-13); }
+.adr-kde li { display: flex !important; flex-wrap: nowrap !important; align-items: flex-start !important; gap: 8px; color: var(--ink); }
+.adr-kde .ico, .adr-kde svg { flex: none; margin-top: 2px; }
+.adr-kde .is-ok svg { color: var(--ok); }
+.adr-kde .is-todo svg { color: var(--warn); }
+.adr-todo { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: var(--warn-soft); }
+.adr-todo + .adr-todo { margin-top: 8px; }
+.adr-todo p { margin: 0; }
+.conv .adr-todo { flex: none; margin: 8px var(--s-3) 0; }

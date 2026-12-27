@@ -1,0 +1,86 @@
+/* Vylepšení 27. 12. 2026: dnes. Načítá se po klid.css. */
+/* Levý sloupec = práce (kontrola, k vyřízení), pravý = tým a peníze. Sloupce na sobě nezávisí, nevznikají díry. */
+.a-prace { grid-column: span 7; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); min-width: 0; align-content: start; }
+.a-prace > * { grid-column: 1 / -1; min-width: 0; }
+.dnes .a-side { grid-column: 8 / span 5; grid-row: auto; min-width: 0; }
+@container page (max-width: 940px) { .a-prace, .dnes .a-side { grid-column: 1 / -1; } }
+@container page (min-width: 621px) { .a-prace:has(> .a-kpi:not(.is-sama)) { grid-template-columns: repeat(3, minmax(0, 1fr)); } .a-prace > .a-kpi:not(.is-sama) { grid-column: span 1; } }
+.dnes .a-top { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.dnes .a-kpi .kpi-sub { white-space: normal; }
+.dnes .hori-old li, .dnes .hori-old .check { min-width: 0; max-width: 100%; } .dnes .hori-old .trunc { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+.dnes .a-kpi.is-sama { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "top value" "sub value"; align-items: center; column-gap: var(--s-4); }
+.dnes .is-sama .kpi-top { grid-area: top; } .dnes .is-sama .kpi-sub { grid-area: sub; padding-left: 52px; } .dnes .is-sama .kpi-value { grid-area: value; margin: 0; }
+
+.dnes .hori-text > b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; line-height: 1.35; }
+.dnes .hori-foot .btn, .dnes .hori-vic { color: var(--ink-2); }
+.dnes .hori > li { scroll-margin: 80px 0 120px; } /* nově zapsaný řádek neschová horní ani spodní lišta */
+.dnes .hori-state.is-ready { background: #C2481F; } /* bílé písmo na oranžové značky má jen 3,3 : 1, tady 4,9 : 1 */
+.dnes .card-head:has(.stav-z) { flex-wrap: wrap; gap: 0 var(--s-3); }
+.dnes .stav-z { margin-left: auto; font-size: var(--fs-13); font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.dnes .stav-z + .meta { margin-left: 0; } .dnes .stav-z + .meta:empty { display: none; }
+.dnes .hori-vic { margin-top: 4px; }
+.dnes .hori-vic .i { transition: transform var(--t) var(--ease); } .dnes .hori-vic[aria-expanded="true"] .i { transform: rotate(180deg); }
+.dnes .note { flex-wrap: wrap; } .dnes .note > p { flex: 1 1 220px; min-width: 0; }
+.dnes .a-hori > .note, .dnes .a-focus > .note { margin-bottom: var(--s-3); }
+
+button.flow-row { flex: 1 1 300px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.dnes .flow-meta { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.dnes .flow-tools { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.dnes .flow-go { flex: none; }
+.adr-zprava { white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+
+/* nejmenší písmo 12 px (požadavek Jakuba) */
+.dnes .task .avs .av, .dnes .av-toggle .av, .dnes .cap-row .av { font-size: 12px; }
+.dnes .cap-tag { font-size: 12px; height: 20px; }
+.dnes .a-zisk :is(text, span, small) { font-size: max(12px, 1em); }
+
+@media (max-width: 640px) {
+  .dnes .page-head { margin-bottom: 0; }
+  .dnes-pocty { display: flex; gap: 8px; }
+  .dnes-pocty .chip { flex: 1 1 0; min-width: 0; height: 48px; padding: 0 10px; justify-content: center; border-radius: 14px; gap: 6px; font-size: 13px; }
+  .dnes-pocty b { font-size: 17px; font-weight: 700; color: var(--ink); }
+  .dnes :is(.a-hori, .a-todo) > .card-head { margin-bottom: 4px; }
+
+  /* celé políčko pro palec, i když je čtvereček malý */
+  .dnes .hori > li > .check { position: relative; min-width: 24px; }
+  .dnes .hori > li > .check::after { content: ""; position: absolute; inset: -14px -10px -14px -14px; }
+  .dnes .hori-ask { padding: 0 10px; }
+  .dnes .hori-old .check { min-height: 44px; } .dnes .done-list summary { min-height: 44px; }
+  .dnes .hori-chip { min-height: 44px; }
+  .dnes .hori-foot { margin-top: 4px; justify-content: space-between; }
+  .dnes .hori-foot .btn, .dnes .hori-vic, .dnes .adr-todo .btn, .dnes .refund-row .btn, .dnes .todo-unhide, .dnes .hori-link, .dnes .hori-tools .btn { min-height: 44px; }
+
+  .dnes .adr-todo .btn[data-act="adr-copy"] { flex: 1 1 100%; justify-content: center; }
+  .dnes .adr-todo .btn[data-act="adr-done"] { flex: 1 1 0; justify-content: center; padding-inline: 4px; }
+  .dnes .refund-row { gap: 4px; } .dnes .refund-row .btn { flex: 1 1 auto; justify-content: center; padding-inline: 8px; }
+
+  .dnes .hero { min-height: 0; padding: var(--s-5); }
+  .dnes .hero:not(.is-calm) .hero-actions { width: 100%; margin-top: 4px; gap: 4px; }
+  .dnes .hero:not(.is-calm) .hero-actions .btn { flex: 1 1 100%; justify-content: center; }
+  .dnes .hero:not(.is-calm) .btn-soft { background: none; box-shadow: none; border-color: transparent; color: var(--ink-2); }
+
+  /* K vyřízení: text přes celou šířku, méně časté akce pod třemi tečkami */
+  .dnes .flow-li { flex-wrap: wrap; gap: 0 4px; }
+  .dnes .flow-li .flow-row { flex: 1 1 0; gap: 12px; padding: 10px 0; margin: 0; min-height: 56px; }
+  .dnes .flow-li .btn, .dnes .flow-li .btn:first-of-type { margin: 0; min-height: 44px; }
+  .dnes .flow-li .flow-vic { min-width: 44px; margin-right: -8px; }
+  .dnes .flow-li .flow-go { order: 3; flex: 0 0 calc(100% - 50px); margin: 0 0 10px 50px; justify-content: center; }
+  .dnes .flow-tools { display: none; }
+  .dnes .flow-li.is-open .flow-tools { display: flex; order: 4; flex: 1 0 100%; padding: 0 0 10px 50px; gap: 8px; }
+
+  /* Úkoly: název dostane místo, připnutí a smazání pod třemi tečkami; pořadí se mění podržením řádku */
+  .dnes .task { flex-wrap: wrap; gap: 0 4px; }
+  .dnes .task .grip, .dnes .task .grip-sp { display: none; }
+  .dnes .task .check { flex: 1 1 0; min-height: 44px; }
+  .dnes .task .task-vic { min-width: 44px; min-height: 44px; margin-right: -8px; }
+  .dnes .task .task-tools { display: none; }
+  .dnes .task.is-open .task-tools { display: flex; flex: 1 0 100%; padding: 0 0 8px 34px; gap: 8px; }
+  .dnes .task.is-open .task-tools .btn { width: auto; min-height: 44px; padding: 0 12px; gap: 6px; }
+  .dnes .task-new { flex-wrap: wrap; } .dnes .task-new .input { flex: 1 1 calc(100% - 60px); order: 1; } .dnes .task-new .btn { order: 2; } .dnes .task-new .who { order: 3; gap: 8px; }
+  .dnes .task-new .av-toggle { margin-left: 0; }
+
+  .dnes .a-kpi.is-sama { padding-block: 14px; } .dnes .is-sama .kpi-top .kpi-ico { display: none; } .dnes .is-sama .kpi-sub { padding-left: 0; margin: 0; } .dnes .is-sama .kpi-value { font-size: 28px; }
+  .dnes-penize { width: 100%; justify-content: center; min-height: 48px; }
+  .dnes-penize .cap-chev { margin-left: 4px; }
+}
+@media (max-width: 640px) { .dnes .a-todo .empty { padding: 8px 0; } .dnes .a-todo .empty .art, .dnes .hero.is-calm .hero-art { display: none; } }

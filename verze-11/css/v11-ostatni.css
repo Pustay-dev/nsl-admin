@@ -1,0 +1,120 @@
+/* Provoz, Styly, Recenze, Videa, Návrhy webu, Zálohy (verze 11). Selektory jen pro tyhle stránky a jejich okna. */
+.os-chyba { display: grid; gap: var(--s-3); justify-items: start; }
+.os-chyba h2 { font-size: var(--fs-20); }
+.os-stare { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 var(--s-3); padding: 10px 14px; border-radius: 12px; background: var(--warn-soft); color: var(--ink); }
+.os-stare > svg { flex: none; margin-top: 2px; color: var(--warn); }
+.os-dalsi { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; justify-content: center; padding: var(--s-4) 0 0; }
+.os-dalsi .btn { min-height: 44px; }
+.os-co { margin: var(--s-2) 0; padding-left: 1.2em; list-style: disc; }
+.os-mail { overflow-wrap: anywhere; }
+
+/* Rozbalovací řádky: šipka, ať je poznat, že se dají otevřít */
+.ops summary::after, .drawer .bot-old > summary::after, .drawer .var-prompt > summary::after, .styles .sb-karta > summary::after, .styles .bot-old > summary::after, .styles .bot-co > summary::after, .styles .st-filtry > summary::after, .zal-pryc > summary::after, .nav-why > summary::after, .qrv-stuck > summary::after {
+  content: ""; flex: none; width: 7px; height: 7px; margin-left: 10px; border: solid var(--ink-3); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.ops details[open] > summary::after, .drawer details[open] > summary::after, .styles details[open] > summary::after, .zal-pryc[open] > summary::after, .nav-why[open] > summary::after, .qrv-stuck[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+.ops-fold > summary .meta, .sb-karta > summary .meta { color: var(--ink-3); font-size: var(--fs-13); }
+.ops summary, .styles summary, .drawer .bot-old > summary, .drawer .var-prompt > summary { cursor: pointer; list-style: none; }
+.ops summary::-webkit-details-marker, .styles summary::-webkit-details-marker, .drawer summary::-webkit-details-marker { display: none; }
+
+/* Provoz */
+.ops .fail-row { align-items: center; min-height: 64px; }
+.ops .fail-row > svg, .drawer .fail-row > svg { flex: none; color: var(--ink-3); }
+.ops .fail-row .svc-main { gap: 4px; min-width: 0; }
+.ops-fold > summary { display: flex; align-items: center; gap: var(--s-3); min-height: 44px; cursor: pointer; }
+.ops-fold > summary h2 { flex: 1; font-size: var(--fs-20); }
+.ops-kod, .ops .sec-list .mono { overflow-wrap: anywhere; }
+.ops summary, .drawer .bot-old > summary, .styles summary { min-height: 44px; display: flex; align-items: center; }
+.ops-cases li { flex-wrap: wrap; }
+.ops-cases li > .grow { flex: 1 1 200px; overflow-wrap: anywhere; }
+.ops-cases .row { flex-wrap: wrap; gap: 8px; }
+
+@media (max-width: 640px) {
+  .ops .svc-line.is-pozor > .badge { width: auto; align-self: flex-start; }
+  .ops .svc-line.is-pozor { flex-wrap: wrap; }
+  .ops .svc-line.is-pozor > .svc-main { flex: 1 1 calc(100% - 60px); }
+  .ops .svc-line.is-pozor > .badge { margin-left: 52px; }
+}
+
+/* Styly */
+.styles .st-oprav { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 32px; }
+[data-el="detail-stylu"] .var-prompt > summary { display: flex; align-items: center; min-height: 44px; }
+.sb-karta > summary { cursor: pointer; gap: var(--s-3); }
+.sb-karta > summary h2 { flex: 1; font-size: var(--fs-20); }
+.styles .sb-karta .bot-prop .actions .btn { min-height: 44px; }
+.styles .style-body h2 a { color: inherit; text-decoration: none; }
+.st-filtry .st-vyber { display: grid; gap: var(--s-2); margin: var(--s-2) 0 var(--s-3); }
+.st-filtry .st-vyber .select { max-width: none; width: 100%; }
+.bot-co > summary { cursor: pointer; }
+.styles .bot-prop + .bot-prop { margin-top: var(--s-5); }
+@media (max-width: 640px) {
+  /* Telefon: styl je řádek s malým obrázkem, ne karta přes celou obrazovku. Celý obrázek je v detailu. */
+  .styles .style-grid { grid-template-columns: 1fr; gap: 8px; }
+  .styles .style-card { flex-direction: row; align-items: stretch; position: relative; min-height: 0; }
+  .styles .style-card.skeleton { min-height: 104px; }
+  .styles .style-art { flex: 0 0 72px; width: 72px; aspect-ratio: auto; min-height: 104px; }
+  .styles .style-art { position: static; }
+  .styles .style-art img { height: 100%; min-height: 104px; }
+  .styles .style-art::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+  .styles .style-art .badge { display: none; }
+  .styles .style-body { min-width: 0; padding: 10px 12px; gap: 4px; }
+  .styles .style-body h2 { font-size: var(--fs-16, 16px); line-height: 1.25; }
+  .styles .style-body .share { display: none; }
+  .styles .style-stats { margin: 2px 0 0; }
+  .styles .style-stats { grid-template-columns: repeat(3, auto); justify-content: start; column-gap: 14px; }
+  /* Varianta v detailu stylu: malý náhled vlevo, tlačítka hned vedle */
+  [data-el="detail-stylu"] .var-grid { grid-template-columns: 1fr; }
+  [data-el="detail-stylu"] .var-card { display: grid; grid-template-columns: 92px minmax(0, 1fr); }
+  [data-el="detail-stylu"] .var-art { aspect-ratio: auto; min-height: 138px; }
+  [data-el="detail-stylu"] .var-art img { position: absolute; inset: 0; }
+  [data-el="detail-stylu"] .var-acts .btn { padding-inline: 10px; }
+  [data-el="detail-stylu"] .style-cover { max-height: 220px; overflow: hidden; }
+  .bot-prop .actions { flex-wrap: nowrap; }
+  .bot-prop .actions .btn { flex: 1 1 auto; justify-content: center; padding-inline: 10px; }
+  .st-tel { display: flex; flex-wrap: wrap; gap: 6px; }
+}
+@media (min-width: 641px) { .st-tel { display: none; } }
+
+/* Recenze */
+.fb-item:focus { outline: none; }
+.fb-item:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; border-radius: 8px; }
+.fb-akce { display: inline-flex; gap: 8px; margin-left: auto; }
+@media (max-width: 640px) {
+  .fb-item .fb-top { flex-wrap: wrap; }
+  .fb-item .fb-top > b { flex: 1 1 0; min-width: 90px; }
+  .fb-item .fb-when { margin-left: 0; }
+  .fb-akce { flex: 1 1 100%; margin: 4px 0 0; }
+  .fb-akce .btn { flex: 1; justify-content: center; }
+}
+.fb-item .btn, .zv .zv-acts .btn, .zv-ups-b .btn { min-height: 36px; }
+.zv-slide:not(.is-nacteno) { min-height: 240px; }
+.zv-ups li.is-err { grid-template-columns: 1fr; }
+.zv-ups-b { display: flex; gap: 8px; }
+.zv-lb-nejde { margin: 0; color: #fff; }
+@media (max-width: 900px) { .feedback .fb-list { order: -1; } .feedback .fb-sources { display: none; } }
+@media (pointer: coarse) {
+  .fb-item .btn, .zv .zv-acts .btn, .zv-ups-b .btn, .qrv-done .btn, .qrv-stuck-row .btn, .qrv-mode .btn, .ops-cases .btn, .styles .var-acts .btn, .drawer .var-acts .btn { min-height: 44px; }
+  .zv .zv-acts .btn-icon { min-width: 44px; }
+  .feedback .seg button, .qrv .seg button, .navrhy .seg button, .styles .seg button, .zv-page .seg button, .styles .chip, .zv .chip, .feedback .chip, .fb-bar { min-height: 44px; }
+  .nav-foot a, .nav-why summary, .qrv-stuck summary, .qrv-dl, .zv-wait > summary { min-height: 44px; }
+  .zv-wait > summary { line-height: 44px; }
+}
+
+/* Videa */
+.qrv-co { margin: 0; }
+.qrv-hotovo { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; margin-top: 4px; border-radius: 14px; background: var(--ok-soft, var(--mist)); color: var(--ok); font-size: 17px; font-weight: 600; } /* na místě tlačítek a stejně vysoké */
+.qrv-misto { width: 100%; }
+.qrv-player.is-chyba::after { content: "Video se nepodařilo přehrát. Zkuste ho stáhnout."; position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; color: #fff; text-align: center; pointer-events: none; }
+.qrv-player { position: relative; }
+
+/* Zálohy */
+.zal-vic { width: 100%; min-height: 44px; }
+.zal-nic { padding: 0 16px 14px; }
+.zal-pryc { margin-top: var(--gap); }
+.zal-pryc > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.zal-theme .zal-versions .btn { min-height: 44px; }
+
+/* Telefon: všechno, na co se klepe, má 44 px */
+@media (max-width: 640px) {
+  .styles .st-oprav, .styles .how > summary, .ops .btn-sm { min-height: 44px; }
+  .styles .how > summary { display: flex; align-items: center; }
+}

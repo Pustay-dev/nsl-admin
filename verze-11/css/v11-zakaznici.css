@@ -1,0 +1,61 @@
+/* Vylepšení 27. 12. 2026: zakaznici. Načítá se po klid.css. */
+.customers .sm-only, .zl-only-sm { display: none; }
+@container page (max-width: 560px) { .customers .sm-only { display: inline; } }
+
+/* seznam: jméno, kam se zákazník dostal, kdy tu byl */
+.zl-table .zl-link { color: inherit; text-decoration: none; min-width: 0; overflow: hidden; border-radius: 6px; }
+.zl-table .zl-link b { display: block; }
+.zl-table .zl-link:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; box-shadow: none; }
+.zl-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 2px; }
+.zl-kde { font-size: var(--fs-13); color: var(--ink-2); }
+.zl-kde.ok, .zl-stav.ok b { color: var(--ok); }
+.zl-kde.warn, .zl-stav.warn b { color: var(--warn); }
+.zl-kde.bad, .zl-stav.bad b { color: var(--bad); }
+.zl-table .zl-badge { min-height: 24px; font-size: var(--fs-12); }
+.zl-table .zl-sub { font-size: var(--fs-12); }
+.zl-table tr.is-last td { background: var(--mist); }
+.zl-table tr.is-last td:first-child { box-shadow: inset 3px 0 0 var(--brand); }
+.customers .more-row { display: grid; justify-items: center; gap: var(--s-2); }
+.zl-konec { padding: var(--s-5); text-align: center; }
+.zl-chyba { align-items: center; margin-bottom: var(--s-3); }
+.zl-chyba p { flex: 1; min-width: 0; }
+.zl-nove { position: fixed; z-index: 20; top: 16px; left: 0; right: 0; width: fit-content; margin-inline: auto; box-shadow: var(--s2); } /* ne přes transform: ten si při dotyku bere .btn a tlačítko by uhnulo */
+
+/* karta zákazníka */
+.zl-title { overflow-wrap: anywhere; }
+[data-el="detail-relace"] .drawer-body { gap: var(--s-5); overflow-x: hidden; }
+.zl-stav { display: grid; gap: 2px; padding: var(--s-3) var(--s-4); border-radius: 14px; background: var(--mist); }
+.zl-stav b { font-size: var(--fs-17); line-height: 1.3; }
+.zl-stav span { color: var(--ink-2); font-size: var(--fs-14); min-height: 1.4em; }
+.zl-cesta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+.zl-cesta li { display: grid; gap: 2px; justify-items: center; padding: var(--s-2) 2px; border-radius: 12px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-3); font-size: var(--fs-12); }
+.zl-cesta b { font-size: var(--fs-17); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.zl-cesta .is-on b { color: var(--ink); }
+.zl-cesta .is-stop { box-shadow: inset 0 0 0 1px var(--warn-dot); }
+.zl-cesta .is-stop b, .zl-cesta .is-stop span { color: var(--warn); }
+[data-el="detail-relace"] .zl-flag { font-size: var(--fs-12); left: 3px; right: 3px; bottom: 3px; justify-content: center; padding: 2px 4px; }
+.zl-gal + .btn { margin-top: var(--s-3); }
+.is-miss { animation: none; background: repeating-linear-gradient(135deg, transparent 0 9px, var(--line) 9px 10px); }
+[data-el="detail-relace"] .drawer-foot > [data-k^="zl-stepf"] { display: none; }
+
+@media (max-width: 640px) {
+  .zl-only-sm { display: inline; }
+  .zl-nove { top: auto; bottom: calc(110px + env(safe-area-inset-bottom)); white-space: nowrap; }
+  .zl-table .zl-who { max-width: 210px; }
+  .customers .toolbar .seg button, .customers .status-chips .chip { min-height: 44px; }
+  [data-el="detail-relace"] .drawer-body { touch-action: pan-y; }
+  /* předchozí a další pod palcem, vedle nich dvě akce v jedné řadě; nahoře zbyde místo na celý e-mail */
+  [data-el="detail-relace"] .drawer-head .zl-steps { display: none; }
+  #layer [data-el="detail-relace"] .drawer-foot { display: flex; flex-wrap: nowrap; gap: var(--s-2); padding: var(--s-3) var(--s-4); }
+  #layer [data-el="detail-relace"] .drawer-foot > .btn { width: auto; min-height: 48px; flex: 1; min-width: 0; order: 0; padding-inline: var(--s-2); }
+  #layer [data-el="detail-relace"] .drawer-foot > [data-k^="zl-stepf"] { display: inline-flex; flex: 0 0 48px; }
+  .zl-err-ph .zl-img.sm { width: 48px; }
+}
+
+/* otevřená fotka na Zdi: tlačítka leží na tmavé ploše v obou tématech, ve světlém dřív nebyla vidět */
+#main .zed-lb .btn { background: rgb(52 46 44 / .96); color: #fff; border-color: transparent; }
+#main .zed-lb .btn:hover:not(:disabled) { background: rgb(74 66 63); }
+#main .zed-lb .btn:disabled { opacity: .4; }
+#main .zed-lb .btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#main .zed-lb .zed-del { color: #ffb4ab; }
+@media (min-width: 641px) { body:has(.zed-lb:not([hidden])) .toasts { bottom: 84px; } } /* hláška nezakrývá šipky */

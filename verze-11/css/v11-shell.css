@@ -1,0 +1,76 @@
+/* Vylepšení 27. 12. 2026: shell. Načítá se po klid.css. */
+
+/* ---------- menu: nic pod 12 px ---------- */
+.rail .nav-group > .nav-label, .rail .nav-group > .nav-label:not(.nav-fold-btn), .rail .nav-fold-btn { font-size: 12px; letter-spacing: .06em; }
+.brand-tag, .nav-count, .tab .nav-count, .wn .dk-n, .wi .dk-n, .wc .dk-n, .wi-l, .wed-l { font-size: 12px; }
+.kbd, .search-btn kbd, .pal-foot kbd, .keys kbd { font-size: 12px; }
+@media (max-width: 1024px) and (min-width: 641px) { .nav-item, .search-btn { width: 48px; height: 46px; } }
+
+/* ---------- hledání ---------- */
+.pal-x { margin-right: -10px; flex: none; }
+.pal-stav { display: flex; align-items: center; gap: 10px; padding: 12px var(--s-5) 4px; color: var(--ink-2); font-size: var(--fs-14); }
+.pal-stav .btn { margin-left: auto; }
+.pal-toci { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--brand); animation: pull-spin 800ms linear infinite; }
+.pal-item { min-height: 48px; height: auto; padding-block: 6px; }
+.pal-item .trunc { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .palette { top: calc(8px + env(safe-area-inset-top)); width: calc(100vw - 16px); }
+  .palette .pal-in { padding: 0 var(--s-4); height: 56px; }
+  .pal-list { max-height: calc(100dvh - 90px - env(safe-area-inset-top)); overscroll-behavior: contain; } /* nad klávesnicí se posouvá */
+}
+
+/* ---------- bez připojení ---------- */
+#sit { display: none; }
+body.bez-site { --sit: calc(34px + env(safe-area-inset-top)); }
+body.bez-site #sit { position: sticky; top: 0; z-index: 75; display: flex; align-items: center; justify-content: center; min-height: var(--sit); padding: env(safe-area-inset-top) 12px 0; text-align: center;
+  font: 600 13px/1.25 var(--font-text); background: #8A3A00; color: #fff; }
+body.bez-site #sit.je-zpet { background: #15774F; }
+body.bez-site .topbar { top: var(--sit); }
+body.bez-site .rail { top: var(--sit); height: calc(100vh - var(--sit)); }
+@media (max-width: 640px) { body.bez-site .page.inbox .inbox-card.has-conv .inbox-conv { top: var(--sit); height: calc(100dvh - var(--sit)); } }
+
+/* ---------- pruh zkušební verze: na telefonu jeden tenký řádek ---------- */
+@media (max-width: 640px) {
+  .nahled-pruh { flex-wrap: nowrap; gap: 6px; margin: -10px 0 10px; padding: 0 10px; min-height: 32px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
+  .nahled-pruh .i { width: 14px; height: 14px; flex: none; }
+  .nahled-pruh .link { position: relative; font-size: 12px; }
+  .nahled-pruh .link::after { content: ""; position: absolute; inset: -14px -10px; } /* prst */
+}
+
+/* ---------- hlášky ---------- */
+.toast .msg { overflow-wrap: anywhere; min-width: 0; }
+.toast .btn-icon { flex: none; }
+.toast .btn .i { color: #fff; opacity: .9; }
+.toast.bad > .i, .toast.warn > .i { color: var(--lilac-300); opacity: 1; }
+@media (max-width: 640px) { .toasts { bottom: calc(114px + env(safe-area-inset-bottom)); } .toast .btn { height: 44px; min-width: 44px; } }
+
+/* ---------- telefon: zvětšení prsty je povolené, dvojí ťuknutí na tlačítko stránku nepřiblíží ---------- */
+html { touch-action: manipulation; }
+/* pole pod 16 px iPhone sám přiblíží a nevrátí zpět; proto tu dřív bylo maximum-scale=1, které ale bralo zvětšení i lidem */
+@media (pointer: coarse) { [contenteditable=""], [contenteditable="true"] { font-size: 16px !important; } :root[data-font="s"] :is([contenteditable=""], [contenteditable="true"]) { font-size: 17.4px !important; } }
+
+/* ---------- spodní kolečko v klidu: vybraná stránka a po jedné vedle ní, celé i s popiskem, otevřou se jedním ťuknutím ---------- */
+@media (max-width: 640px) {
+  .wheel-root { --base: 53px; }
+  .wheel-root:not(.is-open) :is(.wi.is-cur, .wi.is-side) { opacity: 1; pointer-events: auto; }
+  .wheel-root:not(.is-open) .wn.is-side { opacity: 1; }
+  .wheel-root:not(.is-open) .wi:not(.is-cur) .wi-ic { inset: 5px; box-shadow: none; }
+  .wheel-root:not(.is-open) .wi:not(.is-cur) .wi-l { top: calc(100% + 4px); }
+  .wheel-root:not(.is-open) .wheel-disc { transform: translateY(26px); }
+  .wheel-root:not(.is-open) .wheel-track { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%); }
+  .wheel-root:not(.is-open) .wheel-grab { height: calc(env(safe-area-inset-bottom) + 72px); }
+}
+
+/* Po vypršení přihlášení zůstávalo kolečko nad tlačítkem „Přihlásit se“. */
+body:has(.gate) .wheel-root, body:has(.gate) .data-pruh, body:has(.gate) .wed-root { display: none; }
+
+/* Klávesnice: první Tab nabídne přeskočení menu (patnáct položek). */
+.skip { position: fixed; left: 12px; top: 8px; z-index: 90; padding: 10px 16px; border: 0; border-radius: 12px; background: var(--brand); color: #1b1210; font-weight: 600; transform: translateY(-80px); }
+.skip:focus { transform: none; }
+#main:focus, #main:focus-visible { box-shadow: none; outline: none; }
+
+/* Hlavní tlačítko má vypnutý stín (klid.css, v11-varka.css, dark.css) a s ním zmizel i kroužek fokusu. */
+.btn-primary.btn:focus-visible, .varka .vd-send.vd-send:focus-visible { box-shadow: var(--ring); }
+
+/* Úzká lišta (tablet) se nevejde na výšku: připomínka „?“ jede s menu, přilepená dole zakrývala Provoz. */
+@media (max-width: 1024px) and (min-width: 641px) { .rail .nav-foot { position: static; } }

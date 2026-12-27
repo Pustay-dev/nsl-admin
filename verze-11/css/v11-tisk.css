@@ -1,0 +1,170 @@
+/* Vylepšení 27. 12. 2026: tisk, zásilky, Mini zdarma. Načítá se po klid.css. */
+
+/* ---------- Tisk ---------- */
+.tisk .gls-table .tisk-stav, .tisk .gls-table .tisk-roz { white-space: normal; }
+.tisk .gls-table .tisk-stav { min-width: 190px; line-height: 1.7; }
+.tisk .gls-table .tisk-stav .badge { white-space: normal; height: auto; min-height: 24px; padding-block: 3px; line-height: 1.35; }
+.tisk .gls-table .tisk-roz { min-width: 96px; }
+.tisk .gls-table td[data-act="tisk-radek"] { cursor: pointer; }
+.tisk .gls-table tr.is-sel td { background: color-mix(in srgb, #EA653F 9%, transparent); }
+.tisk .gls-table tr[data-el="tisk-pripraveno"] .check { min-height: 40px; min-width: 40px; justify-content: center; }
+.tisk .gls-table tr.is-kon { vertical-align: top; }
+.tisk-co { margin: 6px 0 0; font-weight: 600; }
+.tisk-delat { margin: 4px 0 0; color: var(--ink-2); max-width: 62ch; line-height: 1.5; }
+.tisk-kod { margin: 6px 0 0; overflow-wrap: anywhere; }
+.tisk .gls-table tr.is-kon .tisk-stav { max-width: 560px; line-height: 1.5; }
+.tisk .gls-table tr.is-kon .tisk-acts .btn { display: flex; width: 100%; justify-content: center; margin: 0 0 6px; }
+.tisk-warn { color: var(--warn); }
+.tisk-sum { display: flex; align-items: center; gap: 12px; margin: 0 0 var(--s-3); padding: 8px 8px 8px 14px; border-radius: 12px; background: color-mix(in srgb, #EA653F 9%, transparent); }
+.tisk-sum p { flex: 1; min-width: 0; margin: 0; line-height: 1.5; }
+.tisk-sum .btn { flex: none; }
+.tisk-vysl { scroll-margin: 88px 0 24px; display: flex; align-items: flex-start; gap: 12px; margin: 0 0 var(--s-4); padding: 14px 16px; border-radius: 16px; background: var(--warn-soft); }
+.tisk-vysl.is-ok { background: var(--ok-soft); }
+.tisk-vysl.is-bad { background: var(--bad-soft); }
+.tisk-vysl > div { flex: 1; min-width: 0; }
+.tisk-vysl > svg { flex: none; margin-top: 1px; }
+.tisk-vysl p { margin: 0; line-height: 1.5; }
+.tisk-vysl ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; }
+.tisk-vysl .btn { margin-top: 10px; }
+.tisk-vysl > .btn { margin: -6px -6px 0 0; }
+.tisk-znovu, .tisk-dalsi { margin: var(--s-4) 0 0; }
+.tisk-dalsi { text-align: center; }
+.tisk .tisk-explain { margin-top: var(--s-4); }
+.tisk-send-m { display: none; }
+
+/* okno před odesláním: součet nahoře, seznam se posouvá, tlačítko je vidět pořád */
+.dialog.tisk-okno { display: flex; flex-direction: column; overflow: hidden; outline: none; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+.tisk-okno > .body { overflow-y: auto; min-height: 0; margin: 0 -8px; padding: 0 8px; }
+.tisk-okno > .body p { margin: 0; line-height: 1.55; }
+.tisk-okno > .foot { margin-top: var(--s-4); flex: none; }
+.tisk-v-sum { font-size: var(--fs-16, 16px); color: var(--ink); }
+.tisk-v-l { list-style: none; margin: 4px 0 0; padding: 0; }
+.tisk-v-l li { display: grid; grid-template-columns: minmax(84px, auto) minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); }
+.tisk-v-l li > span:nth-child(2) { overflow-wrap: anywhere; }
+.tisk-v-r { text-align: right; color: var(--ink); font-weight: 600; }
+.tisk-v-w { grid-column: 1 / -1; color: var(--warn); font-size: 13px; }
+.tisk-overit { align-items: flex-start; padding: 12px; min-height: 44px; border-radius: 12px; background: var(--mist); color: var(--ink); line-height: 1.45; }
+.tisk-overit .box { flex: none; }
+
+@media (min-width: 641px) {
+  /* vybrané odejde odkudkoli ze seznamu, nemusí se jezdit nahoru */
+  .tisk .gls-tools.is-on { position: sticky; top: 8px; z-index: 6; margin-inline: -10px; padding: 10px; border-radius: 16px; background: var(--sheet); box-shadow: 0 10px 24px -14px rgb(0 0 0 / .5); }
+}
+@media (max-width: 1180px) and (min-width: 641px) {
+  .tisk .gls-table .tisk-nanecisto { padding-inline: 8px; }
+}
+@media (max-width: 640px) {
+  .tisk .page-head { position: relative; }
+  .tisk .page-head .actions { display: block; }
+  .tisk .page-head .seg { display: flex; }
+  .tisk .page-head .seg button { height: 40px; font-size: 12.5px; padding-inline: 4px; }
+  .tisk .page-head [data-act="tisk-sync"] { position: absolute; right: 0; top: 0; }
+  .tisk .tisk-explain { display: block; }
+  .tisk-sum { flex-wrap: wrap; padding: 10px 14px; gap: 4px; }
+  .tisk-sum p { flex: 1 1 100%; }
+  .tisk-sum .btn { min-height: 44px; margin-left: -10px; }
+  .tisk br { display: inline; }
+  .tisk-send-m { display: inline; }
+  .tisk .tisk-sort-m .th-sort { min-height: 44px; }
+  .tisk .gls-table tr[data-el="tisk-pripraveno"] .check:not(.tisk-urg) { width: 44px; min-height: 44px; margin: -10px 0 -10px -10px; }
+  .tisk .gls-table tr[data-el="tisk-pripraveno"] .tisk-urg { min-height: 44px; margin-block: -8px; padding-inline: 6px; }
+  .tisk .gls-table tr[data-el="tisk-pripraveno"] > td.tisk-roz { padding-left: 36px !important; }
+  .tisk .gls-table tr.is-sel { border-radius: 12px; background: color-mix(in srgb, #EA653F 9%, transparent); }
+  .tisk .gls-table tr.is-sel td { background: none; }
+  .tisk .gls-table .tisk-stav { min-width: 0; }
+  .tisk .gls-table tr.is-picked > td.tisk-acts { display: block !important; order: 7; width: auto; }
+  .tisk .gls-table tr.is-picked .tisk-nanecisto { display: none; }
+  .tisk .gls-table .tisk-acts .btn { min-height: 44px; }
+  .tisk .gls-table tr.is-kon .tisk-stav { flex: 1 1 100%; max-width: 100%; order: 3; }
+  .tisk .gls-table tr.is-kon > td:nth-child(5) { order: 4; }
+  .tisk .gls-table tr.is-kon > td:nth-child(4) { margin-left: auto; }
+  .tisk-okno > .foot { grid-template-columns: 1fr !important; }
+  .tisk-okno > .foot > .btn { min-height: 44px; }
+  .tisk-vysl { scroll-margin-bottom: 150px; } /* dole je menu */
+  .tisk-vysl .btn { min-height: 44px; }
+  /* vybráno: součet pod hledáním se vejde nad plovoucí Odeslat */
+  .tisk:has(.tisk-send.is-on) > .vysv { display: none; }
+  .tisk-sum p { font-size: 14px; line-height: 1.4; }
+}
+@media (max-width: 640px) and (max-height: 620px) {
+  .tisk .gls-tools .tisk-send.is-on { bottom: calc(94px + env(safe-area-inset-bottom)); height: 48px; }
+  /* na malém displeji by tlačítko součet zakrylo, proto je součet nad hledáním */
+  .tisk > .card:has(.tisk-send.is-on) { display: flex; flex-direction: column; }
+  .tisk > .card:has(.tisk-send.is-on) > * { min-width: 0; }
+  .tisk > .card > .tisk-sum { order: -1; }
+}
+@media (max-width: 400px) {
+  /* v okně před odesláním má jméno vlastní řádek, vedle čísla a rozměru se lámalo po písmenech */
+  .tisk-v-l li { grid-template-columns: minmax(0, 1fr) auto; }
+  .tisk-v-l li > span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+}
+/* dlouhé jméno roztahovalo na telefonu celou stránku a tlačítko Odeslat pak zmizelo za okrajem */
+.gls .gls-table td.gls-cust { min-width: 0; }
+@media (max-width: 640px) {
+  .gls .gls-table td.gls-cust > span { max-width: 100%; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  .tisk .gls-tools .tisk-send.is-on { padding-inline: 10px; font-size: 15px; }
+  .tisk .gls-tools .tisk-send.is-on > svg { display: none; }
+  .tisk:has(.tisk-send.is-on) { padding-bottom: 76px; } /* plovoucí tlačítko nezakryje poslední objednávku */
+}
+@media (min-width: 641px) {
+  .gls .gls-table td.gls-cust { display: table-cell; } /* flex v buňce rozhodil linku pod řádkem */
+  .gls .gls-table td.gls-cust > span { display: block; }
+}
+
+/* ---------- Zásilky ---------- */
+.gls .gls-table .gls-stav { white-space: normal; min-width: 220px; }
+.gls-proc { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; line-height: 1.45; max-width: 46ch; }
+.gls-hint-p { flex: 1 1 200px; font-size: 14px; }
+.gls-dalsi { margin: var(--s-4) 0 0; text-align: center; }
+.gls-dalsi.is-l { text-align: left; }
+.gls-neulozeno { color: var(--bad); }
+@media (max-width: 640px) {
+  .gls:not(.tisk) .gls-tools .seg button, .gls:not(.tisk) .page-head .seg button { height: 40px; }
+  .gls .gls-table .gls-stav { flex: 1 1 100%; min-width: 0; }
+  .gls .gls-table td > a[href^="#/objednavky/"] { display: inline-flex; align-items: center; min-height: 36px; margin-block: -4px; }
+  .urg .btn-icon { min-width: 44px; min-height: 44px; }
+  .gls-hint-p { flex-basis: 100%; order: 3; }
+}
+.gls .gls-table .gls-cisla { white-space: normal; max-width: 190px; }
+.gls .gls-table .gls-num { display: inline-block; }
+.gls-vysv { margin: var(--s-3) 0 0; }
+@media (max-width: 640px) {
+  .gls .gls-table .gls-num, .gls .urg .gls-num { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; color: var(--info); text-decoration: underline; text-underline-offset: 3px; }
+}
+.gls .urg-note textarea { height: auto; line-height: 1.45; padding-block: 8px; }
+@media (max-width: 640px) {
+  .gls .gls-table .gls-cisla { max-width: 100%; }
+  .gls:not(.tisk) .gls-table .gls-stav { order: 1; }
+  .gls:not(.tisk) .gls-table td:nth-child(3), .gls:not(.tisk) .gls-table td:nth-child(5) { order: 2; }
+  .gls:not(.tisk) .gls-table td.gls-cust { flex: 1 1 60%; }
+  .urg-new .urg-in-order { max-width: none; }
+  .urg-new .urg-out, .urg-new .btn { flex: 1 1 100%; min-height: 48px; }
+}
+
+/* ---------- Mini zdarma ---------- */
+.mk .mini-row { grid-template-columns: minmax(0, 1fr) auto auto 84px; }
+.mk .mini-row-code .small { white-space: normal; overflow-wrap: anywhere; }
+.mk .mini-row-btns { display: inline-flex; gap: 4px; justify-content: flex-end; }
+.mini-nejasne { display: flex; gap: 10px; margin: var(--s-4) 0 0; padding: 12px 14px; border-radius: 12px; background: var(--warn-soft); line-height: 1.5; }
+.mini-nejasne svg { flex: none; margin-top: 2px; }
+@media (max-width: 480px) {
+  .mk .mini-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .mk .mini-row > .mini-kdy.muted.small:nth-child(3) { display: block; }
+  .mk .mini-row-btns .btn { min-width: 44px; min-height: 44px; }
+  .mk .mini-form .seg { display: flex; width: 100%; } .mk .mini-form .seg button { flex: 1; height: 40px; }
+}
+.mk .mini-row > .badge { justify-self: end; }
+@media (max-width: 640px) { .tisk > .vysv { margin-block: 0 var(--s-3); } }
+.tisk .check input { pointer-events: none; }
+/* tablet: poslední sloupec mizel za okrajem karty */
+@media (max-width: 1240px) and (min-width: 641px) {
+  .gls .gls-table :is(td, th) { padding-inline: 7px; }
+  .gls .gls-table td { white-space: normal; }
+  .gls .gls-table td.gls-cust { max-width: 170px; } .gls .gls-table td.gls-cust > span { white-space: normal; }
+  .gls .gls-table .tisk-stav { min-width: 150px; } .gls .gls-table .gls-stav { min-width: 190px; }
+  .gls .gls-table .gls-num { white-space: nowrap; }
+}
+@media (max-width: 640px) {
+  .tisk .gls-table a.badge.tisk-link { min-height: 32px; padding-inline: 12px; }
+  .tisk .gls-table td > a[href^="#/tisk"] { min-height: 40px !important; }
+}

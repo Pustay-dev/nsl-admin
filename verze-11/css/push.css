@@ -1,0 +1,57 @@
+/* Notifikace a instalace (js/push.js), 18. 12. 2026 */
+.dialog.pz { width: min(400px, calc(100vw - 24px)); text-align: center; }
+.pz .pz-app { display: flex; justify-content: center; margin: var(--s-2) 0 var(--s-3); }
+.pz .pz-app img { width: 64px; height: 64px; border-radius: 15px; box-shadow: 0 8px 24px rgb(234 101 63 / .28); animation: pz-pop 260ms var(--ease) both; }
+.pz h2 { text-align: center; padding: 0 28px; }
+.pz .body { align-items: stretch; }
+.pz .body > p { margin: 0; }
+.pz .foot { justify-content: center; }
+.pz .foot .btn-primary { min-width: 140px; justify-content: center; }
+
+/* ukázka, jak notifikace vypadá (jako na zamčené obrazovce) */
+.pz-prev { display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px 12px; border-radius: 18px;
+  background: color-mix(in srgb, var(--sheet) 70%, #e9e4e0); box-shadow: 0 1px 0 rgb(0 0 0 / .04), 0 10px 26px rgb(39 33 30 / .10);
+  animation: pz-drop 300ms var(--ease) 120ms both; }
+.pz-prev img { width: 38px; height: 38px; border-radius: 9px; flex: none; }
+.pz-prev-t { min-width: 0; flex: 1; }
+.pz-prev-h { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-14); color: var(--ink); }
+.pz-prev-h span { color: var(--ink-3); font-size: var(--fs-13); }
+.pz-prev p { margin: 2px 0 0; font-size: var(--fs-14); color: var(--ink-2); line-height: 1.35; }
+
+/* kroky pro iPhone */
+.pz-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.pz-steps li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--lilac-50); color: var(--ink); font-size: var(--fs-15); }
+.pz-n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--lilac-600); color: #fff; font-size: var(--fs-12); font-weight: 700; }
+.pz-ico { color: var(--lilac-600); display: grid; place-items: center; flex: none; }
+.pz-inst { align-self: center; }
+
+/* sekce Upozornění v Můj účet */
+.ucet-push { display: flex; flex-direction: column; gap: var(--s-3); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.ucet-push h3 { font-size: var(--fs-15); font-weight: 600; }
+.pz-stav { display: flex; align-items: center; gap: 8px; font-size: var(--fs-14); color: var(--ink-2); }
+.pz-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); flex: none; }
+.pz-dot.is-on { background: #1F9D6B; box-shadow: 0 0 0 3px rgb(31 157 107 / .15); }
+.pz-dot.is-denied { background: var(--bad-dot); }
+.pz-akce { display: flex; gap: var(--s-2); flex-wrap: wrap; }
+.pz-sw { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 44px; cursor: pointer; position: relative; }
+.pz-sw > span:first-child { display: flex; flex-direction: column; }
+.pz-sw b { font-size: var(--fs-15); font-weight: 600; color: var(--ink); }
+.pz-sw small { font-size: var(--fs-13); color: var(--ink-3); }
+.pz-sw input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pz-sw-ui { width: 46px; height: 28px; border-radius: 14px; background: var(--line); position: relative; flex: none; transition: background var(--t) var(--ease); }
+.pz-sw-ui::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .2); transition: transform 200ms var(--ease); }
+.pz-sw input:checked + .pz-sw-ui { background: var(--lilac-600); }
+.pz-sw input:checked + .pz-sw-ui::after { transform: translateX(18px); }
+.pz-sw input:focus-visible + .pz-sw-ui { outline: 2px solid var(--lilac-600); outline-offset: 2px; }
+.pz-sw input:disabled + .pz-sw-ui { opacity: .45; }
+.pz-sw:has(input:disabled) { cursor: default; }
+.pz-vlakna { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px; }
+.pz-vl { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--line);
+  background: var(--sheet); color: var(--ink-3); font: inherit; font-size: var(--fs-13); cursor: pointer; transition: background var(--t) var(--ease), color var(--t) var(--ease); }
+.pz-vl[aria-pressed="true"] { background: var(--lilac-50); border-color: var(--lilac-200); color: var(--lilac-700); }
+.pz-vl:disabled { opacity: .5; cursor: default; }
+.pz-mute[aria-pressed="false"] { color: var(--ink-3); }
+
+@keyframes pz-pop { from { transform: scale(.85); opacity: 0; } }
+@keyframes pz-drop { from { transform: translateY(-8px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pz .pz-app img, .pz-prev { animation: none; } .pz-sw-ui::after { transition: none; } }
