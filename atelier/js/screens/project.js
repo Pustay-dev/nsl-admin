@@ -9,6 +9,7 @@ import { icon } from '../icons.js';
 import { flap } from '../flap.js';
 import { data } from '../data/index.js';
 import { use, reload } from '../remote.js';
+import { akce, zamceno, jeSit, chybaToast } from './ostatni-spolecne.js';
 import { rowsOf } from './finance-live.js';
 import { WRITES } from '../config.js';
 import { canSeeShare } from '../profit-pill.js';
@@ -25,7 +26,8 @@ export function projectCard() {
   if (fin.status !== 'ok' || !fin.data) return `<section class="card a-project" aria-labelledby="h-proj" data-el="projekt">${head(fin.status === 'error' ? 'nepodařilo se načíst' : 'načítám…')}</section>`;
   const rows = rowsOf(fin.data, 0), sum = k => rows.reduce((a, x) => a + x[k], 0);
   const cap = data.capitalEntries ? use('capital', () => data.capitalEntries()) : null;
-  const team = cap?.status === 'ok' ? (cap.data?.members || []).reduce((a, m) => a + Number(m.expense || 0), 0) : 0;
+  if (cap && !cap.data && cap.status !== 'error') return `<section class="card a-project" aria-labelledby="h-proj" data-el="projekt">${head('načítám…')}</section>`; // bez našich výdajů by zisk chvíli svítil vyšší, než je
+  const bezTymu = !!cap && !cap.data, team = cap?.data ? (cap.data?.members || []).reduce((a, m) => a + Number(m.expense || 0), 0) : 0;
   const revenue = sum('sales'), parts = [
     { k: 'refunds', label: 'Vratky', v: sum('refunds') },
     { k: 'ads', label: 'Reklama', v: sum('ads') },
@@ -44,6 +46,7 @@ export function projectCard() {
     <span class="progress proj-bar" role="img" aria-label="${esc(shown.map(p => p.label + ' ' + kc(p.v)).join(', ') + ', zisk ' + kc(profit))}">${shown.map(p => `<span class="pj-${p.k}" data-css="width:${w(p.v)}%"></span>`).join('')}<span class="pj-profit" data-css="width:${w(Math.max(profit, 0))}%"></span></span>
     <ul class="proj-legend">${shown.map(p => `<li><i class="cap-dot pj-${p.k}"></i>${p.label}<b class="tnum">${flap('pj-' + p.k, kc(p.v))}</b><span class="muted tiny tnum">${pct(revenue ? (p.v / revenue) * 100 : 0)}</span></li>`).join('')}
       <li class="proj-profit"><i class="cap-dot pj-profit"></i>Zisk<b class="tnum">${flap('pj-profit', kc(profit))}</b><span class="muted tiny tnum">${pct(revenue ? (profit / revenue) * 100 : 0)}</span></li></ul>
+    ${bezTymu ? `<p class="small os-stare">${icon('alert', 16)}<span>Naše výdaje se nepodařilo načíst, zisk je proto ukázaný vyšší, než opravdu je.</span></p>` : ''}
   </section>`;
 }
 
@@ -87,7 +90,7 @@ export function payoutsCard() {
         <span class="muted tiny tnum cap-date">${dateShort(Date.parse(x.date + 'T12:00:00'))}</span>
         <span class="grow small"><b>${esc(x.name)}</b>${x.note ? ' · ' + esc(x.note) : ''}</span><b class="tnum small">${kc(x.amount)}</b>
         ${(x.mine || x.company) && WRITES && data.teamPayoutUpdate ? `<button type="button" class="btn btn-sm btn-quiet" data-act="pay-edit" data-arg="${esc(x.id)}">Upravit</button>` : ''}
-        ${(x.mine || x.company) && WRITES ? `<button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="pay-void" data-arg="${esc(x.id)}" data-name="${esc(kc(x.amount))}" aria-label="Smazat výplatu" title="Smazat">${icon('trash', 14)}</button>` : ''}
+        ${(x.mine || x.company) && WRITES ? `<button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="pay-void" data-arg="${esc(x.id)}" ${zamceno('pay:' + x.id) ? 'disabled' : ''} data-name="${esc(kc(x.amount))}" aria-label="Smazat výplatu" title="Smazat">${icon('trash', 14)}</button>` : ''}
       </li>`).join('')}</ul>` : ''}</div>` : ''}
   </section>`;
 }
@@ -98,12 +101,12 @@ export const payoutAct = {
   'pay-edit': el => { ui.f.payEdit = el.dataset.arg; ui.f.payNew = false; ui.f.payDraft = {}; set({}); setTimeout(() => document.querySelector('.pay-form [name=amount]')?.focus(), 30); },
   'pay-hist': () => { ui.f.payHist = !ui.f.payHist; set({}); },
   'pay-void': async el => {
+    const id = el.dataset.arg; if (zamceno('pay:' + id)) return;
     if (!(await confirm({ title: 'Smazat výplatu?', body: `<p>Výplata ${esc(el.dataset.name)} zmizí z historie a částka se vrátí k výběru.</p>`, ok: 'Smazat', tone: 'danger', el: 'vyplata-smazat' }))) return;
-    try { await data.teamPayoutVoid(el.dataset.arg); toast('Výplata smazána', { ico: 'trash' }); }
-    catch (e) { toast(e?.message || 'Smazání se nepovedlo', { tone: 'warn', ico: 'alert' }); }
-    finally { reload('payouts'); }
+    if (await akce('pay:' + id, 'payouts', () => data.teamPayoutVoid(id))) toast('Výplata smazána', { ico: 'trash' });
   },
   'pay-save': async form => {
+    if (saving) return;
     const amount = parse(form.amount.value), date = form.date.value, note = form.note.value.trim() || null, company = form.elements.namedItem('who')?.value === 'firma';
     if (!Number.isFinite(amount) || amount <= 0) { toast('Částka musí být kladné číslo, např. 2' + NB + '500', { tone: 'warn', ico: 'alert' }); form.amount.focus(); return; }
     if (!date) { form.date.focus(); return; }
@@ -111,7 +114,7 @@ export const payoutAct = {
     const id = form.dataset.id || null;
     try { if (id) await data.teamPayoutUpdate(id, date, amount, note); else await data.teamPayoutSave(date, amount, note, company);
       ui.f.payNew = false; ui.f.payEdit = undefined; ui.f.payDraft = {}; toast((id ? 'Výběr upraven' : company ? 'Výběr Firmy zapsán' : 'Výběr zapsán') + NB + '(' + kc(amount) + ')', { ico: 'coins' }); }
-    catch (e) { toast(e?.message || 'Zápis se nepovedl', { tone: 'warn', ico: 'alert' }); }
+    catch (e) { if (jeSit(e)) ui.f.payHist = true; /* mohlo projít: historie ukáže, jestli se výběr zapsal */ chybaToast(e); }
     finally { saving = false; reload('payouts'); }
   },
 };

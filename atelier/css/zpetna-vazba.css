@@ -51,7 +51,8 @@
 .zv-qm { display: block; height: 44px; margin: -6px 0 2px -2px; font: 800 86px/1 var(--font-display); color: #F26A21; }
 .zv-body { margin: 0 0 16px; font: 700 19px/1.35 var(--font-display); letter-spacing: -.01em; color: #1D1630; white-space: pre-wrap; overflow-wrap: anywhere; }
 .zv-who { display: flex; align-items: center; gap: 10px; }
-.zv-who > span:last-child { display: grid; line-height: 1.2; }
+.zv-who > span:last-child { display: grid; line-height: 1.2; color: #1D1630; } /* karta je bílá i v tmavém tématu */
+.zv-who b { color: inherit; }
 .zv-av { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #F26A21; color: #fff; font-weight: 700; }
 .zv-stars { color: #F0A53A; font-size: 14px; letter-spacing: 1px; }
 .zv-brand { position: absolute; right: 18px; top: 22px; color: #8A8198; font-size: 12px; }

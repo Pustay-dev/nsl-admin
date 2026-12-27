@@ -12,7 +12,11 @@ export const ui = {
   flash: null,      // one-shot highlight, e.g. { id: 'NK-3420' }
 };
 export const onUi = fn => subs.add(fn);
-export function set(patch) { Object.assign(ui, patch); subs.forEach(fn => fn()); }
+export function set(patch) {
+  // Potvrzení nahrazené jiným oknem = „ne“. Jinak by akce, která na odpověď čeká, zůstala viset navždy (tlačítko „Odesílám…“).
+  const p = pending; if (p && 'modal' in patch && patch.modal !== p.modal) { pending = null; queueMicrotask(() => p.res(false)); }
+  Object.assign(ui, patch); subs.forEach(fn => fn());
+}
 export const refresh = () => subs.forEach(fn => fn());
 
 // ---------- toasts ----------
@@ -21,16 +25,20 @@ export function toast(msg, { undo = false, tone = '', ico = 'check', ms = 5200 }
   const id = ++tid;
   ui.toasts = [{ id, msg, undo, tone, ico, mark: store.historySize() }]; // one at a time: undo always reverts exactly what the toast names
   renderToasts();
-  setTimeout(() => dismiss(id), ms);
+  // Dlouhá nebo varovná hláška nesmí zmizet dřív, než se dá přečíst (asi 15 znaků za sekundu).
+  const cist = Math.max(ms, String(msg).length > 60 || /bad|warn/.test(tone) || ico === 'alert' ? Math.min(15000, 2500 + String(msg).length * 70) : 0);
+  const zmiz = () => { const t = document.querySelector('#toasts .toast'); if (ui.toasts.some(x => x.id === id) && t?.matches(':hover, :focus-within')) setTimeout(zmiz, 1500); else dismiss(id); };
+  setTimeout(zmiz, cist);
   return id;
 }
 export function dismiss(id) { ui.toasts = ui.toasts.filter(t => t.id !== id); renderToasts(); }
 export function renderToasts() {
   const el = document.getElementById('toasts');
   if (!el) return;
-  el.innerHTML = ui.toasts.map(t => `<div class="toast ${t.tone}" data-el="toast">${icon(t.ico, 18)}<span class="msg">${esc(t.msg)}</span>
+  const html = ui.toasts.map(t => `<div class="toast ${t.tone}" data-el="toast">${icon(t.ico, 18)}<span class="msg">${esc(t.msg)}</span>
     ${t.undo && t.mark === store.historySize() ? `<button type="button" class="btn btn-sm" data-act="toast-undo" data-arg="${t.id}">${icon('undo', 16)}Zpět</button>` : ''}
     <button type="button" class="btn btn-sm btn-icon" data-act="toast-close" data-arg="${t.id}" aria-label="Zavřít oznámení">${icon('x', 16)}</button></div>`).join('');
+  if (el._html !== html) { el.innerHTML = html; el._html = html; } // stejná hláška se nekreslí znovu (neblikne, čtečka ji nečte dvakrát)
 }
 export function undoToast(id) {
   const t = ui.toasts.find(x => x.id === Number(id));
@@ -39,11 +47,11 @@ export function undoToast(id) {
 }
 
 // ---------- confirm ----------
-let pending = null;
+let pending = null; // { res, modal }
 export function confirm({ title, body = '', ok = 'Potvrdit', cancel = 'Zrušit', tone = 'primary', el = 'potvrzeni' }) {
-  return new Promise(res => { pending = res; set({ modal: { type: 'confirm', title, body, ok, cancel, tone, el } }); });
+  return new Promise(res => { const modal = { type: 'confirm', title, body, ok, cancel, tone, el, od: Date.now() }; set({ modal }); pending = { res, modal }; });
 }
-export function settle(v) { const p = pending; pending = null; set({ modal: null }); p?.(v); }
+export function settle(v) { const p = pending; pending = null; set({ modal: null }); p?.res(v); }
 
 export const confirmHtml = m => `<div class="layer-back" data-act="modal-cancel"></div>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-t" data-el="${esc(m.el)}" data-layer>
@@ -55,7 +63,7 @@ export const confirmHtml = m => `<div class="layer-back" data-act="modal-cancel"
 export const drawer = ({ el, title, sub = '', body, foot = '', close, label, tools = '' }) => `<div class="layer-back" data-act="nav" data-arg="${esc(close)}"></div>
   <aside class="drawer" role="dialog" aria-modal="true" aria-label="${esc(label || title)}" data-el="${esc(el)}" data-layer>
     <div class="drawer-head"><div class="grow">${title}${sub ? `<div class="sub">${sub}</div>` : ''}</div>${tools}
-      <a class="btn btn-icon btn-quiet" href="${esc(close)}" aria-label="Zavřít detail" data-autofocus>${icon('x')}</a></div>
+      <a class="btn btn-icon btn-quiet" href="${esc(close)}" data-k="layer-x" aria-label="Zavřít detail" data-autofocus>${icon('x')}</a></div>
     <div class="drawer-body" data-scroll="${esc(el + location.hash)}">${body}</div>
     ${foot ? `<div class="drawer-foot">${foot}</div>` : ''}
   </aside>`;

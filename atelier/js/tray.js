@@ -13,10 +13,15 @@ addEventListener('click', e => {
   if (passing || !phone() || reduce()) return;
   const t = e.target.closest?.('#layer .layer-back, #layer .drawer [data-act="modal-cancel"], #layer .drawer .drawer-head a[aria-label^="Zavřít"]');
   const d = t && document.querySelector('#layer .drawer');
-  if (!d || d.classList.contains('is-leaving')) return;
+  if (!d || !horni(d)) return; // nad panelem je otevřené okno: zavírá se jen to okno, panel zůstává
+  if (d.classList.contains('is-leaving')) { e.preventDefault(); e.stopImmediatePropagation(); return; } // druhé ťuknutí během odjezdu
   e.preventDefault(); e.stopImmediatePropagation();
-  leave(d, () => t.click());
+  leave(d, () => zavri(t));
 }, true);
+
+const horni = d => [...document.querySelectorAll('#layer [data-layer]')].pop() === d;
+// Panel se během odjezdu mohl překreslit (přišla data): klik na starý, už odpojený křížek by nic nezavřel.
+const zavri = t => (t?.isConnected ? t : document.querySelector('#layer .layer-back'))?.click();
 
 function leave(d, done) {
   d.classList.remove('is-drag');
@@ -31,7 +36,7 @@ let g = null;
 addEventListener('touchstart', e => {
   if (!phone() || e.touches.length !== 1) return;
   const d = e.target.closest?.('#layer .drawer');
-  if (!d || d.classList.contains('is-leaving') || e.target.closest('input, textarea, select, [contenteditable], .no-drag')) return;
+  if (!d || !horni(d) || d.classList.contains('is-leaving') || e.target.closest('input, textarea, select, [contenteditable], .no-drag')) return;
   const body = d.querySelector('.drawer-body'), inHead = !e.target.closest('.drawer-body');
   g = { d, y0: e.touches[0].clientY, y: 0, t: performance.now(), v: 0, on: false, body, inHead, top: !body || body.scrollTop <= 0 };
 }, { passive: true });
@@ -59,7 +64,7 @@ const end = () => {
   if (y > d.offsetHeight * 0.3 || (v > 0.5 && y > 24)) {
     const close = d.querySelector('[data-act="modal-cancel"], .dlg-x, .drawer-head a[aria-label^="Zavřít"]') || back;
     if (back) back.style.opacity = '';
-    leave(d, () => close?.click());
+    leave(d, () => zavri(close));
     return;
   }
   d.classList.remove('is-drag');

@@ -7,7 +7,8 @@ import { ui, set, toast } from './ui.js';
 import { esc, NB } from './format.js';
 import { icon } from './icons.js';
 import { data } from './data/index.js';
-import { use, reload } from './remote.js';
+import { use, reload, peek } from './remote.js';
+import { obnov, hlaska } from './zpravy-data.js';
 import { WRITES } from './config.js';
 
 const OK = ['queued', 'awaiting_qc', 'blocked'];
@@ -20,7 +21,7 @@ export const enabled = () => WRITES && !!data.swapImage && !!data.orderGallery;
 export const button = (a, conv) => enabled() && (a.mime || '').startsWith('image/') && a.id && a.url
   ? `<button type="button" class="btn btn-sm att-print" data-act="pr-open" data-arg="${esc(a.id)}" data-conv="${esc(conv)}" data-url="${esc(a.url)}" data-name="${esc(a.filename || '')}">${icon('link', 14)}Přiřadit k${NB}portrétu</button>` : '';
 
-const cust = () => use('cust:' + st().conv, () => Promise.reject(new Error('Karta zákazníka není načtená.'))).data;
+const cust = () => peek('cust:' + st()?.conv);
 // Every finished portrait of the customer: the order galleries (they have numbers) + other galleries of the same e-mail.
 function portraits() {
   const k = cust(); if (!k) return { list: [], loading: true };
@@ -58,10 +59,10 @@ function html() {
 export const act = {
   'pr-open': el => { ui.f.prirad = { att: el.dataset.arg, conv: el.dataset.conv, url: el.dataset.url, name: el.dataset.name, pick: null, found: null, item: null, q: '', busy: false, linked: false }; set({ modal: { type: 'custom', html } }); },
   'pr-close': () => { ui.f.prirad = null; set({ modal: null }); },
-  'pr-pick': el => { const s = st(); s.pick = s.pick === el.dataset.arg ? null : el.dataset.arg; s.linked = false; set({}); },
-  'pr-item': el => { const s = st(); s.item = s.item === el.dataset.arg ? null : el.dataset.arg; set({}); },
+  'pr-pick': el => { const s = st(); if (!s) return; s.pick = s.pick === el.dataset.arg ? null : el.dataset.arg; s.linked = false; set({}); },
+  'pr-item': el => { const s = st(); if (!s) return; s.item = s.item === el.dataset.arg ? null : el.dataset.arg; set({}); },
   'pr-find': async () => {
-    const s = st(), q = (s.q || '').trim(); if (!/^[0-9]{3,}$|^[0-9a-f-]{36}$/i.test(q)) { set({}); return; }
+    const s = st(), q = (s?.q || '').trim(); if (!s) return; if (!/^[0-9]{3,}$|^[0-9a-f-]{36}$/i.test(q)) { set({}); return; }
     const { list } = portraits(); if (list.some(x => String(x.cislo) === q || x.id === q)) { s.pick = list.find(x => String(x.cislo) === q || x.id === q).id; set({}); return; }
     const x = await data.imageFind(q).catch(() => null);
     if (!x?.id || x.tisknutelny === false) { toast('Hotový portrét s tímto číslem jsem nenašel.', { tone: 'warn', ico: 'alert' }); return; }
@@ -69,8 +70,8 @@ export const act = {
   },
   'pr-link': async () => {
     const s = st(); if (!s?.pick || s.busy) return; s.busy = true; set({});
-    try { await data.attachmentLink(s.att, s.pick); s.linked = true; reload('message:'); toast('Obrázek je přiřazený k portrétu. Tužka o tom ví.', { ico: 'link' }); }
-    catch (e) { toast(e.message || 'Přiřazení se nepovedlo.', { tone: 'warn', ico: 'alert' }); }
+    try { await data.attachmentLink(s.att, s.pick); s.linked = true; obnov(); toast('Obrázek je přiřazený k portrétu. Tužka o tom ví.', { ico: 'link' }); }
+    catch (e) { toast(hlaska(e, 'Přiřazení se nepovedlo.'), { tone: 'warn', ico: 'alert' }); }
     s.busy = false; set({});
   },
   'pr-go': async () => {
@@ -80,8 +81,8 @@ export const act = {
       if (data.attachmentLink && !s.linked) await data.attachmentLink(s.att, s.pick).catch(() => null);
       await data.swapImage(s.item, live.rev, s.pick, '');
       toast(`Portrét ${live.kod || ''} vyměněn, připravuje se tiskový soubor. Pak bude ve Várce.`, { ico: 'check', ms: 8000 });
-      ui.f.prirad = null; reload('cust:'); reload('pmgal:'); reload('message:'); set({ modal: null });
-    } catch (e) { s.busy = false; set({}); toast(e.message || 'Výměna se nepovedla.', { tone: 'warn', ico: 'alert', ms: 9000 }); }
+      ui.f.prirad = null; reload('cust:'); reload('pmgal:'); obnov(); set({ modal: null });
+    } catch (e) { s.busy = false; set({}); toast(hlaska(e, 'Výměna se nepovedla.'), { tone: 'warn', ico: 'alert', ms: 9000 }); }
   },
 };
 export const input = { 'pr-q': el => { const s = st(); if (s) s.q = el.value; } };

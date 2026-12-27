@@ -10,10 +10,10 @@
 .qrv-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
 .qrv-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .qrv-meta .qrv-consent { align-self: flex-start; margin-top: 4px; }
-.qrv-warn { display: flex; gap: 6px; align-items: center; color: var(--bad-700, #b42318); font-weight: 600; font-size: 14px; margin: 0; }
+.qrv-warn { display: flex; gap: 6px; align-items: center; color: var(--bad); font-weight: 600; font-size: 14px; margin: 0; }
 .qrv-note { margin: 0; }
 .qrv-dl { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-600, inherit); align-self: flex-start; }
-.qrv-btns { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-top: 4px; }
+.qrv-btns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; margin-top: 4px; }
 .qrv-btns .btn { min-height: 52px; font-size: 17px; justify-content: center; }
 .qrv-done { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .qrv-done .grow { flex: 1; }

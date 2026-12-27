@@ -3,7 +3,7 @@
 // each RPC checks role, revision and duplicates server-side.
 import { SUPABASE_URL, SUPABASE_KEY } from '../config.js';
 
-let client;
+let clientP = null;
 const loadLib = () => new Promise((res, rej) => {
   if (window.supabase) return res();
   const s = document.createElement('script'); s.src = 'vendor/supabase.js'; s.onload = res; s.onerror = () => rej(new Error('LIB_LOAD_FAILED'));
@@ -20,17 +20,13 @@ const lock = async (name, _timeout, fn) => {
   catch (e) { if (!ran && e?.name === 'AbortError') return fn(); throw e; }
   finally { clearTimeout(t); }
 };
-async function sb() {
-  if (!client) {
-    await loadLib();
-    client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-      auth: { storageKey: 'nsl-admin-auth', // same key as the current admin: on admin.pustay.cz one sign-in covers both
-         persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, lock },
-      global: { headers: { 'x-client-info': 'nk-studio/1' } },
-    });
-  }
-  return client;
-}
+// One client for the whole page: the first screen asks for several things at once, and each call used to create its own
+// client (they then refreshed the same sign-in against each other).
+const sb = () => (clientP ||= loadLib().then(() => window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { storageKey: 'nsl-admin-auth', // same key as the current admin: on admin.pustay.cz one sign-in covers both
+     persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, lock },
+  global: { headers: { 'x-client-info': 'nk-studio/1' } },
+})).catch(e => { clientP = null; throw e; }));
 
 const MESSAGES = {
   FOLLOWUP_NOT_NEEDED: 'Z objednávky ještě nic neodešlo, změňte ji rovnou. Nová není potřeba.',
@@ -39,7 +35,6 @@ const MESSAGES = {
   FOLLOWUP_ALREADY_EXISTS: 'Tenhle portrét už v nové objednávce čeká.',
   FOLLOWUP_SHOPIFY_LINE: 'Portrét zaplacený v Shopify zatím do nové objednávky přesunout neumíme. Napište to do vlákna.',
   FOLLOWUP_OF_FOLLOWUP: 'Tohle už je navazující objednávka. Zakládejte ji z původní.',
-  IMAGE_NOT_PRINTABLE: 'Portrét není v galerii zákazníka nebo se nedá vytisknout.',
   WEB_PROPOSAL_NOT_FOUND: 'Návrh už neexistuje. Obnovte seznam.',
   WEB_PROPOSAL_ALREADY_LIVE: 'Tenhle návrh už je na webu.',
   TRANSCRIBE_UNAVAILABLE: 'Přepis hlasovek na serveru zatím není zapnutý.',
@@ -107,18 +102,150 @@ const MESSAGES = {
   LESSON_LIMIT_REACHED: 'Tužka už má 60 aktivních pravidel. Nějaké vypněte.',
   LESSON_NOT_FOUND: 'Pravidlo už neexistuje.',
   PUSH_BAD_ENDPOINT: 'Tenhle prohlížeč poslal neznámou adresu pro upozornění.',
+  // doplněno 27. 12. podle kódů, které databáze u volaných funkcí opravdu vrací
+  PGRST202: 'Tahle akce ještě není v databázi zapnutá (čeká na schválení).',
+  ADDRESS_INCOMPLETE: 'Adresa není úplná. Doplňte ulici, město a PSČ.',
+  ADDRESS_INVALID: 'Adresa nemá správný tvar. Zkontrolujte PSČ a zemi.',
+  ADDRESS_UNCHANGED: 'Tahle adresa už u objednávky je.',
+  ADDRESS_TODO_NOT_OPEN: 'Tuhle adresu už někdo vyřídil.',
+  ORDER_RECIPIENT_NOT_FOUND: 'K objednávce nemáme adresu zákazníka.',
+  ALREADY_AT_SUPPLIER: 'Objednávka už je u tiskárny, tady ji zrušit nejde.',
+  ALREADY_CANCELLED: 'Objednávka už je zrušená.',
+  ORDER_NOT_FOUND: 'Objednávka neexistuje.',
+  ORDER_NOT_PAID: 'Objednávka není zaplacená.',
+  ORDER_NOT_READY_FOR_FULFILMENT: 'Objednávka ještě není připravená k tisku.',
+  ORDER_DATA_NOT_FOUND: 'Pro fakturu chybí údaje o objednávce ze Shopify.',
+  BUYER_INVALID: 'Údaje odběratele nejsou v pořádku.',
+  BUYER_NAME_REQUIRED: 'Doplňte jméno odběratele.',
+  TEST_ORDER_NOT_PRODUCTION: 'Zkušební objednávka do výroby nejde.',
+  BATCH_EMPTY: 'Várka je prázdná.',
+  BATCH_EMPTY_ORDER: 'V objednávce není žádný portrét k tisku.',
+  BATCH_ITEM_NOT_READY: 'Některý portrét ve várce ještě není připravený k tisku. Obnovte stránku.',
+  BATCH_NOT_FORCEABLE: 'Některou objednávku teď do várky přidat nejde. Obnovte stránku a podívejte se na důvod.',
+  BATCH_ORDER_NOT_QUEUED: 'Některá objednávka už ve frontě není. Obnovte stránku.',
+  BATCH_TOO_LARGE: 'Várka je moc velká. Rozdělte ji.',
+  SUPPLIER_MAIL_ALREADY_EXISTS: 'Mail tiskárně k téhle objednávce už existuje, znovu se neposílá.', // varka-balicek.js hledá „existuje“
+  SUPPLIER_ZIP_PAUSED: 'Odesílání do tiskárny je teď pozastavené.',
+  SUPPORT_MESSAGE_NOT_FOUND: 'Zpráva neexistuje.',
+  SUPPORT_DRAFT_NOT_FOUND: 'Koncept už neexistuje. Obnovte zprávu.',
+  SUPPORT_ATTACHMENTS_INVALID: 'Přílohu se nepodařilo připojit.',
+  SUPPORT_ATTACHMENTS_TOO_LARGE: 'Přílohy jsou dohromady moc velké.',
+  SUPPORT_ATTACHMENT_NOT_FOUND: 'Příloha se nenahrála. Přidejte ji znovu.',
+  IMAGE_NOT_FOUND: 'Portrét už neexistuje.',
+  TRACKING_NUMBER_MISSING: 'Chybí číslo zásilky.',
+  MGE_EMPTY: 'Není vybraná žádná objednávka.',
+  MGE_TOO_MANY: 'Najednou je to moc objednávek. Rozdělte je.',
+  MGE_ROW_MISSING: 'Záznam už neexistuje. Obnovte stránku.',
+  MGE_ID_MISSING: 'Doplňte číslo objednávky u tiskárny.',
+  MGE_HAS_ORDER_USE_CANCEL: 'Objednávka už u tiskárny je. Použijte zrušení.',
+  MGE_SEND_IN_PROGRESS_WAIT: 'Objednávka se právě odesílá do tiskárny. Počkejte chvíli.',
+  CAPITAL_AMOUNT_INVALID: 'Částka musí být kladné číslo.',
+  CAPITAL_DATE_INVALID: 'Datum nesmí být v budoucnosti.',
+  CAPITAL_CHANGED: 'Záznam mezitím změnil někdo jiný. Načtěte stránku znovu.',
+  CAPITAL_ENTRY_NOT_FOUND: 'Záznam už neexistuje nebo není váš.',
+  CAPITAL_NAME_INVALID: 'Doplňte jméno.',
+  CAPITAL_TITLE_INVALID: 'Doplňte, za co výdaj byl.',
+  CAPITAL_NOTE_INVALID: 'Poznámka je moc dlouhá.',
+  CAPITAL_KIND_INVALID: 'Vyberte druh záznamu.',
+  CHAT_BAD_INPUT: 'Zprávu se nepodařilo odeslat. Zkraťte ji.',
+  CHAT_FILE_MISSING: 'Soubor se nenahrál. Zkuste ho přidat znovu.',
+  CHAT_PHOTO_INVALID: 'Fotku konverzace se nepodařilo uložit. Zkuste jinou.',
+  FEEDBACK_EMPTY: 'Napište, co máme zlepšit.',
+  FEEDBACK_NOT_FOUND: 'Záznam už neexistuje.',
+  FEEDBACK_BAD_REF: 'Záznam už neexistuje.',
+  FEEDBACK_FILE_MISSING: 'Soubor se nenahrál. Zkuste to znovu.',
+  PROVOZ_CHANGED: 'Kalendář mezitím upravil někdo jiný. Načtěte stránku znovu.',
+  PROVOZ_NOT_FOUND: 'Záznam už neexistuje.',
+  QR_VIDEO_NOT_PENDING: 'Video už někdo vyřídil. Obnovte seznam.',
+  QR_VIDEO_NOT_REJECTED: 'Video už není mezi zamítnutými. Obnovte seznam.',
+  SYNC_NOT_FOUND: 'Záznam už neexistuje.',
+  SYNC_NOT_RETRYABLE: 'Tohle už znovu poslat nejde.',
+  THEME_RESTORE_RUNNING: 'Obnova už běží. Počkejte, až skončí.',
+  THEME_SNAPSHOT_NOT_FOUND: 'Tahle záloha už neexistuje.',
+  TASKS_CHANGED: 'Úkoly mezitím změnil někdo jiný.',
+  TASKS_INVALID: 'Úkol se nepodařilo uložit. Zkraťte ho.',
+  REQUESTS_FULL: 'Čeká moc žádostí. Napište Jakubovi napřímo.',
+  REQUEST_NOT_FOUND: 'Žádost už neexistuje.',
+  VARIANT_NOT_FOUND: 'Varianta stylu už neexistuje.',
+  STYLE_NOT_FOUND: 'Styl už neexistuje.',
+  DIRECTOR_VERSION_MISMATCH: 'Návrh se mezitím změnil. Načtěte stránku znovu.',
+  WEB_PROPOSAL_BAD_CHOICE: 'Vyberte jednu z nabízených variant.',
+  // výpadky (kódy níže vymýšlí rpc() a edge())
+  OFFLINE: 'Nejde se spojit se serverem. Zkontrolujte připojení k internetu.',
+  TIMEOUT: 'Server neodpověděl včas. Zkuste to za chvíli.',
+  UNSURE: 'Spojení vypadlo během ukládání, takže nevíme, jestli se to provedlo. Obnovte stránku a podívejte se, než to zkusíte znovu.',
+  SERVER_DOWN: 'Server teď neodpovídá. Zkuste to za chvíli.',
+  57014: 'Server to nestihl spočítat včas. Zkuste to za chvíli.',
 };
-export class ApiError extends Error { constructor(code) { super(MESSAGES[code] || code); this.code = code; } }
-const codeOf = err => { const m = String(err?.message || err || 'REQUEST_FAILED'); return (m.match(/[A-Z][A-Z0-9_]{5,}/) || [m])[0]; };
+const NOT_READ = 'Údaje se nepodařilo načíst. Zkuste to za chvíli znovu.';
+const UNKNOWN = 'Server to odmítl a neřekl proč. Obnovte stránku a zkuste to znovu. Když se to zopakuje, napište Jakubovi.';
+const isCode = x => /^[A-Z][A-Z0-9_]{4,}$/.test(x);
+// Texts written for people (signIn, Edge functions) pass through, a code we do not know never reaches the screen: it stays in e.code.
+export class ApiError extends Error { constructor(code, read = false) { super(MESSAGES[code] || (isCode(code) || !code ? (read ? NOT_READ : UNKNOWN) : code)); this.code = code; if (isCode(code) && !MESSAGES[code]) console.warn('Neznámý kód serveru:', code); } }
+const SIGNED_OUT = ['ADMIN_SIGN_IN_REQUIRED', 'ADMIN_MFA_REQUIRED', 'MFA_REQUIRED'];
+// What the server (or the connection) answered → our code. P0001 = raised by our own functions: a code, or a Czech sentence.
+function codeOf(error, status, read, late) {
+  const m = String(error?.message || ''), pg = String(error?.code || '');
+  if (late) return read ? 'TIMEOUT' : 'UNSURE';
+  if (!status) return read ? 'OFFLINE' : 'UNSURE';
+  if (pg === 'PGRST202' || /Could not find the function/.test(m)) return 'PGRST202';
+  if (/^PGRST30/.test(pg) || /JWT/.test(m)) return 'ADMIN_SIGN_IN_REQUIRED';
+  if (pg === '57014') return pg; // the 8 s limit; the database rolled everything back
+  if (status >= 500 && !/^[0-9A-Z]{5}$/.test(pg)) return read ? 'SERVER_DOWN' : 'UNSURE'; // answered by the gateway, not by the database
+  const c = m.match(/[A-Z][A-Z0-9]*_[A-Z0-9_]+/);
+  if (c) return c[0];
+  return pg === 'P0001' && /[ěščřžýáíéúůňťď]/i.test(m) ? m : 'DB_' + (pg || status);
+}
 
-async function rpc(name, args = {}) {
-  const { data, error } = await (await sb()).rpc(name, args);
-  if (error) {
-    const code = codeOf(error);
-    if (code === 'ADMIN_SIGN_IN_REQUIRED' || code === 'ADMIN_MFA_REQUIRED' || code === 'MFA_REQUIRED') dispatchEvent(new CustomEvent('nk:reauth'));
-    throw new ApiError(code);
-  }
-  return data;
+// Reads may be asked again, writes never. What is not listed here counts as a write: after an outage the person is told
+// that we do not know whether it was saved.
+const READS = new Set(`access_requests address_todos attachment_links batch_today capital_entries capital_list chat_media chat_messages chat_reads chat_search chat_threads
+  chat_unread country_orders customer_photos director_list feedback feedback_wall finance_shopify_payouts finance_summary_v2 finance_summary_v3 gls_board hori_tags image_find kukatko_cached
+  mail_outbox_list mge_overview mge_ready mini_codes ops_failure_acks ops_failure_cases order_gallery order_invoice order_print_path order_recipient orders_fast orders_with_fulfilment pref_get
+  profile_get provoz_kalendar push_key qr_video_stuck qr_videos session session_references sessions shopify_sync_problems style_bot_list style_recent styles supplier_mails
+  supplier_tracking_review support_attachments support_get support_list support_order_notes support_severity_stats team_payouts team_tasks_get theme_backups tuzka_lessons urgent_list urgent_mails wall
+  web_proposals whoami`.split(/\s+/).map(n => 'admin_' + n));
+const wait = t => new Promise(r => setTimeout(r, t));
+// The database gives up after 8 s, so an answer later than this is lost, not slow. Without the limit the page hung on „Načítám“.
+async function send(name, args, read) {
+  let c; try { c = await sb(); } catch { throw new ApiError('OFFLINE'); } // the library itself did not load: nothing was sent
+  const ac = new AbortController(); let late = false;
+  const t = setTimeout(() => { late = true; ac.abort(); }, read ? 25_000 : 45_000);
+  try { const r = await c.rpc(name, args).abortSignal(ac.signal); return r.error ? { code: codeOf(r.error, r.status, read, late) } : { data: r.data }; }
+  finally { clearTimeout(t); }
+}
+let reauthAt = 0;
+async function ask1(name, args, read) {
+  let r = await send(name, args, read);
+  if (r.code === 'OFFLINE') { await wait(800); r = await send(name, args, read); } // phone just woke up: one more try, reads only
+  if (!r.code) return r.data;
+  if (SIGNED_OUT.includes(r.code) && now() - reauthAt > 3_000) { reauthAt = now(); dispatchEvent(new CustomEvent('nk:reauth')); } // ten calls fail together, one check is enough
+  throw new ApiError(r.code, read);
+}
+// The same read asked twice at once (Dnes + menu, two parts of one screen) goes out once. Any write in between makes the key
+// different, so nobody gets an answer from before the write.
+const flying = new Map(); let writes = 0;
+function rpc(name, args = {}) {
+  if (!READS.has(name)) { writes++; return ask1(name, args, false).finally(() => { writes++; }); }
+  const k = `${writes} ${name} ${JSON.stringify(args)}`;
+  if (!flying.has(k)) flying.set(k, ask1(name, args, true).finally(() => flying.delete(k)));
+  return flying.get(k);
+}
+// Edge functions: same rules. errs = texts for the codes of that one function.
+async function edge(name, body, { errs = {}, missing = 'Tahle funkce ještě není nasazená na serveru.', read = false, headers = {}, ms = 150_000 } = {}) {
+  if (!read) writes++;
+  let s = null; try { s = (await (await sb()).auth.getSession()).data.session; } catch { throw new ApiError('OFFLINE'); }
+  if (!s) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  let r, d;
+  try {
+    r = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + s.access_token, ...headers }, body: body instanceof Blob ? body : JSON.stringify(body), signal: ac.signal });
+    d = await r.json().catch(e => { if (ac.signal.aborted) throw e; return null; });
+  } catch { throw new ApiError(read ? (ac.signal.aborted ? 'TIMEOUT' : 'OFFLINE') : 'UNSURE'); }
+  finally { clearTimeout(t); }
+  if (r.status === 404 && !(d?.error || d?.reason)) throw new Error(missing);
+  return { ok: r.ok, status: r.status, d, fail: () => { const c = d?.error || d?.reason; const e = new ApiError(typeof c === 'string' && c ? c : read ? 'SERVER_DOWN' : r.status >= 500 ? 'UNSURE' : 'HTTP_' + r.status);
+    e.message = (errs[c] || e.message) + (typeof d?.detail === 'string' && d.detail ? ' ' + d.detail : ''); return e; } };
 }
 
 export async function session() {
@@ -131,9 +258,10 @@ export async function session() {
   const who = await rpc('admin_whoami');
   return who?.member ? { step: 'ok', who: { email: who.email, role: who.role } } : { step: 'denied', who };
 }
+const lost = e => !e.status || e.status >= 500; // no answer, or not from the sign-in service: the password may well be right
 export async function signIn(email, password) {
   const { error } = await (await sb()).auth.signInWithPassword({ email: email.trim(), password });
-  if (error) throw new ApiError(error.status === 429 ? 'Příliš mnoho pokusů. Počkejte minutu.' : 'Nesprávný e-mail nebo heslo. Nemáte účet? Klepněte na Vytvořit účet.');
+  if (error) throw new ApiError(lost(error) ? 'OFFLINE' : error.status === 429 ? 'Příliš mnoho pokusů. Počkejte minutu.' : 'Nesprávný e-mail nebo heslo. Nemáte účet? Klepněte na Vytvořit účet.');
 }
 export async function verifyTotp(code) {
   const c = await sb();
@@ -141,9 +269,9 @@ export async function verifyTotp(code) {
   const factor = (f?.totp || []).find(x => x.status === 'verified');
   if (!factor) throw new ApiError('Ověřovací aplikace není nastavená.');
   const { error } = await c.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
-  if (error) throw new ApiError('Kód nesedí. Zkuste aktuální kód z aplikace.');
+  if (error) throw new ApiError(lost(error) ? 'OFFLINE' : 'Kód nesedí. Zkuste aktuální kód z aplikace.');
 }
-export async function signOut() { await (await sb()).auth.signOut(); }
+export async function signOut() { dropItems(); itemsLast = null; signedCache.clear(); await (await sb()).auth.signOut(); } // nothing stays for the next person
 export async function userId() { const { data: { session } } = await (await sb()).auth.getSession(); return session?.user?.id || null; }
 
 export const styles = () => rpc('admin_styles');
@@ -153,18 +281,46 @@ export const styleRecent = days => rpc('admin_style_recent', { p_days: days });
 // ---------- production + support, built from the current admin's RPCs ----------
 const DAY = 864e5, now = () => Date.now(), ms = t => (t ? new Date(t).getTime() : 0);
 const pragueDay = t => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' });
-let itemsP = null, itemsAt = 0, itemsLast = null, itemsLastAt = 0;
+let itemsP = null, itemsAt = 0, itemsLast = null, itemsLastAt = 0, itemsFrom = 0, itemsEpoch = 0;
+// After every write the list is asked for again, and an answer that was already on its way (from before the write) is thrown away:
+// a portrait just approved must not come back into the queue.
+const dropItems = () => { itemsP = null; itemsEpoch++; };
+// admin_orders_fast = the same rows and fields as admin_orders_with_fulfilment (compared on production 27. 12.: 1987 rows, equal
+// md5), about 0.2 s instead of 1.7 s. If it is missing or fails, the old one takes over for a while. Reads only, so asking twice is safe.
+let slowUntil = 0;
+async function fetchItems() {
+  const args = { p_filter: 'live' };
+  if (now() > slowUntil) {
+    try { const r = await rpc('admin_orders_fast', args); if (Array.isArray(r)) return inOrder(r); }
+    catch (e) { if (SIGNED_OUT.includes(e.code) || /^(ADMIN_ACCESS_REQUIRED|OFFLINE|TIMEOUT|SERVER_DOWN)$/.test(e.code)) throw e; } // the old function would answer the same
+    slowUntil = now() + 5 * 60_000; console.warn('admin_orders_fast nejde, 5 minut se čte pomalejší cestou.');
+  }
+  const r = await rpc('admin_orders_with_fulfilment', args);
+  return inOrder(Array.isArray(r) ? r : []);
+}
+// Portraits of one order share the same time and the database returns them in any order, so they swapped places between loads. Newest
+// first, inside an order by portrait code.
+const inOrder = r => r.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : (a.code || 0) - (b.code || 0)));
+async function loadItems(n) {
+  const e = itemsEpoch, from = now(), r = await fetchItems();
+  if (e !== itemsEpoch && n < 2) return itemsP || startItems(n + 1); // someone wrote meanwhile
+  if (e === itemsEpoch && from >= itemsFrom) { itemsLast = r; itemsFrom = from; itemsLastAt = now(); }
+  return r;
+}
+function startItems(n = 0) {
+  const p = loadItems(n);
+  itemsP = p; itemsAt = now();
+  p.catch(() => { if (itemsP === p) itemsP = null; }); // only its own: an old failure must not cancel a newer load
+  return p;
+}
 // every live (non-test) portrait with its production state; one call feeds Dnes, Objednávky and Várka.
 // Stale-while-revalidate: after 20 s the next caller gets the last good list at once (if under 5 min old) and a fresh one
-// loads in the background; after a write (itemsP = null) or with force the caller waits for fresh data.
+// loads in the background; after a write (dropItems) or with force the caller waits for fresh data (force: at most 3 s old).
 export function items(force = false) {
-  const fresh = itemsP && now() - itemsAt <= 20_000;
-  if (!force && fresh) return itemsP;
-  const wasCleared = !itemsP;
-  itemsAt = now();
-  itemsP = rpc('admin_orders_with_fulfilment', { p_filter: 'live' }).then(r => { itemsLast = r; itemsLastAt = now(); return r; }).catch(e => { itemsP = null; throw e; });
-  if (!force && !wasCleared && itemsLast && now() - itemsLastAt < 300_000) { itemsP.then(() => dispatchEvent(new CustomEvent('nk:items-fresh')), () => {}); return Promise.resolve(itemsLast); }
-  return itemsP;
+  if (itemsP && now() - (force ? Math.max(itemsAt, itemsLastAt) : itemsAt) <= (force ? 3_000 : 20_000)) return itemsP;
+  const wasCleared = !itemsP, p = startItems();
+  if (!force && !wasCleared && itemsLast && now() - itemsLastAt < 300_000) { p.then(() => dispatchEvent(new CustomEvent('nk:items-fresh')), () => {}); return Promise.resolve(itemsLast); }
+  return p;
 }
 const paid = i => i.payment === 'paid' && i.test === false;
 const nameOf = i => i.order_name || '#' + i.shopify_order_id;
@@ -190,15 +346,17 @@ export async function orders() {
 export async function order(id) {
   const key = String(id).replace(/[^0-9]/g, '');
   // Shopify order ids (13 digits, the usual route) let the side calls start together with the item list.
-  const early = key.length > 8 ? [rpc('admin_shopify_sync_problems').catch(() => []), rpc('admin_order_recipient', { p_order: key }).catch(() => null)] : null;
+  const nenacteno = [], soft = (co, p, jinak) => p.catch(() => { nenacteno.push(co); return jinak; }); // empty ≠ not loaded: the screen can say which part is missing
+  const early = key.length > 8 ? [soft('shopify', rpc('admin_shopify_sync_problems'), []), soft('adresa', rpc('admin_order_recipient', { p_order: key }), null)] : null;
   const all = await items();
   let its = all.filter(i => String(i.shopify_order_id) === key);
   if (!its.length) its = all.filter(i => (i.order_name || '').replace(/[^0-9]/g, '') === key);
   if (!its.length) return { objednavka: null, polozky: [], historie: [], shopify_sync: [], zpravy: [] };
   const sid = String(its[0].shopify_order_id), name = nameOf(its[0]);
-  const side = early && sid === key ? early : [rpc('admin_shopify_sync_problems').catch(() => []), rpc('admin_order_recipient', { p_order: sid }).catch(() => null)];
-  const [sync, sup, adr] = await Promise.all([side[0], rpc('admin_support_list', { p_filter: 'all', p_q: name }).catch(() => ({ rows: [] })), side[1]]);
+  const side = early && sid === key ? early : [soft('shopify', rpc('admin_shopify_sync_problems'), []), soft('adresa', rpc('admin_order_recipient', { p_order: sid }), null)];
+  const [sync, sup, adr] = await Promise.all([side[0], soft('zprávy', rpc('admin_support_list', { p_filter: 'all', p_q: name }), { rows: [] }), side[1]]);
   return {
+    nenacteno, // 'adresa' | 'zprávy' | 'shopify'
     objednavka: { cislo: name, shopify_id: sid, jmeno: adr?.name || its[0].customer_name, mesto: adr?.city || null, zeme: adr?.country_code || null, doprava: adr?.shipping_method || null, poznamka_zakaznika: adr?.customer_note || null, vytvoreno: its[0].at, email: adr?.email || its[0].buyer_email || its[0].email || null, email_galerie: its[0].email || null, relace: [...new Set(its.map(i => i.session).filter(Boolean))], adresa: adr },
     polozky: its.map(i => ({ item: i.id, stav: i.production, qc: i.qc, platba: i.payment, hold: !!i.hold, duvod: i.hold || i.qc_notes || null, pozadavek_na_upravu: i.edit_note || null,
       kod: i.code || null, material: i.material, rozmer_cm: i.size, original_px: null, revize: i.revision, tiskovy_soubor: !!i.has_file, predano_tiskarne: i.dispatched_at || null, gls: i.tracking || null, vytvoreno: i.at, styl: i.style, thumb: i.thumb })),
@@ -208,7 +366,7 @@ export async function order(id) {
   };
 }
 export async function overview() {
-  const [all, sup, review, sync] = await Promise.all([items(true), rpc('admin_support_list', { p_filter: 'in' }), rpc('admin_supplier_tracking_review').catch(() => []), rpc('admin_shopify_sync_problems').catch(() => [])]);
+  const [all, sup, review, sync] = await Promise.all([items(true), rpc('admin_support_list', { p_filter: 'in' }), rpc('admin_supplier_tracking_review').catch(() => null), rpc('admin_shopify_sync_problems').catch(() => null)]);
   const live = all.filter(paid), vyroba = {}, qcDays = {};
   for (const i of live) vyroba[i.production] = (vyroba[i.production] || 0) + 1;
   const qc = live.filter(i => i.production === 'awaiting_qc');
@@ -231,7 +389,7 @@ export async function overview() {
       starsi_5_dni: [...noGlsOrders.values()].filter(its => now() - Math.min(...its.map(i => ms(i.at))) > 7 * DAY).length },
     holdy: new Set(live.filter(i => i.hold).map(i => i.shopify_order_id)).size,
     refundy: [...group(live.filter(i => i.hold === 'REFUND_REVIEW_REQUIRED' || i.hold === 'ORDER_CANCELLED'))].map(([id, its]) => ({ id, cislo: nameOf(its[0]), n: its.length, storno: its.some(i => i.hold === 'ORDER_CANCELLED'), od: its[0].at })),
-    gls_k_parovani: (review || []).length, shopify_sync_chyby: (sync || []).filter(s => s.status === 'failed').length,
+    gls_k_parovani: review ? review.length : null, shopify_sync_chyby: sync ? sync.filter(s => s.status === 'failed').length : null, // null = not loaded, never a false zero
     posledni_predani: null, posledni_gls: null,
     podpora: { awaiting_approval: c.awaiting || 0, needs_review: c.needs_review || 0, new: c.new || 0 },
     koncepty: draftsOpen.map(r => ({ id: r.id, predmet: r.subject, stav: r.draft_status, od: r.at, objednavka: r.order_name })),
@@ -249,11 +407,11 @@ export async function inbox() {
     od: x.name || (x.email || '').split('@')[0], tema: x.topic || null, nalada: x.mood || null, reference: !!x.reference, citace: x.quote || null, svoleni: x.consent || null, zavaznost: x.severity || null, zavaznostProc: x.severity_reason || null, zavaznostKdo: x.severity_by || null, resi: x.handler || null, resiProc: x.handler_why || null, koncept: x.draft_status ? { stav: x.draft_status, kategorie: null, jistota: null, auto: false, akce: x.actions ? Array(x.actions).fill('akce') : [] } : null }));
 }
 export async function message(id) {
-  const r = await rpc('admin_support_get', { p_id: id }), m = r.message, d = r.draft;
+  const [r, prilohy] = await Promise.all([rpc('admin_support_get', { p_id: id }), supportFiles(id).catch(() => null)]), m = r.message, d = r.draft;
   // Files already saved on the draft (e.g. an earlier send attempt failed after saving them): the composer starts with them.
   const saved = d && Array.isArray(d.attachments) ? await Promise.all(d.attachments.filter(x => x?.path).map(async x => ({ path: x.path, filename: x.filename || x.path.split('/').pop(), mime: x.mime || '', url: await signed(x.path, 'support-attachments').catch(() => '') }))) : [];
   return { id: m.id, predmet: m.subject, kdy: m.received_at, stav: m.status, objednavka: m.shopify_order_name, od: m.from_name || (m.from_email || '').split('@')[0], email: m.from_email, sparovano: m.match_kind,
-    text_zakaznika: m.body_text, prilohy: await supportFiles(m.id).catch(() => []),
+    text_zakaznika: m.body_text, prilohy: prilohy || [], prilohy_chyba: !prilohy, // the files did not load ≠ there are none
     koncepty: d ? [{ id: d.id, stav: d.status, kategorie: d.category, jistota: d.confidence, uvaha: d.reasoning, tuzka: d.tuzka || null, predmet: d.subject, text: d.body_text, upraveno_clovekem: d.edited, auto: d.auto, prilohy_odpovedi: saved.length, soubory_odpovedi: saved,
       vytvoreno: d.created_at, odeslano: d.sent_at, schvalil: (d.approved_by || '').split('@')[0],
       akce: (r.actions || []).map(a => ({ id: a.id, druh: a.kind, stav: a.status, parametry: a.params, chyba: a.error_code })) }] : [],
@@ -262,12 +420,10 @@ export async function message(id) {
 
 // ---------- writes (same RPCs and rules as the current admin) ----------
 export const CAN_WRITE = true;
-export const qcDecide = (item, revision, action, note = '') => rpc('admin_order_qc', { p_item: item, p_revision: revision, p_action: action, p_note: note }).finally(() => { itemsP = null; });
-export const queueSupplierZip = (item, revision) => rpc('admin_mail_queue_supplier_zip', { p_item: item, p_revision: revision }).finally(() => { itemsP = null; });
-export const refundResolve = (order, outcome) => rpc('admin_order_refund_resolve', { p_order: String(order), p_outcome: outcome })
-  .catch(e => { if (/Could not find the function|schema cache/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }).finally(() => { itemsP = null; });
-export const supportCompose = (id, subject, body) => rpc('admin_support_compose', { p_message_id: id, p_subject: subject, p_body: body })
-  .catch(e => { if (/Could not find the function|schema cache/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; });
+export const qcDecide = (item, revision, action, note = '') => rpc('admin_order_qc', { p_item: item, p_revision: revision, p_action: action, p_note: note }).finally(() => { dropItems(); });
+export const queueSupplierZip = (item, revision) => rpc('admin_mail_queue_supplier_zip', { p_item: item, p_revision: revision }).finally(() => { dropItems(); });
+export const refundResolve = (order, outcome) => rpc('admin_order_refund_resolve', { p_order: String(order), p_outcome: outcome }).finally(() => { dropItems(); });
+export const supportCompose = (id, subject, body) => rpc('admin_support_compose', { p_message_id: id, p_subject: subject, p_body: body });
 // Tužka writes the text of a new message; the person edits it and sends it with the usual approval.
 export async function tuzkaDraft(id, subject, hint) {
   const ask = `Napiš novou zprávu zákazníkovi do vlákna podpory k zprávě ${id} (předmět: ${subject}). Nejdřív si zprávu přečti nástrojem zprava a podívej se na objednávku.`
@@ -319,8 +475,11 @@ export async function runStep(p) {
   const f = STEP[p?.typ]; if (!f) throw new Error('Neznámý krok.');
   const [name, args] = f(p);
   try { return await rpc(name, args); }
-  catch (e) { if (/PGRST202|Could not find the function/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }
-  finally { itemsP = null; }
+  catch (e) {
+    // Created earlier (elsewhere) and only one portrait asked for: nothing left to do, the mail may go. With more the call is atomic, so the others were not created.
+    if (p.typ === 'nova_objednavka' && e.code === 'FOLLOWUP_ALREADY_EXISTS' && (p.portrety || []).length + (p.nove || []).length === 1) return { ok: true, beze_zmeny: true };
+    throw e; }
+  finally { dropItems(); }
 }
 
 // Signed URLs for private files (print files, previews). Requests made in the same tick are signed together
@@ -340,49 +499,43 @@ export function signed(path, bucket = 'previews') {
 }
 async function signFlush() {
   const batch = [...signWait.values()]; signWait.clear();
-  const by = {};
+  const by = {}, jobs = [];
   for (const b of batch) (by[b.bucket] ||= []).push(b);
-  const c = await sb();
-  for (const [bucket, list] of Object.entries(by)) {
-    for (let i = 0; i < list.length; i += 100) {
-      const chunk = list.slice(i, i + 100);
-      const { data } = await c.storage.from(bucket).createSignedUrls(chunk.map(x => x.path), 3600).catch(() => ({ data: null }));
-      chunk.forEach((x, n) => {
-        const url = data?.[n]?.signedUrl || null;
-        if (url) signedCache.set(bucket + ':' + x.path, { url, exp: now() + 3_300_000 });
-        x.waiters.forEach(w => w(url));
-      });
-    }
-  }
+  for (const [bucket, list] of Object.entries(by)) for (let i = 0; i < list.length; i += 100) jobs.push([bucket, list.slice(i, i + 100)]);
+  await Promise.all(jobs.map(async ([bucket, chunk]) => {
+    let data = null;
+    try { data = (await (await sb()).storage.from(bucket).createSignedUrls(chunk.map(x => x.path), 3600)).data; } catch { /* waiters get null below and the screen asks again */ }
+    chunk.forEach((x, n) => {
+      const url = data?.[n]?.signedUrl || null;
+      if (url) signedCache.set(bucket + ':' + x.path, { url, exp: now() + 3_300_000 });
+      x.waiters.forEach(w => w(url));
+    });
+  }));
 }
 // Inbox files: customers' attachments (copied from info@ every 3 min) and images we attach to a reply.
 export async function supportFiles(messageId) {
-  const [rows, links] = await Promise.all([rpc('admin_support_attachments', { p_message_id: messageId }), rpc('admin_attachment_links', { p_message_id: messageId }).catch(() => null)]);
-  return Promise.all((rows || []).map(async a => ({ ...a, portret: links?.[a.id] || null, url: await signed(a.path, 'support-attachments') })));
+  const rows = await rpc('admin_support_attachments', { p_message_id: messageId }); if (!rows?.length) return []; // most messages have none
+  const [links, urls] = await Promise.all([rpc('admin_attachment_links', { p_message_id: messageId }).catch(() => null), Promise.all(rows.map(a => signed(a.path, 'support-attachments')))]);
+  return rows.map((a, i) => ({ ...a, portret: links?.[a.id] || null, url: urls[i] }));
 }
 // Screenshot from the customer → which of their portraits it shows (kept for Tužka and the Inbox).
 export async function attachmentLink(attachment, image) {
-  try { return await rpc('admin_attachment_link', { p_attachment: attachment, p_image: image }); }
-  catch (e) { if (/PGRST202|Could not find the function/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }
+  return rpc('admin_attachment_link', { p_attachment: attachment, p_image: image });
 }
+const uploadErr = e => { const m = String(e?.message || ''); return /size|large|413/i.test(m) ? 'Soubor je na nahrání moc velký.' : /mime|type/i.test(m) ? 'Tenhle druh souboru nahrát nejde.' : /fetch|network|load failed/i.test(m) ? 'Nahrání se nepovedlo, vypadlo spojení. Zkuste to znovu.' : 'Nahrání se nepovedlo. Zkuste to znovu.'; };
 export async function supportUpload(draftId, file) {
   if (file.size > 10_000_000) throw new Error('Soubor je větší než 10 MB.');
   const safe = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '_').slice(-80) || 'priloha';
   const path = `out/${draftId}/${Date.now()}-${safe}`, mime = file.type || 'application/octet-stream';
   const { error } = await (await sb()).storage.from('support-attachments').upload(path, file, { contentType: mime });
-  if (error) throw new Error('Nahrání se nepovedlo: ' + error.message);
+  if (error) throw new Error(uploadErr(error));
   return { path, filename: file.name, mime, url: await signed(path, 'support-attachments') };
 }
 export const supportDraftFiles = (draftId, files) => rpc('admin_support_draft_attachments', { p_draft_id: draftId, p_files: files.map(({ path, filename, mime }) => ({ path, filename, mime })) });
 // Delivery address change: DB + Shopify in one call (Edge atelier-address, the caller's session decides access).
 export async function changeAddress(order, address, note = '') {
-  const session = (await (await sb()).auth.getSession()).data.session;
-  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
-  const r = await fetch(SUPABASE_URL + '/functions/v1/atelier-address', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ order, address, note }) });
-  const d = await r.json().catch(() => null);
-  itemsP = null;
-  if (!r.ok) throw Object.assign(new Error(ADDR_ERR[d?.error] || d?.error || 'Změna adresy se nepovedla.'), { code: d?.error });
-  return d;
+  try { const r = await edge('atelier-address', { order, address, note }, { errs: ADDR_ERR }); if (!r.ok) throw r.fail(); return r.d; }
+  finally { dropItems(); }
 }
 // Where the order really is (before print / at the printer / with the carrier) and what an address change leaves undone.
 export const shipState = async order => { const r = await rpc('admin_order_recipient', { p_order: String(order) }); if (!r?.stav_zasilek) throw new Error('Stav zásilek chybí.'); return r.stav_zasilek; };
@@ -391,23 +544,15 @@ export const addressTodoDone = (id, result) => rpc('admin_address_todo_done', { 
 const ADDR_ERR = { ADDRESS_INCOMPLETE: 'Chybí jméno, ulice, město, PSČ nebo kód země (CZ/SK).', ADDRESS_UNCHANGED: 'Adresa je stejná jako dosud.', ORDER_RECIPIENT_NOT_FOUND: 'K objednávce nemám uloženou adresu.' };
 // Delete a customer's photo with an ID card / sensitive data (VOP 8.10): original + small copy, Edge atelier-photo-remove.
 export async function removePhoto(photoId, reason = 'doklad') {
-  const session = (await (await sb()).auth.getSession()).data.session;
-  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
-  const r = await fetch(SUPABASE_URL + '/functions/v1/atelier-photo-remove', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ photo_id: photoId, reason }) });
-  const d = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(PHOTO_ERR[d?.error] || d?.detail || d?.error || 'Smazání se nepovedlo.');
-  return d;
+  const r = await edge('atelier-photo-remove', { photo_id: photoId, reason }, { errs: PHOTO_ERR });
+  if (!r.ok) throw r.fail();
+  return r.d;
 }
 const PHOTO_ERR = { PHOTO_ALREADY_REMOVED: 'Fotka už je smazaná.', PHOTO_NOT_FOUND: 'Fotku jsem nenašel.', PHOTO_REMOVE_RATE_LIMIT: 'Moc mazání za hodinu (limit 100).' };
 // Manual order cancel: DB (hold, items cancelled, queued KvikTisk mails cancelled) + Shopify orderCancel, Edge atelier-cancel.
 export async function cancelOrder({ order, reason, note, refund }) {
-  const session = (await (await sb()).auth.getSession()).data.session;
-  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
-  const r = await fetch(SUPABASE_URL + '/functions/v1/atelier-cancel', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ order, reason, note, refund }) });
-  const d = await r.json().catch(() => null);
-  itemsP = null;
-  if (!r.ok) throw new Error(d?.error || 'Zrušení se nepovedlo.');
-  return d;
+  try { const r = await edge('atelier-cancel', { order, reason, note, refund }); if (!r.ok) throw r.fail(); return r.d; }
+  finally { dropItems(); }
 }
 // Faktura: read (seller, order data from the paid webhook, issued invoice) and issue/update (next number of the year).
 export const invoice = order => rpc('admin_order_invoice', { p_order: String(order) });
@@ -427,15 +572,9 @@ const TUZKA_ERR = {
   NOT_DEPLOYED: 'Rozhovor ještě není nasazený na serveru.',
 };
 export async function askServer(messages, mode) {
-  const c = await sb(), { data: { session } } = await c.auth.getSession();
-  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
-  let r;
-  try { r = await fetch(SUPABASE_URL + '/functions/v1/atelier-tuzka', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify(mode ? { messages, mode } : { messages }) }); }
-  catch { throw new Error(TUZKA_ERR.NOT_DEPLOYED); }
-  const d = await r.json().catch(() => ({}));
-  if (r.status === 404) throw new Error(TUZKA_ERR.NOT_DEPLOYED);
-  if (!r.ok) throw new Error(TUZKA_ERR[d.error] || MESSAGES[d.error] || 'Tužka neodpověděla (' + (d.error || r.status) + ').');
-  return d; // { text, looked[], proposals[], usage }
+  const r = await edge('atelier-tuzka', mode ? { messages, mode } : { messages }, { errs: TUZKA_ERR, missing: TUZKA_ERR.NOT_DEPLOYED, read: true, ms: 400_000 }); // read: the server only proposes, nothing is written
+  if (!r.ok) throw Object.assign(r.fail(), r.d?.error ? {} : { message: 'Tužka teď neodpověděla. Zkuste to znovu.' });
+  return r.d || {}; // { text, looked[], proposals[], usage }
 }
 export const ask = null;
 // Status of a creative batch Tužka started (n8n reads its own table; no AI, no cost). CORS on n8n allows admin.pustay.cz only.
@@ -443,7 +582,7 @@ const KREATIVY_URL = 'https://n8n.pustay.cz/webhook/nsl-tondovy-kreativy-k7v2m9q
 export async function kreativyStav(plan_id) {
   const session = (await (await sb()).auth.getSession()).data.session;
   if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
-  const r = await fetch(KREATIVY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ akce: 'stav', plan_id }) });
+  const r = await fetch(KREATIVY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ akce: 'stav', plan_id }) }).catch(() => { throw new ApiError('OFFLINE'); });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || d.ok === false) throw new Error(d.chyba || 'Stav várky nejde načíst (' + r.status + ').');
   return d; // { stav: bezi|hotovo|chyba|zaseklo, pocet, hotovo_ks, vyrazeno_ks, cena_kc, slozka, slozka_url, balicky[{nn, motiv, styl, odkazy}], poznamka }
@@ -461,7 +600,7 @@ export const variantSave = p => rpc('admin_variant_save', { p });
 export async function styleImageUpload(blob, variantId) {
   const c = await sb(), path = `atelier/${variantId}/${Date.now()}.webp`;
   const { error } = await c.storage.from('style-assets').upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
-  if (error) throw new Error('Nahrání se nepovedlo: ' + error.message);
+  if (error) throw new Error(uploadErr(error));
   return c.storage.from('style-assets').getPublicUrl(path).data.publicUrl;
 }
 
@@ -483,15 +622,9 @@ export async function finance() {
 // Provoz: health, failures and secret inventory from the Edge function atelier-health (names only, never values).
 // mode 'read' = DB snapshot + last stored external tests (for the 1/min refresh); 'check' = run every test now.
 export async function health(mode = 'read') {
-  const c = await sb(), { data: { session } } = await c.auth.getSession();
-  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
-  let r;
-  try { r = await fetch(SUPABASE_URL + '/functions/v1/atelier-health', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ mode }) }); }
-  catch { throw new Error('Provoz se nepodařilo načíst (síť).'); }
-  const d = await r.json().catch(() => ({}));
-  if (r.status === 404) throw new Error('Kontrola provozu ještě není nasazená na serveru.');
-  if (!r.ok) throw new ApiError(d.error || 'HTTP_' + r.status);
-  return d;
+  const r = await edge('atelier-health', { mode }, { missing: 'Kontrola provozu ještě není nasazená na serveru.', read: true, ms: 60_000 });
+  if (!r.ok) throw r.fail();
+  return r.d || {};
 }
 
 // Inbox customer card: everything we know about the person in a conversation (orders by e-mail or order number,
@@ -538,7 +671,7 @@ export async function tuzkaMail(ids, note = '') {
 export const batchToday = () => rpc('admin_batch_today');
 // Várka sama (11. 12.): 'in' = odejde za 30 min, 'out' = mimo várku, null = zrušit značku.
 export const batchMark = (order, mark) => rpc('admin_batch_mark', { p_order: order, p_mark: mark });
-export const batchSend = (orders, force = []) => rpc('admin_batch_send', { p_orders: orders, p_force: force }).finally(() => { itemsP = null; });
+export const batchSend = (orders, force = []) => rpc('admin_batch_send', { p_orders: orders, p_force: force }).finally(() => { dropItems(); });
 
 // Provoz: concrete cases behind a failure row. Mail to KvikTisk is only ever cancelled or confirmed, never re-sent from here.
 export const mailOutbox = (limit = 200) => rpc('admin_mail_outbox_list', { p_limit: limit });
@@ -614,9 +747,8 @@ export const horiDone = (key, done = true) => rpc('admin_hori_done', { p_key: ke
 export const horiTags = () => rpc('admin_hori_tags');
 export const horiTag = (key, who) => rpc('admin_hori_tag', { p_key: key, p_who: who });
 export async function horiRun(key) {
-  const session = (await (await sb()).auth.getSession()).data.session;
-  const r = await fetch(SUPABASE_URL + '/functions/v1/hori-claude', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ action: 'fire', key }) });
-  return r.ok ? r.json() : { started: false, reason: 'HTTP_' + r.status };
+  const r = await edge('hori-claude', { action: 'fire', key });
+  return r.ok ? r.d : { started: false, reason: 'HTTP_' + r.status };
 }
 export const urgentShip = (id, gls, outcome) => rpc('admin_urgent_ship', { p_id: id, p_gls: gls, p_outcome: outcome });
 export const urgentSave = (id, order, note, done, del = false) => rpc('admin_urgent_save', { p_id: id ?? null, p_order_name: order ?? null, p_note: note ?? null, p_done: done ?? null, p_delete: del });
@@ -632,13 +764,12 @@ export async function attachmentToOrder({ attachment, url, order, mode, item, re
   const c = await sb();
   for (const [bucket, name] of [['originals', 'original'], ['previews', 'preview']]) {
     const { error } = await c.storage.from(bucket).upload(`${t.session_id}/${t.image_id}/${name}.jpg`, blob, { contentType: 'image/jpeg', upsert: false });
-    if (error) throw new Error('Nahrání obrázku se nepovedlo: ' + error.message);
+    if (error) throw new Error(uploadErr(error));
   }
   const [w, h] = orient === 'landscape' ? [1536, 1024] : [1024, 1536];
   try { return await rpc('admin_attachment_to_order', { p_attachment: attachment, p_order: order, p_mode: mode, p_item: mode === 'replace' ? item : null, p_revision: mode === 'replace' ? revision : null,
     p_size: mode === 'add' ? size : null, p_image: t.image_id, p_sha256: sha, p_width: w, p_height: h, p_note: note || null }); }
-  catch (e) { if (/PGRST202|Could not find the function/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }
-  finally { itemsP = null; }
+  finally { dropItems(); }
 }
 // Center-weighted 2:3 crop (pos 0..1 along the axis that is cut), scaled to 1024×1536 / 1536×1024, JPEG 95 %.
 export async function cropForPrint(url, orient, pos = 0.5) {
@@ -668,21 +799,17 @@ const MGE_ERR = {
   ADMIN_ROLE_INSUFFICIENT: 'Na odesílání do tisku je potřeba role editor.', ORIGIN_NOT_ALLOWED: 'Volání z této adresy není povolené.',
 };
 export async function mgeAction(action, payload = {}) {
-  const session = (await (await sb()).auth.getSession()).data.session;
-  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
-  const r = await fetch(SUPABASE_URL + '/functions/v1/mge-handoff', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ action, ...payload }) });
-  const d = await r.json().catch(() => null);
-  if (r.status === 404) throw new Error('Napojení na tiskárnu ještě není nasazené.');
-  if (!r.ok) throw new Error(MGE_ERR[d?.error || d?.reason] || d?.error || d?.reason || 'Tiskárna neodpověděla (HTTP ' + r.status + ').');
-  itemsP = null;
-  return d;
+  try {
+    const r = await edge('mge-handoff', { action, ...payload }, { errs: MGE_ERR, missing: 'Napojení na tiskárnu ještě není nasazené.' });
+    if (!r.ok) throw r.fail();
+    return r.d;
+  } finally { dropItems(); }
 }
 
 // Portrait menu: swap an order item for another finished portrait (any of the customer's galleries) and prepare it again.
 export async function swapImage(item, revision, image, note = '') {
   try { return await rpc('admin_order_swap_image', { p_item: item, p_revision: revision, p_image: image, p_note: note || null }); }
-  catch (e) { if (/PGRST202|Could not find the function/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }
-  finally { itemsP = null; }
+  finally { dropItems(); }
 }
 export const orderGallery = order => rpc('admin_order_gallery', { p_order: String(order) });
 export const imageFind = ref => rpc('admin_image_find', { p_ref: String(ref) });
@@ -719,31 +846,27 @@ export async function chatUpload(thread, blob, ext) {
   if (blob.size > 25_000_000) throw new Error('Soubor je větší než 25 MB.');
   const path = `${thread}/${crypto.randomUUID()}.${ext}`, mime = (blob.type || 'application/octet-stream').split(';')[0];
   const { error } = await (await sb()).storage.from('team-chat').upload(path, blob, { contentType: mime, upsert: false });
-  if (error) throw new Error('Nahrání se nepovedlo: ' + error.message);
+  if (error) throw new Error(uploadErr(error));
   return { path, mime, bytes: blob.size };
 }
 // Přepis hlasovky na serveru (Edge atelier-chat-transcribe). TRANSCRIBE_UNAVAILABLE = chybí klíč na serveru.
 export async function chatTranscribe(id, path) {
-  const s = (await (await sb()).auth.getSession()).data.session; if (!s) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
-  const r = await fetch(`${SUPABASE_URL}/functions/v1/atelier-chat-transcribe`, { method: 'POST', headers: { Authorization: 'Bearer ' + s.access_token, apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ id, path }) });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ApiError(d.error || 'TRANSCRIBE_FAILED');
-  return d.text || '';
+  const r = await edge('atelier-chat-transcribe', { id, path }, { read: true });
+  if (!r.ok) throw r.d?.error ? r.fail() : new ApiError('TRANSCRIBE_FAILED');
+  return r.d?.text || '';
 }
 // Diktování bez rozpoznávání v prohlížeči (Brave): nahraný zvuk → náš server (Edge → n8n → OpenAI) → text.
 export async function chatDictate(blob) {
-  const s = (await (await sb()).auth.getSession()).data.session; if (!s) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
-  const r = await fetch(`${SUPABASE_URL}/functions/v1/atelier-chat-transcribe`, { method: 'POST', headers: { Authorization: 'Bearer ' + s.access_token, apikey: SUPABASE_KEY, 'Content-Type': (blob.type || 'audio/webm').split(';')[0] }, body: blob });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ApiError(d.error || 'TRANSCRIBE_FAILED');
-  return d.text || '';
+  const r = await edge('atelier-chat-transcribe', blob, { read: true, headers: { 'Content-Type': (blob.type || 'audio/webm').split(';')[0] } });
+  if (!r.ok) throw r.d?.error ? r.fail() : new ApiError('TRANSCRIBE_FAILED');
+  return r.d?.text || '';
 }
 // Účet (Jakub 18. 12.): sdílený profil týmu (jméno + profilovka vidí všichni, prefs jen já) a změna hesla.
 export const profileGet = () => rpc('admin_profile_get');
 export const profileSave = (name, avatar, prefs = null) => rpc('admin_profile_save', { p_name: name, p_avatar: avatar, p_prefs: prefs });
 export async function changePassword(password) {
   const { error } = await (await sb()).auth.updateUser({ password });
-  if (error) throw new Error(/same|different/i.test(error.message) ? 'Nové heslo musí být jiné než současné.' : /weak|short|least/i.test(error.message) ? 'Heslo je moc slabé. Zkuste delší.' : error.message);
+  if (error) throw new Error(/same|different/i.test(error.message) ? 'Nové heslo musí být jiné než současné.' : /weak|short|least/i.test(error.message) ? 'Heslo je moc slabé. Zkuste delší.' : 'Heslo se nepodařilo změnit. Zkuste to znovu.');
 }
 
 // Notifikace (Web Push), 18. 12.: odběry zařízení + zkušební upozornění. Nastavení v admin_profiles.prefs.notify.
@@ -778,13 +901,9 @@ export const accessResolve = (userId, role) => rpc('admin_access_resolve', { p_u
 export const miniCodes = () => rpc('admin_mini_codes', { p_limit: 30 });
 const MINI_ERR = { MINI_CODE_RATE_LIMIT: 'Za poslední hodinu vzniklo už 30 kódů. Zkuste to později.', ADMIN_ROLE_INSUFFICIENT: 'Na vytváření kódů je potřeba role editor.', SHOPIFY_FAILED: 'Shopify kód nevytvořil.' };
 export async function miniCreate(kind, note) {
-  const session = (await (await sb()).auth.getSession()).data.session;
-  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
-  const r = await fetch(SUPABASE_URL + '/functions/v1/atelier-mini-kod', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ kind, note }) });
-  const d = await r.json().catch(() => null);
-  if (r.status === 404) throw new Error('Funkce na kódy ještě není nasazená.');
-  if (!r.ok || !d?.ok) throw new Error((MINI_ERR[d?.error] || d?.error || 'Chyba (HTTP ' + r.status + ').') + (d?.detail ? ' ' + d.detail : ''));
-  return d;
+  const r = await edge('atelier-mini-kod', { kind, note }, { errs: MINI_ERR, missing: 'Funkce na kódy ještě není nasazená.' });
+  if (!r.ok || !r.d?.ok) throw r.fail();
+  return r.d;
 }
 
 // Videa ze štítku QR (Jakub 18. 12.): zákazník nahraje video na skryté stránce webu, tady ano/ne.
@@ -800,12 +919,9 @@ export const qrVideoReopen = id => rpc('admin_qr_video_reopen', { p_id: id });
 export const qrVideoConfig = (auto) => rpc('admin_qr_video_config_set', { p_auto_send_mail: auto, p_enabled: null });
 const QR_ERR = { QR_VIDEO_NOT_PENDING: 'Video už někdo vyřídil. Obnovte seznam.', ADMIN_ROLE_INSUFFICIENT: 'Na schválení je potřeba role editor.', MINI_CODE_RATE_LIMIT: 'Za hodinu vzniklo už 30 kódů. Zkuste to později.', SHOPIFY_FAILED: 'Shopify kód nevytvořil.' };
 export async function qrVideoApprove(id) {
-  const session = (await (await sb()).auth.getSession()).data.session;
-  if (!session) throw new ApiError('ADMIN_SIGN_IN_REQUIRED');
-  const r = await fetch(SUPABASE_URL + '/functions/v1/qr-video', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ action: 'approve', id }) });
-  const d = await r.json().catch(() => null);
-  if (!r.ok || !d?.ok) throw new Error((QR_ERR[d?.error] || d?.error || 'Chyba (HTTP ' + r.status + ').') + (d?.detail ? ' ' + d.detail : ''));
-  return d;
+  const r = await edge('qr-video', { action: 'approve', id }, { errs: QR_ERR });
+  if (!r.ok || !r.d?.ok) throw r.fail();
+  return r.d;
 }
 
 // Zálohy Shopify témat (Jakub 18. 12.): Edge theme-backup á 5 min, obnova = nové nezveřejněné téma (jen vlastník).

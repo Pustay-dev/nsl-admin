@@ -1,7 +1,7 @@
 // Změna adresy: co se opravdu změnilo (u nás, Shopify) a co zbývá člověku (tiskárna, dopravce).
 // Zápis u nás a v Shopify adresu na hotovém balíku nemění: MGE API to neumí a k GLS přístup nemáme (Jakub 23. 12.).
-import { toast, confirm } from './ui.js';
-import { esc } from './format.js';
+import { ui, set, toast, confirm } from './ui.js';
+import { esc, num } from './format.js';
 import { icon } from './icons.js';
 import { data } from './data/index.js';
 import { use, reload } from './remote.js';
@@ -53,14 +53,25 @@ function card(t) {
 }
 // Otevřené kroky: všechny (Dnes), nebo jen pro čísla objednávek (konverzace, detail).
 export const adresaTodo = cisla => all().filter(t => !cisla || cisla.map(digits).includes(digits(t.cislo))).map(card).join('');
-export const adresaDnes = () => { const h = adresaTodo(); return h ? `<section class="card a-hori" data-el="adresy-k-dotazeni"><div class="card-head"><h2>Adresy k dotažení</h2></div>${h}</section>` : ''; };
+// Na Dnes: nejdřív dvě nejstarší, ať pod nimi není schovaná ostatní práce. Výpadek je vidět, prázdno se neukazuje.
+export function adresaDnes() {
+  const list = all(), chyba = data.addressTodos ? use('addr-todos', data.addressTodos).error : null, max = 2, vse = ui.f.adrAll || list.length <= max + 1;
+  if (!list.length && !chyba) return '';
+  return `<section class="card a-hori" data-el="adresy-k-dotazeni" aria-labelledby="h-adresy"><div class="card-head"><h2 id="h-adresy">Adresy k dotažení</h2><span class="meta">${list.length ? num(list.length) : ''}</span></div>
+    ${chyba ? `<div class="note warn" role="alert">${icon('alert', 18)}<p><b>Adresy se nepodařilo načíst.</b> ${list.length ? 'Vidíte poslední známý stav.' : 'Zkusím to za chvíli znovu.'}</p></div>` : ''}
+    ${(vse ? list : list.slice(0, max)).map(card).join('')}
+    ${list.length > max + 1 ? `<button type="button" class="btn btn-sm btn-quiet hori-vic" data-act="adr-vse" data-k="adr-vse" aria-expanded="${!!vse}">${icon('chevD', 16)}${vse ? 'Zobrazit méně' : `Zobrazit další ${num(list.length - max)}`}</button>` : ''}</section>`;
+}
 export const poZmene = cislo => { reload('addr-todos'); reload('ship:' + digits(cislo)); reload('order'); };
 
+const probiha = new Set(); // rozhodnutí, která se právě ukládají
 export const adresaAct = {
   'adr-copy': el => { const t = all().find(x => x.id === el.dataset.arg); if (!t) return;
-    (navigator.clipboard?.writeText(zprava(t)) || Promise.reject()).then(() => toast('Zpráva zkopírovaná, pošlete ji tiskárně', { ico: 'check' }), () => toast('Kopírování tu není povolené.', { tone: 'warn', ico: 'alert' })); },
+    (navigator.clipboard?.writeText(zprava(t)) || Promise.reject()).then(() => toast('Zpráva zkopírovaná, pošlete ji tiskárně', { ico: 'check' }), () => confirm({ title: 'Zpráva pro tiskárnu', ok: 'Hotovo', el: 'zprava-tiskarne', body: `<p class="small muted">Prohlížeč nedovolil kopírovat. Text označte a zkopírujte ručně.</p><p class="vd-text adr-zprava">${esc(zprava(t))}</p>` })); },
+  'adr-vse': () => { ui.f.adrAll = !ui.f.adrAll; set({}); },
   'adr-done': async el => { const t = all().find(x => x.id === el.dataset.arg), ok = el.dataset.v === 'potvrzeno'; if (!t) return;
     if (!(await confirm({ title: ok ? 'Je adresa opravdu změněná?' : 'Adresu už změnit nejde?', ok: ok ? 'Ano, potvrzeno' : 'Ano, nejde', el: 'potvrdit-adresu-hotovo', body: `<p>${esc(t.cislo)}: ${esc(zbyvaText(t.zbyva))}.</p><p class="muted small">${ok ? 'Potvrďte, jen když vám to napsala tiskárna nebo dopravce. Tužka to pak smí napsat zákazníkovi.' : 'Krok zmizí. Zákazníkovi dejte vědět, ať adresu řeší s dopravcem.'}</p>` }))) return;
-    try { await data.addressTodoDone(t.id, el.dataset.v); toast('Uloženo'); } catch (e) { toast(e?.message || 'Uložení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
-    poZmene(t.cislo); },
+    if (probiha.has(t.id)) return; probiha.add(t.id);
+    try { await data.addressTodoDone(t.id, el.dataset.v); toast(ok ? `${t.cislo}: změna adresy potvrzena` : `${t.cislo}: uzavřeno, adresa se nezměnila`, { ico: 'check' }); } catch (e) { toast(e?.message || 'Uložení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 7000 }); }
+    probiha.delete(t.id); poZmene(t.cislo); },
 };

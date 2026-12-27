@@ -1,0 +1,11 @@
+/* Proužek nad stránkou, když se nové údaje nenačetly a na obrazovce je starší stav (js/remote.js). Je v toku stránky, nic nezakrývá. */
+.data-pruh { position: sticky; top: 0; z-index: 41; display: flex; align-items: center; justify-content: center; gap: 12px; padding: calc(6px + env(safe-area-inset-top)) 16px 6px; background: var(--warn-soft); color: var(--ink); font-size: 14px; line-height: 1.35; border-bottom: 1px solid var(--line-2); }
+.data-pruh button { position: relative; flex: none; min-height: 32px; padding: 0 12px; border: 1px solid currentColor; border-radius: 999px; background: none; color: var(--warn); font: inherit; font-weight: 600; cursor: pointer; }
+.data-pruh button::after { content: ""; position: absolute; inset: -6px; } /* prst: 44 px */
+.data-pruh button[hidden] { display: none; }
+.data-pruh button:disabled { opacity: .7; cursor: default; }
+body.ma-pruh .profit-pill { position: absolute; top: 60px; }
+@media (max-width: 640px) {
+  .data-pruh { font-size: 13px; }
+  body.ma-pruh .topbar { position: static; }
+}

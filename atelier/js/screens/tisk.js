@@ -1,6 +1,8 @@
 // Fulfilment 2.0 (Jakub 18. 12.): tisk přes API nové tiskárny (MGE). Jednoduchý náhled: co je připravené,
 // co je u tiskárny (stav + GLS z jejich API) a co potřebuje člověka. Nic se neodešle bez kliknutí.
 // Zdroje: RPC admin_mge_ready / admin_mge_overview, akce přes Edge mge-handoff (check, run, sync, cancel).
+// Pravidlo celé stránky: nic se neposílá dvakrát. Před odesláním se stav načte znovu, člověk potvrdí přesný seznam
+// a po nejasné odpovědi se nejdřív ověřuje, co ve frontě opravdu je. Samo se neopakuje nic.
 import { ui, set, empty, toast, confirm } from '../ui.js';
 import { esc, num, dateShort, time, ago, count } from '../format.js';
 import { icon } from '../icons.js';
@@ -14,16 +16,75 @@ const ST = {
   queued: ['Čeká na odeslání', 'neutral'], sending: ['Odesílá se', 'info'], validated: ['Zkontrolováno nanečisto', 'info'],
   submitted: ['U tiskárny', 'info'], needs_review: ['Ke kontrole', 'bad'], cancelled: ['Zrušeno', 'neutral'],
 };
-const st = () => (ui.f.tisk ||= { v: 'ready', sel: {}, checks: {}, busy: false, q: '', add: '', sort: 'added', dir: 1 });
+const SEL = 'atelier.tisk.vyber'; // výběr přežije i znovunačtení stránky (iPhone aplikaci na pozadí zavírá)
+const nacti = () => { try { return JSON.parse(sessionStorage.getItem(SEL)) || {}; } catch { return {}; } };
+const st = () => (ui.f.tisk ||= { v: 'ready', sel: nacti(), checks: {}, urg: {}, akce: {}, busy: '', q: '', qt: '', add: '', sort: 'added', dir: 1, kolik: 100, vysledek: null });
+const vyber = (id, on) => { const f = st(); if (on) { f.sel[id] = true; if (f.vysledek?.tone === 'ok') f.vysledek = null; } else delete f.sel[id]; try { sessionStorage.setItem(SEL, JSON.stringify(f.sel)); } catch { /* soukromé okno */ } };
+const MAX = 80; // víc jich databáze v jedné várce nevezme (MGE_TOO_MANY)
+const rozmer = s => SIZE[s] || String(s || '?').replace('x', '×');
 const glsUrl = (n, country) => (country === 'SK' ? 'https://gls-group.com/SK/sk/sledovanie-zasielok?match=' : 'https://gls-group.com/CZ/cs/sledovani-zasilek?match=') + encodeURIComponent(n);
-const sizes = x => (x.sizes || []).map(s => `${s.qty > 1 ? s.qty + '× ' : ''}${SIZE[s.size] || s.size}`).join(', ');
+const sizes = x => (x.sizes || []).map(s => `${s.qty > 1 ? s.qty + '× ' : ''}${rozmer(s.size)}`).join(', ');
+const kusu = x => (x.sizes || []).reduce((n, s) => n + (Number(s.qty) || 1), 0);
+// Přesný součet: kolik objednávek a obrazů a jakých rozměrů.
+function soucet(rows) {
+  const m = new Map(); for (const x of rows) for (const s of x.sizes || []) m.set(rozmer(s.size), (m.get(rozmer(s.size)) || 0) + (Number(s.qty) || 1));
+  return { obrazy: rows.reduce((n, x) => n + kusu(x), 0), rozmery: [...m].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n}× ${k}`).join(', '), expres: rows.filter(x => x.urgent).length };
+}
+const objednavek = n => count(n, 'objednávku', 'objednávky', 'objednávek'), obrazu = n => count(n, 'obraz', 'obrazy', 'obrazů');
 // Adresa jen s číslem (#1697) nebo adresa, kterou nepotvrdil Google: hromadný výběr ji vynechá, člověk ji po ověření zaškrtne sám.
 const isAddr = r => /^(chybí ulice|adresa k ověření)/.test(r);
 const noStreet = x => (x.reasons || []).concat(x.soft || []).some(isAddr);
 const hard = x => (x.reasons || []).filter(r => !(x.soft || []).includes(r));
+const nejde = x => (x.unsupported ? 'rozměr 90×135 tiskárna nemá (max 80×120)' : hard(x).join(', ')); // prázdné = jde odeslat
+// Expres hned po kliknutí: dokud se ukládá, platí to, co člověk zaškrtl.
+const pripravene = () => { const f = st(); return (peek('mge-ready') || []).map(x => (x.id in f.urg ? { ...x, urgent: f.urg[x.id] } : x)); };
+const vybrane = rows => { const f = st(); return rows.filter(x => f.sel[x.id] && !nejde(x)); };
+
+// ---------- srozumitelné chyby ----------
+const CHYBY = {
+  MGE_EMPTY: 'Nic není vybrané.', MGE_TOO_MANY: `Najednou jde poslat nejvýš ${MAX} objednávek.`, MGE_ROW_MISSING: 'Tenhle řádek už neexistuje, seznam se právě obnovil.',
+  MGE_SEND_IN_PROGRESS_WAIT: 'Právě se odesílá. Počkejte deset minut a podívejte se znovu.', MGE_HAS_ORDER_USE_CANCEL: 'Tiskárna už ji má, vrátit ji nejde. Musí se zrušit u tiskárny.',
+  MGE_NOT_CANCELLABLE: 'Zrušit už nejde, objednávka je dál, než ukazoval seznam.',
+};
+const NEJISTE = /^(UNSURE|TIMEOUT|OFFLINE|SERVER_DOWN)$/; // výpadek spojení (kódy z api.js), ne odpověď serveru
+const hlaska = (e, jinak) => {
+  const k = String(e?.code || ''), m = String(e?.message || '');
+  if (k === 'UNSURE') return 'Spojení vypadlo, nevíme, jestli se to provedlo. Než to zkusíte znovu, podívejte se na stav v seznamu.';
+  if (/^MGE_STATUS_/.test(k)) return 'Mezitím se to změnilo (někdo to vyřídil, nebo se to právě odesílá). Seznam se obnovil.';
+  return CHYBY[k] || m || jinak;
+};
+const chyba = (e, jinak) => toast(hlaska(e, jinak), { tone: 'warn', ico: 'alert', ms: 9000 });
+
+// Co znamená řádek ke kontrole a co s ním. Známe jen důvody z databáze (mge_item_ready, mge_claim); všechno ostatní bereme jako nejasné.
+const PRED = /^(položka neexistuje|položka zrušena|tiskový soubor se změnil|nezaplaceno|podržená|chybí tiskový soubor|neschválená kontrola|běží AI oprava|neúplná adresa|objednávka má novou položku|dotisk:)/;
+const KOD = { MGE_SIZE_UNSUPPORTED_90x135: 'rozměr 90×135 tiskárna nemá', MGE_PHONE_MISSING: 'chybí telefon', MGE_ADDRESS_INCOMPLETE: 'neúplná adresa', MGE_IMAGE_RATIO_NOT_2_3: 'obraz nemá poměr stran 2:3', MGE_CONFIG_BRAND_MISSING: 'tiskárna ještě není nastavená' };
+function rozbor(x) {
+  const e = String(x.error || '');
+  if (x.status !== 'needs_review') {
+    const nejde = 'Znovu ji neposílejte. Zrušit už nejde, ozvěte se tiskárně a domluvte se, co s ní.';
+    if (/^KONFLIKT/.test(e)) return { druh: 'konflikt', co: 'Tiskárna ji má, ale u nás se mezitím změnil obraz, kontrola nebo přišlo storno.', delat: x.can_cancel ? 'Zrušte ji u tiskárny. Pokud nejde o storno, opravte ji a pošlete znovu.' : nejde };
+    if (/^GLS se nepropsalo/.test(e)) return { druh: 'gls', co: 'Balík je na cestě, jen se číslo GLS nezapsalo do Shopify.', delat: 'Netiskněte ji znovu. Napište Jakubovi, ať se číslo do Shopify doplní.' };
+    return { druh: 'tiskarna', co: 'Tiskárna hlásí problém.', delat: x.can_cancel ? 'Podívejte se, co hlásí. Když je chyba u nás, zrušte ji u tiskárny, opravte a teprve pak pošlete znovu.' : nejde };
+  }
+  if (x.mge_order_id) return { druh: 'ma', co: `Tiskárna ji má pod číslem ${x.mge_order_id}, odpověď ale nebyla v pořádku.`, delat: 'Neposílejte ji jako novou. „Zkusit znovu“ pošle tu samou, druhá nevznikne.' };
+  if (/^(už předáno tiskárně|existuje mail KvikTisku)/.test(e)) return { druh: 'uz', co: 'Zastaveno: podle našich záznamů už do tisku jednou šla.', delat: 'Neposílejte ji znovu, dokud neověříte, že ji nikdo netiskne.' };
+  if (KOD[e] || PRED.test(e)) return { druh: 'pred', co: `Zastaveno před odesláním: ${KOD[e] || e}.`, delat: 'Tiskárna ji při tomhle pokusu nedostala. Otevřete objednávku, opravte ji a vraťte mezi připravené.' };
+  return { druh: 'nejasne', co: 'Tiskárna neodpověděla jasně. Může ji mít, i když to tu nevidíme.', delat: '1. Klepněte na „Zkusit znovu“: pošle se ta samá objednávka, druhá u tiskárny nevznikne. 2. Když to nepomůže, ověřte u tiskárny, jestli ji má. Vraťte ji mezi připravené, jen když tam opravdu není.' };
+}
+export const keKontrole = x => x.status === 'needs_review' || (x.action_required && x.status !== 'cancelled' && !x.delivered_at);
+
+// ---------- vlastní okno: tlačítko začne platit až po chvilce, aby dvojklik nebo držený Enter nic neodeslal ----------
+const okno = o => new Promise(ok => { const m = { ...o, od: Date.now(), jo: !o.overit, hotovo: ok }; st().okno = m; set({ modal: { type: 'custom', html: () => oknoHtml(m) } }); });
+const oknoHtml = m => `<div class="layer-back" data-act="modal-cancel"></div>
+  <div class="dialog tisk-okno" role="dialog" aria-modal="true" aria-labelledby="tisk-okno-t" data-layer tabindex="-1" data-autofocus data-el="${esc(m.el || 'tisk-okno')}">
+    <h2 id="tisk-okno-t">${esc(m.title)}</h2><div class="body">${m.html}
+    ${m.overit ? `<label class="check tisk-overit"><input type="checkbox" data-change="tisk-overeno" data-k="tisk-overeno" ${m.jo ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span>${esc(m.overit)}</span></label>` : ''}</div>
+    <div class="foot"><button type="button" class="btn" data-act="modal-cancel">Zpět</button><button type="button" class="btn ${m.tone === 'danger' ? 'btn-danger' : 'btn-primary'}" data-act="tisk-ano" data-k="tisk-ano" ${m.jo ? '' : 'disabled'}>${esc(m.ok)}</button></div>
+  </div>`;
 
 function cutoffLine() {
   const now = Date.now();
+  if (now > CUTOFF.CZ + 2 * 864e5) return ''; // po Vánocích už uzávěrky nic neříkají
   const part = c => {
     const left = CUTOFF[c] - now;
     if (left <= 0) return `<span class="badge bad">${c} po uzávěrce</span>`;
@@ -44,43 +105,50 @@ function reasonBadge(x, r, tone) {
 }
 
 function readyRow(x, f) {
-  const h = hard(x), blocked = x.unsupported || h.length > 0, sel = !!f.sel[x.id], chk = f.checks[x.id];
-  const why = x.unsupported ? 'Rozměr 90×135 tiskárna nemá (max 80×120)' : h.join(', ');
-  return `<tr data-el="tisk-pripraveno">
-    <td><label class="check" title="${blocked ? esc(why) : 'Vybrat'}"><input type="checkbox" data-change="tisk-sel" data-arg="${esc(x.id)}" ${sel ? 'checked' : ''} ${blocked ? 'disabled' : ''}><span class="box">${icon('check', 14)}</span><span class="sr">Vybrat ${esc(x.name)}</span></label></td>
-    <td><a href="#/tisk?o=${esc(x.id)}"><b>${esc(x.name)}</b></a>${x.picked ? '<div class="muted tiny">přidáno ručně</div>' : ''}</td>
-    <td><label class="check tisk-urg" title="Urgentní: nahoru a expresní výroba"><input type="checkbox" data-change="tisk-urg" data-arg="${esc(x.id)}" ${x.urgent ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span class="tisk-urg-l" aria-hidden="true">Expres</span><span class="sr">Urgentní ${esc(x.name)}</span></label></td>
-    <td class="gls-cust"><span class="trunc">${esc(x.customer || '')}</span><span class="muted small">${esc([x.city, x.country].filter(Boolean).join(', '))}</span></td>
-    <td>${esc(sizes(x))}</td>
-    <td>${blocked ? (x.unsupported ? '<span class="badge bad" title="Rozměr 90×135 tiskárna nemá (max 80×120)">90×135 nemají</span>' : h.map(r => reasonBadge(x, r, 'bad')).join(' '))
+  const h = hard(x), blocked = !!nejde(x), sel = !!f.sel[x.id], chk = f.checks[x.id], id = esc(x.id), deje = f.akce[x.id];
+  // Vybraná objednávka, která mezitím přestala jít odeslat, jde pořád odškrtnout.
+  const tap = blocked ? '' : ` data-act="tisk-radek" data-arg="${id}"`;
+  return `<tr data-el="tisk-pripraveno" class="${sel && !blocked ? 'is-sel' : ''}${x.picked ? ' is-picked' : ''}">
+    <td><label class="check" title="${blocked ? esc(nejde(x)) : 'Vybrat'}"><input type="checkbox" data-change="tisk-sel" data-arg="${id}" data-k="tisk-sel-${id}" ${sel ? 'checked' : ''} ${blocked && !sel ? 'disabled' : ''}><span class="box">${icon('check', 14)}</span><span class="sr">Vybrat ${esc(x.name)}${blocked ? ', nejde odeslat: ' + esc(nejde(x)) : ''}</span></label></td>
+    <td><a href="#/tisk?o=${id}" data-k="tisk-o-${id}"><b>${esc(x.name)}</b></a>${x.picked ? '<div class="muted tiny">přidáno ručně</div>' : ''}</td>
+    <td><label class="check tisk-urg" title="Urgentní: nahoru a expresní výroba"><input type="checkbox" data-change="tisk-urg" data-arg="${id}" data-k="tisk-urg-${id}" ${x.urgent ? 'checked' : ''}><span class="box">${icon('check', 14)}</span><span class="tisk-urg-l" aria-hidden="true">Expres</span><span class="sr">Urgentní ${esc(x.name)}</span></label></td>
+    <td class="gls-cust"${tap}><span class="trunc">${esc(x.customer || '')}</span><span class="muted small">${esc([x.city, x.country].filter(Boolean).join(', '))}</span></td>
+    <td class="tisk-roz"${tap}>${esc(sizes(x))}</td>
+    <td class="tisk-stav">${blocked ? (x.unsupported ? '<span class="badge bad" title="Rozměr 90×135 tiskárna nemá (max 80×120)">90×135 nemají</span> ' : '') + h.map(r => reasonBadge(x, r, 'bad')).join(' ')
       : (x.soft || []).length ? (x.soft || []).map(r => reasonBadge(x, r, 'warn')).join(' ') : '<span class="badge ok">Připraveno</span>'}
       ${x.mail === 'answered' && x.mail_msg ? `<div class="small"><a class="muted tisk-link" href="#/inbox/${esc(x.mail_msg)}" title="Zákazník psal, konverzace je vyřízená. Otevřít v Inboxu">Psal, vyřešeno</a></div>` : ''}
-      ${chk ? `<div class="small ${chk.ok ? 'muted' : 'tisk-err'}">${esc(chk.text)}</div>` : ''}</td>
+      ${chk ? `<div class="small ${chk.ok ? 'muted' : 'tisk-err'}" role="status">${esc(chk.text)}</div>` : ''}</td>
     <td class="muted small" title="${x.picked ? 'Přidáno ručně' : 'Zaplaceno'}">${esc(dateShort(addedTs(x)))} <span class="tnum">${esc(time(addedTs(x)))}</span></td>
-    <td class="tisk-acts"><button type="button" class="btn btn-sm" data-act="tisk-check" data-arg="${esc(x.id)}" ${blocked || f.busy ? 'disabled' : ''} title="Zkontroluje u tiskárny nanečisto, nic se nevytiskne">Nanečisto</button>${x.picked ? `<button type="button" class="btn btn-sm btn-quiet" data-act="tisk-unpick" data-arg="${esc(x.id)}" data-name="${esc(x.name)}" title="Odebrat ze seznamu">Odebrat</button>` : ''}</td>
+    <td class="tisk-acts"><button type="button" class="btn btn-sm tisk-nanecisto" data-act="tisk-check" data-arg="${id}" data-k="tisk-check-${id}" ${blocked || f.busy || chk?.bezi ? 'disabled' : ''} title="Zkontroluje u tiskárny nanečisto, nic se nevytiskne">Nanečisto</button>${x.picked ? `<button type="button" class="btn btn-sm btn-quiet" data-act="tisk-unpick" data-arg="${id}" data-name="${esc(x.name)}" ${deje ? 'disabled' : ''} title="Odebrat ze seznamu">${deje ? 'Odebírám…' : 'Odebrat'}</button>` : ''}</td>
   </tr>`;
 }
 
+const vazneFronta = x => x.status === 'queued' && Date.now() - Date.parse(x.created_at) > 15 * 6e4;
 function queueRow(x) {
   const [lab, tone] = x.delivered_at ? ['Doručeno', 'ok'] : x.shipped_at ? ['Předáno GLS', 'ok'] : ST[x.status] || [x.status, 'neutral'];
   const country = (peek('mge-ready') || []).find(r => r.id === x.order)?.country;
-  return `<tr data-el="tisk-radek">
-    <td><a href="#/tisk?o=${esc(x.order)}"><b>${esc(x.name)}</b></a></td>
-    <td><span class="badge ${tone}">${esc(lab)}</span>${x.mge_status && x.status === 'submitted' && !x.shipped_at ? ` <span class="muted small">${esc(x.mge_status)}</span>` : ''}
-      ${x.error ? `<div class="small tisk-err">${esc(x.error)}</div>` : ''}</td>
-    <td>${x.tracking_number ? `<a class="gls-num tnum" href="${esc(x.tracking_url || glsUrl(x.tracking_number, country))}" target="_blank" rel="noopener">${esc(x.tracking_number)}</a>` : '<span class="muted">—</span>'}</td>
+  const kon = keKontrole(x), a = kon ? rozbor(x) : null, id = esc(x.id), deje = st().akce[x.id], n = `data-arg="${id}" data-name="${esc(x.name)}" ${deje ? 'disabled' : ''}`;
+  const znovu = `<button type="button" class="btn btn-sm" data-act="tisk-requeue" data-k="tisk-requeue-${id}" ${n} title="Pošle úplně stejnou objednávku znovu. Tiskárna ji podruhé nevytvoří.">Zkusit znovu</button>`;
+  const vratit = (cls = ' btn-quiet') => `<button type="button" class="btn btn-sm${cls}" data-act="tisk-drop" data-k="tisk-drop-${id}" ${n}>Vrátit mezi připravené</button>`;
+  const zrusit = `<button type="button" class="btn btn-sm${kon ? '' : ' btn-quiet'}" data-act="tisk-cancel" data-k="tisk-cancel-${id}" ${n} title="Zruší objednávku u tiskárny. Pak jde opravit a poslat znovu.">Zrušit u tiskárny</button>`;
+  return `<tr data-el="tisk-radek"${kon ? ' class="is-kon"' : ''}>
+    <td><a href="#/tisk?o=${esc(x.order)}" data-k="tisk-o-${id}"><b>${esc(x.name)}</b></a>${x.reprint ? '<div class="muted tiny">dotisk</div>' : ''}</td>
+    <td class="tisk-stav"><span class="badge ${kon ? 'bad' : tone}">${esc(kon && x.status !== 'needs_review' ? 'Vyřešit' : lab)}</span>${x.mge_status && x.status === 'submitted' && !x.shipped_at ? ` <span class="muted small">${esc(x.mge_status)}</span>` : ''}
+      ${a ? `<p class="tisk-co">${esc(a.co)}</p><p class="tisk-delat">${esc(a.delat)}</p>${x.error && !a.co.includes(x.error) ? `<p class="muted small tisk-kod">Záznam: ${esc(x.error)}</p>` : ''}`
+      : vazneFronta(x) ? `<div class="small tisk-err">Zařazená ${esc(ago(Date.parse(x.created_at)))} a pořád neodešla. Znovu ji nepřidávejte. Když se do hodiny nehne, napište Jakubovi.${x.error ? ' Poslední odpověď: ' + esc(x.error) : ''}</div>`
+      : x.error ? `<div class="small tisk-err">${esc(x.error)}</div>` : ''}</td>
+    <td>${x.tracking_number ? `<a class="gls-num tnum" href="${esc(x.tracking_url || glsUrl(x.tracking_number, country))}" target="_blank" rel="noopener">${esc(x.tracking_number)}</a>` : '<span class="muted dash">—</span>'}</td>
     <td class="muted small">${x.submitted_at ? esc(dateShort(Date.parse(x.submitted_at))) : esc(ago(Date.parse(x.created_at)))}</td>
-    <td class="tisk-acts">${x.status === 'needs_review' ? `<button type="button" class="btn btn-sm" data-act="tisk-requeue" data-arg="${esc(x.id)}" data-name="${esc(x.name)}" title="Pošle úplně stejnou objednávku znovu. Tiskárna ji podruhé nevytvoří.">Zkusit znovu</button>
-        ${x.mge_order_id ? '' : `<button type="button" class="btn btn-sm btn-quiet" data-act="tisk-drop" data-arg="${esc(x.id)}" data-name="${esc(x.name)}">Vrátit mezi připravené</button>`}`
-      : x.status === 'submitted' && x.can_cancel && !x.shipped_at ? `<button type="button" class="btn btn-sm btn-quiet" data-act="tisk-cancel" data-arg="${esc(x.id)}" data-name="${esc(x.name)}" title="Zruší objednávku u tiskárny. Pak jde opravit a poslat znovu.">Zrušit u tiskárny</button>`
-      : x.status === 'validated' ? `<button type="button" class="btn btn-sm btn-quiet" data-act="tisk-drop" data-arg="${esc(x.id)}" data-name="${esc(x.name)}">Vrátit mezi připravené</button>` : ''}</td>
+    <td class="tisk-acts">${deje ? `<span class="muted small" role="status">${esc(deje)}</span>` : ''}${x.status === 'needs_review' ? (x.mge_order_id ? znovu : a.druh === 'pred' ? vratit('') + znovu : znovu + vratit())
+      : x.status === 'submitted' && x.can_cancel && !x.shipped_at ? zrusit
+      : x.status === 'validated' ? vratit() : ''}</td>
   </tr>`;
 }
 
 // Odesílání je zamčené, dokud tiskárna není v databázi zapnutá (klíč + ranní test).
-export const mgeOn = () => !!peek('mge-overview')?.config?.enabled;
-const OFF_TIP = 'Zapne se po ranním testu s tiskárnou';
-const offGuard = () => { if (mgeOn()) return false; toast('Odesílání se zapne po ranním testu s tiskárnou.', { tone: 'warn', ico: 'alert' }); return true; };
+const mgeOn = () => !!peek('mge-overview')?.config?.enabled;
+const OFF_TIP = 'Odesílání do tiskárny je teď vypnuté';
+const offGuard = () => { if (mgeOn()) return false; toast(OFF_TIP + '.', { tone: 'warn', ico: 'alert' }); return true; };
 
 function groups(rows, f) {
   const urg = rows.filter(x => x.urgent), rest = rows.filter(x => !x.urgent);
@@ -92,67 +160,96 @@ function groups(rows, f) {
 // Řazení (Jakub 19. 12.): podle čísla objednávky nebo času přidání do várky, šipka v hlavičce mění směr. Urgentní zůstávají nahoře.
 const addedTs = x => Date.parse(x.added_at || x.paid_at) || 0;
 const sortRows = (rows, f) => [...rows].sort((a, b) => f.dir * (f.sort === 'num' ? (a.num || 0) - (b.num || 0) || addedTs(a) - addedTs(b) : addedTs(a) - addedTs(b) || (a.num || 0) - (b.num || 0)));
-const sortBtn = (f, k, label) => {
+const sortBtn = (f, k, label, m = '') => {
   const on = f.sort === k;
-  return `<button type="button" class="th-sort${on ? ' is-on' : ''}" data-act="tisk-sort" data-arg="${k}" title="${on ? `Řazeno ${f.dir > 0 ? 'vzestupně' : 'sestupně'}, kliknutím otočit` : `Seřadit podle: ${label.toLowerCase()}`}">${label}<span class="th-arrow" aria-hidden="true">${icon(on ? (f.dir > 0 ? 'arrowU' : 'arrowD') : 'arrowUD', 14)}</span></button>`;
+  return `<button type="button" class="th-sort${on ? ' is-on' : ''}" data-act="tisk-sort" data-arg="${k}" data-k="tisk-sort${m}-${k}" title="${on ? `Řazeno ${f.dir > 0 ? 'vzestupně' : 'sestupně'}, kliknutím otočit` : `Seřadit podle: ${label.toLowerCase()}`}">${label}<span class="th-arrow" aria-hidden="true">${icon(on ? (f.dir > 0 ? 'arrowU' : 'arrowD') : 'arrowUD', 14)}</span></button>`;
 };
 const sortTh = (f, k, label) => `<th aria-sort="${f.sort === k ? (f.dir > 0 ? 'ascending' : 'descending') : 'none'}">${sortBtn(f, k, label)}</th>`;
 
 const matches = (x, q) => !q || `${x.name} ${x.customer} ${x.city}`.toLowerCase().includes(q);
+const kVyberu = f => pripravene().filter(x => matches(x, f.q.trim().toLowerCase()) && !nejde(x) && !noStreet(x));
+
+// Řádek nad seznamem: přesně to, co odejde. Počítá i vybrané, které zrovna schovává hledání.
+function souhrn(f, ready, shown) {
+  const vse = ready.filter(x => f.sel[x.id]), sel = vybrane(ready), ven = vse.filter(x => nejde(x)), mimo = sel.filter(x => !shown.includes(x)).length;
+  if (!vse.length) return '';
+  const s = soucet(sel);
+  return `<div class="tisk-sum" data-el="tisk-soucet" role="status"><p>${sel.length ? `Vybráno <b>${count(sel.length, 'objednávka', 'objednávky', 'objednávek')}</b>, <b>${obrazu(s.obrazy)}</b>: ${esc(s.rozmery)}${s.expres ? ` · <b>${s.expres}×</b> expres` : ''}` : 'Z vybraných teď nejde odeslat nic.'}${mimo ? ` · <span class="tisk-warn">${mimo} z nich schovává hledání</span>` : ''}
+    ${ven.length ? `<br><span class="tisk-warn">Nepošle se ${ven.map(x => `${esc(x.name)} (${esc(nejde(x))})`).join(', ')}</span>` : ''}</p>
+    <button type="button" class="btn btn-sm btn-quiet" data-act="tisk-nic">Zrušit výběr</button></div>`;
+}
+
+// Výsledek posledního odeslání zůstává, dokud ho člověk nezavře: co neodešlo a proč, nesmí zmizet s hláškou.
+function vysledek(f) {
+  const v = f.vysledek; if (!v) return '';
+  return `<section class="tisk-vysl is-${v.tone}" data-el="tisk-vysledek" role="status">${icon(v.tone === 'ok' ? 'check' : 'alert', 20)}<div><p><b>${esc(v.title)}</b></p>${v.text ? `<p>${esc(v.text)}</p>` : ''}
+    ${v.neslo?.length ? `<ul>${v.neslo.map(b => `<li><b>${esc(b.name)}</b> ${esc(b.proc)}</li>`).join('')}</ul>` : ''}
+    ${v.nejasne ? `<button type="button" class="btn btn-sm" data-act="tisk-overit" ${f.busy ? 'disabled' : ''}>Ověřit, co odešlo</button>` : ''}</div>
+    ${v.nejasne ? '' : `<button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="tisk-vysl-x" aria-label="Zavřít výsledek">${icon('x', 16)}</button>`}</section>`;
+}
+
+const DELA = { overuji: 'Ověřuji stav…', posilam: 'Odesílám…', zjistuji: 'Zjišťuji, co odešlo…' };
 
 function render() {
   const f = st();
+  if (ui.f.tiskOtevri) { f.v = ui.f.tiskOtevri; ui.f.tiskOtevri = null; } // Dnes otevře rovnou správnou záložku
   const live = !!(data.mgeOverview && data.mgeReady);
   const ov = live ? use('mge-overview', () => data.mgeOverview(21)) : {}, rd = live ? use('mge-ready', () => data.mgeReady()) : {};
-  const cfg = ov.data?.config, rows = ov.data?.orders || [], ready = rd.data || [];
+  const cfg = ov.data?.config, rows = ov.data?.orders || [], ready = pripravene();
+  // Co z připravených zmizelo (poslal to kolega), nesmí zůstat potichu vybrané, kdyby se objednávka někdy vrátila.
+  if (rd.data && rd.at && !rd.error && !rd.busy) for (const id of Object.keys(f.sel)) if (!rd.data.some(x => x.id === id)) vyber(id, false);
   const mode = !cfg ? '' : !cfg.enabled ? '<span class="badge neutral">Vypnuto</span>' : cfg.dry_run ? '<span class="badge warn">Jen kontrola nanečisto</span>' : '<span class="badge ok">Ostrý provoz</span>';
-  const review = rows.filter(x => x.status === 'needs_review'), atMge = rows.filter(x => x.status !== 'needs_review' && x.status !== 'cancelled');
+  const review = rows.filter(keKontrole), atMge = rows.filter(x => !keKontrole(x) && x.status !== 'cancelled');
   const head = lede => `<header class="page-head"><div class="titles"><h1>Tisk</h1><p class="lede">${lede}</p></div>
-    <div class="actions"><div class="seg" role="group" aria-label="Zobrazení">${[['ready', 'Připraveno', ready.length], ['tisk', 'U tiskárny', atMge.length], ['kontrola', 'Ke kontrole', review.length]]
-      .map(([k, l, n]) => `<button type="button" aria-pressed="${f.v === k}" data-act="tisk-v" data-arg="${k}">${l} ${k === 'kontrola' && n ? `<span class="badge bad">${n}</span>` : `<span class="muted">${num(n)}</span>`}</button>`).join('')}</div>
-      <button type="button" class="btn" data-act="tisk-sync" ${f.busy ? 'disabled' : ''} title="Stáhne stav a GLS čísla od tiskárny" aria-label="Obnovit stav">${icon('refresh', 18)}<span class="m-hide">Obnovit stav</span></button></div></header>`;
+    <div class="actions"><div class="seg" role="group" aria-label="Zobrazení">${[['ready', 'Připraveno', rd.data && ready.length], ['tisk', 'U tiskárny', ov.data && atMge.length], ['kontrola', 'Ke kontrole', ov.data && review.length]]
+      .map(([k, l, n]) => `<button type="button" aria-pressed="${f.v === k}" data-act="tisk-v" data-arg="${k}" data-k="tisk-v-${k}">${l} ${k === 'kontrola' && n ? `<span class="badge bad">${n}</span>` : n == null ? '' : `<span class="muted">${num(n)}</span>`}</button>`).join('')}</div>
+      <button type="button" class="btn" data-act="tisk-sync" data-k="tisk-sync" ${f.busy ? 'disabled' : ''} title="Stáhne stav a GLS čísla od tiskárny" aria-label="Obnovit stav">${icon('refresh', 18)}<span class="m-hide">${f.busy === 'sync' ? 'Obnovuji…' : 'Obnovit stav'}</span></button></div></header>`;
   if (!live) return `<div class="page">${head('Tisk přes API tiskárny.')}${empty({ title: 'Jen v živých datech', text: 'Otevřete admin na admin.pustay.cz/atelier/ a přihlaste se.' })}</div>`;
-  if (!ov.data || !rd.data) {
-    const e = ov.error || rd.error, off = /PGRST202|Could not find/.test(String(e?.message) + e?.code);
-    return `<div class="page">${head(ov.status === 'error' || rd.status === 'error' ? (off ? 'Napojení na tiskárnu ještě není zapnuté v databázi.' : 'Nepodařilo se načíst.') : 'Načítám…')}<section class="card">${e ? `<p class="muted">${esc(e.message || '')}</p>` : '<div class="skeleton sk-block"></div>'}</section></div>`;
+  if (!ov.data || (f.v === 'ready' && !rd.data)) { // co je u tiskárny, jde vidět i bez seznamu připravených
+    const e = ov.error || rd.error, off = /PGRST202|Could not find|NOT_DEPLOYED/.test(String(e?.message) + e?.code), spadlo = ov.status === 'error' || rd.status === 'error';
+    return `<div class="page tisk">${head(spadlo ? (off ? 'Napojení na tiskárnu ještě není zapnuté v databázi.' : 'Nepodařilo se načíst.') : 'Načítám…')}${vysledek(f)}<section class="card">${spadlo ? `<p class="muted">${esc(hlaska(e, 'Server vrátil chybu'))} </p><p class="tisk-znovu"><button type="button" class="btn" data-act="tisk-znovu">${icon('refresh', 18)}Načíst znovu</button></p>` : '<div class="skeleton sk-block"></div>'}</section></div>`;
   }
   const lede = `${mode} ${cutoffLine()}`;
-  const explain = `<details class="vysv"><summary>Jak to funguje</summary><p>Tiskárna tiskne, lepí svůj štítek GLS a stav i GLS číslo se sem stahují samy. Po odeslání nejde měnit adresu ani obraz, jen zrušit, dokud to tiskárna dovolí.</p></details>`;
+  const explain = `<details class="vysv"><summary>Jak to funguje</summary><p>Tiskárna tiskne, lepí svůj štítek GLS a stav i GLS číslo se sem stahují samy. Po odeslání nejde měnit adresu ani obraz, jen zrušit, dokud to tiskárna dovolí.</p><p class="m-hide">Klávesy: / hledat, V vybrat všechny připravené, O odeslat vybrané (nejdřív ukáže seznam).</p></details>`;
+  const top = `${head(lede)}${explain}${vysledek(f)}`;
 
   if (f.v === 'tisk' || f.v === 'kontrola') {
-    const list = f.v === 'kontrola' ? review : atMge;
-    return `<div class="page gls tisk">${head(lede)}${explain}<section class="card">
-      ${list.length ? `<div class="table-wrap"><table class="table gls-table"><thead><tr><th>Objednávka</th><th>Stav</th><th>GLS</th><th>Odesláno</th><th></th></tr></thead>
-        <tbody>${list.map(queueRow).join('')}</tbody></table></div>` : `<p class="muted gls-none">${f.v === 'kontrola' ? 'Nic nečeká na kontrolu.' : 'Zatím nic neodešlo.'}</p>`}
-      <p class="muted small gls-foot">${f.v === 'kontrola' ? '„Zkusit znovu“ pošle úplně stejná data se stejným klíčem, takže tiskárna objednávku podruhé nevytvoří. „Vrátit mezi připravené“ jen tehdy, když u tiskárny objednávka opravdu není.' : 'Stav se obnovuje sám každých ~15 minut, tlačítkem hned. Předané GLS se samo označí v Shopify jako odeslané.'}</p>
+    const kon = f.v === 'kontrola', q = f.qt.trim().toLowerCase(), all = kon ? review : atMge;
+    const list = !kon && q ? all.filter(x => `${x.name} ${x.tracking_number || ''} ${x.mge_order_id || ''}`.toLowerCase().includes(q)) : all, cast = list.slice(0, f.kolik);
+    return `<div class="page gls tisk">${top}<section class="card">
+      ${kon || all.length < 8 ? '' : `<div class="gls-tools"><label class="search"><span class="sr">Hledat u tiskárny</span>${icon('search', 18)}<input class="input" data-search data-input="tisk-qt" data-k="tisk-qt" value="${esc(f.qt)}" placeholder="Objednávka nebo GLS číslo" autocomplete="off"></label></div>`}
+      ${list.length ? `<div class="table-wrap"><table class="table gls-table"><thead><tr><th>Objednávka</th><th>${kon ? 'Co se stalo a co s tím' : 'Stav'}</th><th>GLS</th><th>Odesláno</th><th><span class="sr">Akce</span></th></tr></thead>
+        <tbody>${cast.map(queueRow).join('')}</tbody></table></div>${list.length > cast.length ? `<p class="tisk-dalsi"><button type="button" class="btn" data-act="tisk-dalsi">Zobrazit dalších ${num(Math.min(100, list.length - cast.length))} z ${num(list.length - cast.length)}</button></p>` : ''}` : `<p class="muted gls-none">${kon ? 'Nic nečeká na kontrolu.' : q ? 'Nic neodpovídá hledání. Zobrazuje se posledních 21 dní.' : 'Zatím nic neodešlo.'}</p>`}
+      <p class="muted small gls-foot">${kon ? '„Zkusit znovu“ pošle úplně stejná data se stejným klíčem, takže tiskárna objednávku podruhé nevytvoří. „Vrátit mezi připravené“ jen tehdy, když u tiskárny objednávka opravdu není: další odeslání by už byla nová objednávka.' : 'Stav se obnovuje sám každých ~15 minut, tlačítkem hned. Předané GLS se samo označí v Shopify jako odeslané.'}</p>
     </section></div>`;
   }
 
-  const q = f.q.trim().toLowerCase();
+  const q = f.q.trim().toLowerCase(), cislo = q.replace(/\D/g, '');
   const shown = sortRows(ready.filter(x => matches(x, q)), f);
-  const selected = ready.filter(x => f.sel[x.id]);
-  const okAll = shown.filter(x => !x.unsupported && !hard(x).length && !noStreet(x));
-  return `<div class="page gls tisk">${head(lede)}${explain}<section class="card" data-el="tisk-pripraveno">
-    <div class="gls-tools">
-      <button type="button" class="btn" data-act="tisk-all" ${okAll.length ? '' : 'disabled'}>${okAll.every(x => f.sel[x.id]) && okAll.length ? 'Odznačit vše' : `Vybrat vše<span class="m-hide"> připravené (${okAll.length})</span>`}</button>
-      <form class="tisk-add" data-submit="tisk-add"><input class="input" data-input="tisk-addq" data-k="tisk-addq" value="${esc(f.add)}" placeholder="Číslo objednávky" inputmode="numeric" autocomplete="off" aria-label="Přidat objednávku číslem"><button type="button" class="btn" data-act="tisk-add" ${f.busy ? 'disabled' : ''}>${icon('plus', 18)}Přidat</button></form>
-      <label class="search"><span class="sr">Hledat</span>${icon('search', 18)}<input class="input" data-input="tisk-q" data-k="tisk-q" value="${esc(f.q)}" placeholder="Hledat nebo číslo" autocomplete="off"></label>
-      <button type="button" class="btn btn-primary tisk-send${selected.length ? ' is-on' : ''}" data-act="tisk-send" ${selected.length && !f.busy && cfg?.enabled ? '' : 'disabled'} ${cfg?.enabled ? '' : `title="${OFF_TIP}"`} data-el="tisk-odeslat">${icon('send', 18)}Odeslat várku${selected.length ? ` (${selected.length})` : ''}</button>
+  const selected = vybrane(ready), s = soucet(selected), okAll = kVyberu(f), vseOn = okAll.length > 0 && okAll.every(x => f.sel[x.id]);
+  const zamceno = f.busy || f.vysledek?.nejasne;
+  return `<div class="page gls tisk">${top}<section class="card" data-el="tisk-pripraveno">
+    <div class="gls-tools${selected.length ? ' is-on' : ''}">
+      <button type="button" class="btn" data-act="tisk-all" data-k="tisk-all" ${okAll.length ? '' : 'disabled'}>${vseOn ? 'Odznačit vše' : `Vybrat vše<span class="m-hide"> připravené (${okAll.length})</span>`}</button>
+      <form class="tisk-add" data-submit="tisk-add"><input class="input" data-input="tisk-addq" data-k="tisk-addq" value="${esc(f.add)}" placeholder="Číslo objednávky" inputmode="numeric" autocomplete="off" aria-label="Přidat objednávku číslem"><button class="btn" ${f.busy ? 'disabled' : ''}>${icon('plus', 18)}${f.busy === 'pridavam' ? 'Přidávám…' : 'Přidat'}</button></form>
+      <label class="search"><span class="sr">Hledat</span>${icon('search', 18)}<input class="input" data-search data-input="tisk-q" data-k="tisk-q" value="${esc(f.q)}" placeholder="Hledat nebo číslo" autocomplete="off"></label>
+      <button type="button" class="btn btn-primary tisk-send${selected.length ? ' is-on' : ''}" data-act="tisk-send" data-k="tisk-send" ${selected.length && !zamceno && cfg?.enabled ? '' : 'disabled'} ${cfg?.enabled ? '' : `title="${OFF_TIP}"`} data-el="tisk-odeslat">${icon('send', 18)}${DELA[f.busy] || (selected.length ? `Odeslat ${objednavek(selected.length)}<span class="tisk-send-m"> · ${obrazu(s.obrazy)}</span>` : 'Odeslat várku')}</button>
     </div>
-    ${shown.length ? `<div class="tisk-sort-m" role="group" aria-label="Řazení"><span class="muted small">Řadit:</span>${sortBtn(f, 'num', 'Objednávka')}${sortBtn(f, 'added', 'Přidáno')}</div><div class="table-wrap"><table class="table gls-table"><thead><tr><th></th>${sortTh(f, 'num', 'Objednávka')}<th title="Urgentní">Urg.</th><th>Zákazník</th><th>Plátna</th><th>Stav</th>${sortTh(f, 'added', 'Přidáno')}<th></th></tr></thead>
+    ${souhrn(f, ready, shown)}
+    ${shown.length ? `<div class="tisk-sort-m" role="group" aria-label="Řazení"><span class="muted small">Řadit:</span>${sortBtn(f, 'num', 'Objednávka', '-m')}${sortBtn(f, 'added', 'Přidáno', '-m')}</div><div class="table-wrap"><table class="table gls-table"><thead><tr><th><span class="sr">Výběr</span></th>${sortTh(f, 'num', 'Objednávka')}<th title="Urgentní">Urg.</th><th>Zákazník</th><th>Obrazy</th><th>Stav</th>${sortTh(f, 'added', 'Přidáno')}<th><span class="sr">Akce</span></th></tr></thead>
       <tbody>${groups(shown, f)}</tbody></table></div>` : `<p class="muted gls-none">${ready.length ? 'Nic neodpovídá hledání.' : 'Všechno je odeslané.'}</p>`}
-    ${/^#?\d{3,6}$/.test(q) && !shown.some(x => x.name.replace(/\D/g, '') === q.replace(/\D/g, '')) ? `<p class="tisk-addq"><button type="button" class="btn" data-act="tisk-add-q" data-arg="${esc(q.replace(/\D/g, ''))}" ${f.busy ? 'disabled' : ''}>${icon('plus', 18)}Přidat objednávku #${esc(q.replace(/\D/g, ''))}</button></p>` : ''}
-    <p class="muted small gls-foot tisk-explain">Urgentní jsou nahoře a jdou v expresní výrobě. Řazení měníte kliknutím na Objednávka nebo Přidáno, šipka otočí směr. Odesílá se vždy celá vybraná várka najednou. Štítky jdou rozkliknout: zpráva zákazníka otevře Inbox, úprava Kontrolu várky. Žlutý štítek = zákazník psal nebo se obraz měnil: odešle se aktuální obraz a adresa, tak jak jsou teď v adminu. „Chybí ulice“ a „adresa k ověření“ = zkontrolujte adresu, a když je správně, zaškrtněte ji ručně. Červený = nejde odeslat, nejdřív vyřešit. „Nanečisto“ ověří u tiskárny adresu, rozměr a soubor a ukáže cenu, nic se nevytiskne.</p>
+    ${/^#?\d{3,6}$/.test(q) && !shown.some(x => x.name.replace(/\D/g, '') === cislo) ? `<p class="tisk-addq"><button type="button" class="btn" data-act="tisk-add-q" data-arg="${esc(cislo)}" ${f.busy ? 'disabled' : ''}>${icon('plus', 18)}Přidat objednávku #${esc(cislo)}</button></p>` : ''}
+    <details class="vysv tisk-explain"><summary>Co znamenají štítky a tlačítka</summary><p class="muted small">Urgentní jsou nahoře a jdou v expresní výrobě. Řazení měníte kliknutím na Objednávka nebo Přidáno, šipka otočí směr. Štítky jdou rozkliknout: zpráva zákazníka otevře Inbox, úprava Kontrolu várky. Žlutý štítek = zákazník psal nebo se obraz měnil: odešle se aktuální obraz a adresa, tak jak jsou teď v adminu. „Chybí ulice“ a „adresa k ověření“ = zkontrolujte adresu, a když je správně, zaškrtněte ji ručně. Červený = nejde odeslat, nejdřív vyřešit. „Nanečisto“ ověří u tiskárny adresu, rozměr a soubor a ukáže cenu, nic se nevytiskne.</p></details>
   </section></div>`;
 }
 
 const priceText = r => {
   const d = r?.result, items = Array.isArray(d?.line_items) ? d.line_items : Array.isArray(d?.items) ? d.items : [];
   const total = d?.total_price ?? d?.total ?? items.reduce((s, i) => s + (Number(i.unit_price ?? i.price ?? 0) * Number(i.quantity || 1)), 0);
-  return total ? `OK u tiskárny · ${num(Math.round(Number(total)))} ${esc(d?.currency || '')}`.trim() : 'OK u tiskárny';
+  return total ? `OK u tiskárny · ${num(Math.round(Number(total)))} ${d?.currency || ''}`.trim() : 'OK u tiskárny';
 };
 const errText = r => {
-  if (r?.error) return { MGE_SIZE_UNSUPPORTED_90x135: 'Rozměr 90×135 nemají.', MGE_PHONE_MISSING: 'Chybí telefon.', MGE_ADDRESS_INCOMPLETE: 'Neúplná adresa.', MGE_IMAGE_RATIO_NOT_2_3: 'Obraz nemá poměr 2:3.', MGE_CONFIG_BRAND_MISSING: 'Tiskárna ještě není nastavená.' }[r.error] || r.error;
+  if (r?.error) return KOD[r.error] ? KOD[r.error][0].toUpperCase() + KOD[r.error].slice(1) + '.' : r.error;
   const d = r?.result; const msgs = [];
   const walk = v => { if (!v) return; if (typeof v === 'string') msgs.push(v); else if (Array.isArray(v)) v.forEach(walk); else if (typeof v === 'object') Object.values(v).forEach(walk); };
   walk(d?.errors || d?.detail || d?.error || d);
@@ -170,7 +267,7 @@ async function pump() {
   try {
     for (let round = 0; round < 40; round++) {
       const r = await data.mgeAction('run');
-      if (r.enabled === false || !(r.results || []).length) break;
+      if (r?.enabled === false || !(r?.results || []).length) break;
       sent += r.results.filter(x => x.result === 'submitted').length;
       rev += r.results.filter(x => x.result === 'needs_review').length;
       reload('mge-');
@@ -179,104 +276,179 @@ async function pump() {
   } catch { /* dokončí server */ }
   pumping = false;
   reload('mge-'); reload('gls');
-  if (sent || rev) toast(`U tiskárny: ${sent}${rev ? ` · ke kontrole: ${rev}` : ''}`, { ico: rev ? 'alert' : 'check', tone: rev ? 'warn' : undefined, ms: rev ? 9000 : 5000 });
+  const v = st().vysledek; // výsledek várky je na stránce, hláška by ho jen zopakovala a zakryla
+  if ((sent || rev) && v?.fronta) { v.text = `Tiskárna převzala ${sent}${rev ? `. Ke kontrole: ${rev}, otevřete záložku Ke kontrole` : ''}.${v.neslo?.length ? ' Neodešly:' : ''}`; if (rev) v.tone = 'warn'; set({}); }
+  else if (sent || rev) toast(`U tiskárny: ${sent}${rev ? ` · ke kontrole: ${rev}` : ''}`, { ico: rev ? 'alert' : 'check', tone: rev ? 'warn' : undefined, ms: rev ? 9000 : 5000 });
 }
 
-async function send(orders, label) {
-  const f = st(); f.busy = true; set({});
+const proc = b => (b.error === 'už je v MGE' ? 'u tiskárny už je, podruhé se neposlala' : (/^[A-Z][A-Z0-9_]{5,}/.test(b.error || '') ? `databáze ji odmítla (${b.error})` : b.error) || (b.reasons || []).join(', ') || 'databáze ji nevzala');
+
+async function send(sel) {
+  const f = st(), orders = sel.map(x => x.id); f.busy = 'posilam'; f.vysledek = null; set({});
+  // Vynutit jen to, co člověk viděl a potvrdil. Co přibylo mezitím, databáze odmítne a řádek se vrátí s důvodem.
+  const soft = sel.filter(x => (x.soft || []).length).map(x => x.id), jmena = Object.fromEntries(sel.map(x => [x.id, x.name]));
   try {
-    const soft = (peek('mge-ready') || []).filter(x => orders.includes(x.id) && (x.soft || []).length).map(x => x.id);
-    const e = await data.mgeEnqueue(orders, label, soft);
+    const e = await data.mgeEnqueue(orders, 'Fulfilment 2.0', soft);
     const bad = (e.orders || []).filter(o => o.status !== 'queued');
-    for (const id of orders) delete f.sel[id];
+    orders.forEach(id => vyber(id, false));
     if (e.queued) f.v = 'tisk';
-    toast(`Odesílá se ${e.queued} z ${orders.length}` + (bad.length ? ` · nešlo: ${bad.map(b => b.name + (b.error ? ' (' + b.error + ')' : b.reasons ? ' (' + b.reasons.join(', ') + ')' : '')).join(', ')}` : ''), { ico: bad.length ? 'alert' : 'send', tone: bad.length ? 'warn' : undefined, ms: bad.length ? 12000 : 5000 });
+    f.vysledek = { fronta: !!e.queued, tone: bad.length ? 'warn' : 'ok', title: `Ve frontě tiskárny: ${e.queued} z ${orders.length}`, text: bad.length ? 'Neodešly:' : 'Můžete pracovat dál, odesílání doběhne samo.', neslo: bad.map(b => ({ name: b.name || jmena[b.order] || '', proc: proc(b) })) };
     if (e.queued) pump();
-  } catch (err) { toast(err?.message || 'Odeslání se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 9000 }); }
-  f.busy = false; reload('mge-'); set({});
+  } catch (err) { await zjisti(orders, jmena, err); }
+  f.busy = ''; reload('mge-'); set({});
 }
 
-export const sendUrgent = (id, name) => offGuard() ? null : send([String(id)], 'Urgentní ' + name);
+// Server neodpověděl: objednávky ve frontě být můžou i nemusí. Místo opakování se podíváme, co tam opravdu je.
+async function zjisti(orders, jmena, err) {
+  const f = st(); f.busy = 'zjistuji'; set({});
+  try {
+    const tam = async () => { const o = await data.mgeOverview(21), z = new Set((o.orders || []).filter(x => x.status !== 'cancelled').map(x => x.order)); return orders.filter(id => z.has(id)); };
+    let ano = await tam();
+    if (!ano.length && err?.code === 'UNSURE') { await new Promise(z => setTimeout(z, 4000)); ano = await tam(); } // server mohl ještě pracovat
+    const ne = orders.filter(id => !ano.includes(id));
+    ano.forEach(id => vyber(id, false));
+    f.vysledek = !ano.length ? { tone: 'warn', title: 'Neodešlo nic', text: `${NEJISTE.test(err?.code) ? 'Spojení vypadlo.' : hlaska(err, 'Server vrátil chybu.')} Ověřeno: u tiskárny žádná z ${orders.length} vybraných není. Výběr zůstal, můžete je poslat znovu.` }
+      : { tone: ne.length ? 'warn' : 'ok', title: `Odpověď se ztratila, ale ve frontě tiskárny je ${ano.length} z ${orders.length}`, text: ne.length ? 'Tyhle tam nejsou a zůstaly vybrané:' : 'Znovu je neposílejte.', neslo: ne.map(id => ({ name: jmena[id] || id, proc: '' })) };
+    if (ano.length) pump();
+  } catch {
+    f.vysledek = { tone: 'bad', nejasne: { orders, jmena }, title: 'Nevíme, jestli objednávky odešly', text: 'Spojení vypadlo při odesílání. Neposílejte je znovu, dokud se neověří, co ve frontě opravdu je. Odesílání je do té doby zamčené.' };
+  }
+}
+
+// Zápis u jednoho řádku: tlačítka se zamknou, dokud neskončí, aby druhý klik nespustil totéž podruhé.
+async function uRadku(id, popis, run, ok, jinak) {
+  const f = st(); if (f.akce[id]) return;
+  f.akce[id] = popis; set({});
+  try { await run(); toast(ok); return true; } catch (e) { chyba(e, jinak); return false; }
+  finally { delete f.akce[id]; reload('mge-'); }
+}
+
+const urgBezi = new Map(); // rozdělané zápisy Expres: odeslání na ně počká, jinak by várka odešla bez expresu
+
+function oknoVarky(sel, pryc) {
+  const s = soucet(sel), var_ = sel.filter(x => x.printed || (x.soft || []).length), zbytek = sel.filter(x => !var_.includes(x));
+  const radek = x => `<li><span class="tisk-v-n"><b>${esc(x.name)}</b>${x.urgent ? ' <span class="badge info">Expres</span>' : ''}</span><span>${esc(x.customer || '')}, ${esc(x.country || '')}</span><span class="tisk-v-r">${esc(sizes(x))}</span>${(x.soft || []).length ? `<span class="tisk-v-w">${(x.soft || []).map(r => esc(r === 'zákazník psal mail' ? 'zákazník čeká na odpověď' : r)).join(' · ')}</span>` : ''}</li>`;
+  const dotisk = sel.filter(x => x.printed).length, adresa = sel.filter(noStreet).length;
+  return { title: `Odeslat ${objednavek(sel.length)}?`, ok: `Odeslat ${objednavek(sel.length)}`, tone: dotisk ? 'danger' : undefined, el: 'tisk-potvrzeni',
+    html: `<p class="tisk-v-sum"><b>${obrazu(s.obrazy)}</b>: ${esc(s.rozmery)}${s.expres ? ` · <b>${s.expres}×</b> expres` : ''}</p>
+    ${pryc.length ? `<p class="tisk-warn">Mezitím se změnilo a nepošle se: ${pryc.map(p => `${esc(p.name)} (${esc(p.proc)})`).join(', ')}.</p>` : ''}
+    ${dotisk ? `<p class="tisk-err"><b>Pozor, ${dotisk}× dotisk:</b> už jednou v tisku byly a vytisknou se znovu.</p>` : ''}
+    ${adresa ? `<p class="tisk-warn"><b>${adresa}× adresa k ověření.</b> Pošlete, jen když je správně.</p>` : ''}
+    ${var_.length ? `<div><p class="section-title">Zkontrolujte (${var_.length})</p><ul class="tisk-v-l">${var_.map(radek).join('')}</ul></div>` : ''}
+    ${zbytek.length ? `<div><p class="section-title">${var_.length ? 'V pořádku' : 'Objednávky'} (${zbytek.length})</p><ul class="tisk-v-l">${zbytek.map(radek).join('')}</ul></div>` : ''}
+    <p class="muted small">Tiskárna je hned začne zpracovávat. Potom už nejde změnit adresu ani obraz.</p>` };
+}
 
 const mod = {
   title: () => 'Tisk',
   render,
-  input: { 'tisk-q': el => { st().q = el.value; set({}); }, 'tisk-addq': el => { st().add = el.value; } },
+  input: { 'tisk-q': el => { st().q = el.value; set({}); }, 'tisk-qt': el => { const f = st(); f.qt = el.value; f.kolik = 100; set({}); }, 'tisk-addq': el => { st().add = el.value; } },
+  keys: e => {
+    if (st().v !== 'ready' || e.repeat) return;
+    const k = e.key.toLowerCase(), b = k === 'v' ? 'tisk-all' : k === 'o' ? 'tisk-send' : '';
+    const el = b && document.querySelector(`.tisk [data-act="${b}"]:not([disabled])`);
+    if (el) { e.preventDefault(); mod.act[b](); }
+  },
   act: {
     'tisk-sort': el => { const f = st(), k = el.dataset.arg; if (f.sort === k) f.dir = -f.dir; else { f.sort = k; f.dir = 1; } set({}); },
-    'tisk-v': el => { st().v = el.dataset.arg; set({}); },
-    'tisk-sel': el => { st().sel[el.dataset.arg] = el.checked; set({}); },
-    'tisk-urg': async el => {
-      try { await data.mgeSetUrgent(el.dataset.arg, el.checked); }
-      catch (err) { toast(err?.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert' }); }
-      reload('mge-ready');
+    'tisk-v': el => { const f = st(); f.v = el.dataset.arg; f.kolik = 100; set({}); },
+    'tisk-dalsi': () => { st().kolik += 100; set({}); },
+    'tisk-znovu': () => reload('mge-'),
+    'tisk-vysl-x': () => { st().vysledek = null; set({}); },
+    'tisk-sel': el => { vyber(el.dataset.arg, el.checked); set({}); },
+    'tisk-radek': el => { const id = el.dataset.arg; vyber(id, !st().sel[id]); set({}); },
+    'tisk-nic': () => { for (const id of Object.keys(st().sel)) vyber(id, false); set({}); },
+    'tisk-urg': el => {
+      const f = st(), id = el.dataset.arg, val = el.checked, pred = urgBezi.get(id) || Promise.resolve();
+      f.urg[id] = val; set({});
+      const p = pred.then(() => data.mgeSetUrgent(id, val)).then(() => { const x = (peek('mge-ready') || []).find(r => r.id === id); if (x) x.urgent = val; },
+        e => { chyba(e, 'Expres se nepodařilo změnit.'); }).finally(() => { if (urgBezi.get(id) === p) { urgBezi.delete(id); delete f.urg[id]; reload('mge-ready'); } });
+      urgBezi.set(id, p); return p;
     },
     'tisk-add-q': el => { st().add = el.dataset.arg; st().q = ''; return mod.act['tisk-add'](); },
     'tisk-add': async () => {
       const f = st(), n = f.add.replace(/\D/g, '');
-      if (!n) return;
-      f.busy = true; set({});
+      if (f.busy) return;
+      if (!n) return void toast('Napište číslo objednávky.', { tone: 'warn', ico: 'alert' });
+      f.busy = 'pridavam'; set({});
       try {
         let r = await data.mgePick(n);
         if (r.needs_confirm) {
-          if (await confirm({ title: `${r.name} už byla v tisku`, body: `Stav: ${r.printed}. Když ji přidáte, tiskárna ji vytiskne a pošle ZNOVU (dotisk). Stav objednávky ani Shopify se nezmění. Přidat jako dotisk?`, ok: 'Přidat jako dotisk', tone: 'danger' })) r = await data.mgePick(n, null, true);
+          if (await confirm({ title: `${r.name} už byla v tisku`, body: `Stav: ${esc(r.printed)}. Když ji přidáte, tiskárna ji vytiskne a pošle ZNOVU (dotisk). Stav objednávky ani Shopify se nezmění. Přidat jako dotisk?`, ok: 'Přidat jako dotisk', tone: 'danger' })) r = await data.mgePick(n, null, true);
           else r = null;
         }
-        if (r?.ok) { toast(`${r.name} přidána${r.printed ? ' jako dotisk' : ''}`, { ico: 'check' }); f.add = ''; }
+        if (r?.ok) { toast(`${r.name} je mezi připravenými${r.printed ? ' jako dotisk' : ''}`, { ico: 'check' }); if (f.add.replace(/\D/g, '') === n) f.add = ''; }
         else if (r) toast(r.error || 'Nepovedlo se přidat.', { tone: 'warn', ico: 'alert', ms: 8000 });
-      } catch (err) { toast(err?.message || 'Nepovedlo se přidat.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
-      f.busy = false; reload('mge-ready');
+      } catch (err) { chyba(err, 'Nepovedlo se přidat.'); }
+      f.busy = ''; reload('mge-ready');
     },
-    'tisk-unpick': async el => {
-      try { await data.mgeUnpick(el.dataset.arg); toast(`${el.dataset.name} odebrána`); }
-      catch (err) { toast(err?.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert' }); }
-      delete st().sel[el.dataset.arg]; reload('mge-ready');
-    },
+    'tisk-unpick': async el => { const id = el.dataset.arg, n = el.dataset.name; if (await uRadku(id, 'Odebírám…', () => data.mgeUnpick(id), `${n} odebrána`, 'Odebrat se nepovedlo.')) vyber(id, false); },
     'tisk-all': () => {
-      const f = st(), q = f.q.trim().toLowerCase(), ok = (peek('mge-ready') || []).filter(x => matches(x, q) && !x.unsupported && !hard(x).length && !noStreet(x)), all = ok.every(x => f.sel[x.id]);
-      ok.forEach(x => { f.sel[x.id] = !all; }); set({});
+      const f = st(), ok = sortRows(kVyberu(f), f), all = ok.every(x => f.sel[x.id]);
+      if (all) ok.forEach(x => vyber(x.id, false));
+      else {
+        let volno = MAX - vybrane(pripravene()).length, nad = 0;
+        for (const x of [...ok.filter(x => x.urgent), ...ok.filter(x => !x.urgent)]) if (!f.sel[x.id]) { if (volno > 0) { vyber(x.id, true); volno--; } else nad++; }
+        if (nad) toast(`Vybráno ${MAX}, víc jich najednou nejde. Zbylých ${nad} pošlete v další várce.`, { ico: 'alert', ms: 8000 });
+      }
+      set({});
     },
     'tisk-check': async el => {
-      const f = st(), id = el.dataset.arg; f.checks[id] = { ok: true, text: 'Kontroluji…' }; set({});
-      try { const r = await data.mgeAction('check', { order: id }); f.checks[id] = r.ok ? { ok: true, text: priceText(r) } : { ok: false, text: errText(r) }; }
-      catch (err) { f.checks[id] = { ok: false, text: err?.message || 'Kontrola se nepovedla.' }; }
+      const f = st(), id = el.dataset.arg; if (f.checks[id]?.bezi) return;
+      f.checks[id] = { ok: true, bezi: true, text: 'Kontroluji…' }; set({});
+      try { const r = await data.mgeAction('check', { order: id }); f.checks[id] = r?.ok ? { ok: true, text: priceText(r) } : { ok: false, text: errText(r) }; }
+      catch (err) { f.checks[id] = { ok: false, text: hlaska(err, 'Kontrola se nepovedla.') }; }
       set({});
     },
     'tisk-send': async () => {
-      if (offGuard()) return;
-      const f = st(), sel = (peek('mge-ready') || []).filter(x => f.sel[x.id]);
-      if (!sel.length) return;
-      const soft = sel.filter(x => !x.printed && (x.soft || []).some(r => !isAddr(r))), street = sel.filter(noStreet), urg = sel.filter(x => x.urgent), rep = sel.filter(x => x.printed);
-      if (!await confirm({ title: `Odeslat várku: ${count(sel.length, 'objednávka', 'objednávky', 'objednávek')}?`,
-        body: `Tiskárna je hned začne zpracovávat. Potom už nejde změnit adresu ani obraz.${urg.length ? ` Urgentní v expresu: ${urg.length}.` : ''}${soft.length ? ` ${soft.length}× se zákazník ozval nebo se obraz měnil: odejde aktuální stav z adminu.` : ''}${street.length ? ` POZOR, adresa k ověření: ${street.map(x => x.name).join(', ')}. Pošlete, jen když je adresa správně.` : ''}${rep.length ? ` POZOR, dotisk (už jednou v tisku): ${rep.map(x => x.name).join(', ')}.` : ''}`, ok: 'Odeslat várku', tone: rep.length ? 'danger' : undefined })) return;
-      send(sel.map(x => x.id), 'Fulfilment 2.0');
+      const f = st();
+      if (f.busy || f.vysledek?.nejasne || offGuard()) return;
+      const chtel = vybrane(pripravene()); if (!chtel.length) return;
+      if (chtel.length > MAX) return void toast(`Najednou jde poslat nejvýš ${MAX} objednávek, vybráno je ${chtel.length}. Část odškrtněte.`, { tone: 'warn', ico: 'alert', ms: 9000 });
+      // Seznam může být minutu starý (kolega ji poslal, zákazník napsal): okno ukazuje stav načtený právě teď.
+      f.busy = 'overuji'; set({});
+      let ted;
+      try { await Promise.all(urgBezi.values()); ted = await data.mgeReady(); }
+      catch (e) { f.busy = ''; set({}); return void toast('Nic se neodeslalo. ' + hlaska(e, 'Nepodařilo se ověřit aktuální stav.') + ' Zkuste to za chvíli.', { tone: 'warn', ico: 'alert', ms: 9000 }); }
+      f.busy = ''; reload('mge-');
+      const by = new Map(ted.map(x => [x.id, x])), sel = chtel.map(x => by.get(x.id)).filter(x => x && !nejde(x));
+      const pryc = chtel.filter(x => !by.get(x.id) || nejde(by.get(x.id))).map(x => ({ name: x.name, proc: by.get(x.id) ? nejde(by.get(x.id)) : 'už není mezi připravenými, asi ji někdo poslal' }));
+      if (!sel.length) return void toast('Není co poslat: ' + pryc.map(p => `${p.name} (${p.proc})`).join(', '), { tone: 'warn', ico: 'alert', ms: 12000 });
+      if (await okno(oknoVarky(sel, pryc))) send(sel);
     },
+    'tisk-overeno': el => { const m = st().okno; if (m) { m.jo = el.checked; set({}); } },
+    'tisk-ano': () => {
+      const m = st().okno; if (!m?.jo || ui.modal?.type !== 'custom') return;
+      if (Date.now() - m.od < 500) { m.od = Date.now(); return; } // dvojklik nebo držený Enter z předchozího tlačítka
+      st().okno = null; set({ modal: null }); m.hotovo(true);
+    },
+    'tisk-overit': async () => { const f = st(), n = f.vysledek?.nejasne; if (!n || f.busy) return; await zjisti(n.orders, n.jmena, { code: 'UNSURE' }); f.busy = ''; reload('mge-'); set({}); },
     'tisk-sync': async () => {
-      const f = st(); f.busy = true; set({});
-      try { const r = await data.mgeAction('sync'); toast(`Stav obnoven: ${r.updated} z ${r.checked}`, { ico: 'refresh' }); }
-      catch (err) { toast(err?.message || 'Obnovení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
-      f.busy = false; reload('mge-');
+      const f = st(); if (f.busy) return; f.busy = 'sync'; set({});
+      try { const r = await data.mgeAction('sync'); toast(r?.checked == null ? 'Stav obnoven' : `Stav obnoven: ${r.updated ?? 0} z ${r.checked}`, { ico: 'refresh' }); }
+      catch (err) { chyba(err, 'Obnovení se nepovedlo.'); }
+      f.busy = ''; reload('mge-');
     },
     'tisk-requeue': async el => {
       if (offGuard()) return;
-      if (!await confirm({ title: `Zkusit ${el.dataset.name} znovu?`, body: 'Pošle se úplně stejná objednávka se stejným klíčem. Pokud ji tiskárna už má, nevytvoří druhou.', ok: 'Zkusit znovu' })) return;
-      try { await data.mgeResolve(el.dataset.arg, 'requeue'); toast('Odesílá se znovu', { ico: 'send' }); pump(); }
-      catch (err) { toast(err?.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
-      reload('mge-');
+      const { arg: id, name } = el.dataset;
+      if (!await okno({ title: `Zkusit ${name} znovu?`, html: '<p>Pošle se úplně stejná objednávka se stejným klíčem. Pokud ji tiskárna už má, nevytvoří druhou.</p>', ok: 'Zkusit znovu' })) return;
+      if (await uRadku(id, 'Odesílá se…', () => data.mgeResolve(id, 'requeue'), 'Odesílá se znovu', 'Nepovedlo se.')) pump();
     },
     'tisk-drop': async el => {
       if (offGuard()) return;
-      if (!await confirm({ title: `Vrátit ${el.dataset.name} mezi připravené?`, body: 'Jen když u tiskárny opravdu není. Objednávka se pak dá opravit a odeslat znovu.', ok: 'Vrátit', tone: 'danger' })) return;
-      try { await data.mgeResolve(el.dataset.arg, 'drop'); toast('Vráceno mezi připravené'); }
-      catch (err) { toast(err?.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
-      reload('mge-');
+      const { arg: id, name } = el.dataset, x = (peek('mge-overview')?.orders || []).find(o => o.id === id); if (!x) return;
+      const jiste = x.status === 'validated' || rozbor(x).druh === 'pred';
+      if (!await okno({ title: `Vrátit ${name} mezi připravené?`, tone: 'danger', ok: 'Vrátit mezi připravené',
+        html: jiste ? '<p>Objednávku pak půjde opravit a odeslat znovu jako novou.</p>' : `<p>Další odeslání už bude pro tiskárnu <b>nová objednávka</b>. Pokud tu původní má, vytiskne a pošle ${esc(name)} dvakrát.</p>`,
+        overit: jiste ? '' : `U tiskárny je ověřeno, že tam ${name} není` })) return;
+      uRadku(id, 'Vracím…', () => data.mgeResolve(id, 'drop'), `${name} je zpátky mezi připravenými`, 'Vrátit se nepovedlo.');
     },
     'tisk-cancel': async el => {
       if (offGuard()) return;
-      if (!await confirm({ title: `Zrušit ${el.dataset.name} u tiskárny?`, body: 'Tiskárna objednávku zruší, pokud ji ještě nezačala tisknout. Pak ji můžete opravit a poslat znovu. Zákazníkovi se nic neposílá a v Shopify se nic nemění.', ok: 'Zrušit u tiskárny', tone: 'danger' })) return;
-      try { await data.mgeAction('cancel', { id: el.dataset.arg }); toast('Zrušeno u tiskárny'); }
-      catch (err) { toast(err?.message || 'Zrušení se nepovedlo.', { tone: 'warn', ico: 'alert', ms: 9000 }); }
-      reload('mge-');
+      const { arg: id, name } = el.dataset;
+      if (!await okno({ title: `Zrušit ${name} u tiskárny?`, html: '<p>Tiskárna objednávku zruší, pokud ji ještě nezačala tisknout. Pak ji můžete opravit a poslat znovu. Zákazníkovi se nic neposílá a v Shopify se nic nemění.</p>', ok: 'Zrušit u tiskárny', tone: 'danger' })) return;
+      uRadku(id, 'Ruším…', () => data.mgeAction('cancel', { id }), `${name} zrušena u tiskárny`, 'Zrušit se nepovedlo. Zkontrolujte stav přes Obnovit stav.');
     },
   },
 };

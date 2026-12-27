@@ -7,7 +7,8 @@ import { ui, set, toast } from './ui.js';
 import { esc, NB } from './format.js';
 import { icon } from './icons.js';
 import { data } from './data/index.js';
-import { use, reload } from './remote.js';
+import { use, reload, peek } from './remote.js';
+import { zprava, hlaska } from './zpravy-data.js';
 import { WRITES } from './config.js';
 import { STAV } from './live.js';
 import * as PT from './priloha-tisk.js';
@@ -27,7 +28,7 @@ function status(i) {
   if (!i) return '<p class="muted small">Načítám stav…</p>';
   const note = i.pozn ? `<p class="small pm-note">${icon('spark', 14)}Komentář k${NB}úpravě: ${esc(i.pozn)}</p>` : '';
   if (BUSY.includes(i.stav) || (i.stav === 'awaiting_qc' && !i.soubor)) return `<div class="pm-status is-busy" role="status"><span class="pm-spin" aria-hidden="true"></span><div><b>Připravuje se tiskový soubor…</b><p class="muted small">Obvykle do 3${NB}minut${i.pozn ? ', s úpravou podle komentáře o něco déle' : ''}. Stav se tu sám obnoví.</p>${note}</div></div>`;
-  if (i.stav === 'awaiting_qc') return `<div class="pm-status is-ok">${icon('check', 18)}<div><b>Tiskový soubor je hotový</b><p class="muted small">Čeká na kontrolu ve Várce.</p>${note}<button type="button" class="btn btn-sm" data-act="pm-print">${icon('eye', 16)}Otevřít tiskový soubor</button></div></div>`;
+  if (i.stav === 'awaiting_qc') return `<div class="pm-status is-ok">${icon('check', 18)}<div><b>Tiskový soubor je hotový</b><p class="muted small">Čeká na kontrolu.</p>${note}<div class="row wrap-row"><button type="button" class="btn btn-sm" data-act="pm-print">${icon('eye', 16)}Otevřít tiskový soubor</button><a class="btn btn-sm" href="#/varka">${icon('check', 16)}Jít na kontrolu</a></div></div></div>`;
   if (i.stav === 'blocked') return `<div class="pm-status is-bad">${icon('alert', 18)}<div><b>Příprava se zastavila</b><p class="muted small">${esc(i.hold || i.qc_pozn || 'Potřebuje ruční kontrolu.')}</p>${note}</div></div>`;
   return `<div class="pm-status">${icon('check', 18)}<div><b>${esc(STAV[i.stav]?.[0] || i.stav)}</b><p class="muted small">${i.stav === 'cancelled' ? 'Zrušený portrét.' : 'Už je schválený nebo u tiskárny, měnit ho tady nejde.'}</p></div></div>`;
 }
@@ -36,7 +37,7 @@ function html() {
   const s = st(); if (!s) return '';
   const i = s.live || s.item, can = WRITES && i && SWAP.includes(i.stav) && !s.busy;
   const g = use('pmgal:' + s.order, () => data.orderGallery(s.order)), list = (g.data || []).filter(x => !(i?.thumb && x.thumb === i.thumb));
-  const files = s.ids.flatMap(id => use('message:' + id, () => data.message(id)).data?.prilohy || []).filter(a => (a.mime || '').startsWith('image/') && a.url && a.id);
+  const files = s.ids.flatMap(id => zprava(id).data?.prilohy || []).filter(a => (a.mime || '').startsWith('image/') && a.url && a.id);
   const pick = s.pick ? (list.find(x => x.id === s.pick) || s.found) : null;
   const gal = !can ? '' : `<section class="pm-sec"><h3 class="section-title">Vyměnit za jiný portrét</h3>
       <form class="row" data-submit="pm-find"><input class="input input-sm grow" name="ref" value="${esc(s.ref || '')}" data-input="pm-ref" placeholder="Číslo nebo ID portrétu" aria-label="Číslo nebo ID portrétu" autocomplete="off"><button class="btn btn-sm">Najít</button></form>
@@ -70,7 +71,7 @@ function poll() {
 
 export const act = {
   'pm-open': el => {
-    const c = use('cust:' + el.dataset.conv, () => Promise.reject(new Error('—'))).data;
+    const c = peek('cust:' + el.dataset.conv);
     const item = c?.objednavky.flatMap(o => o.polozky).find(x => x.id === el.dataset.arg) || null;
     ui.f.pm = { id: el.dataset.arg, order: el.dataset.order, cislo: el.dataset.cislo, conv: el.dataset.conv, ids: (el.dataset.ids || '').split(',').filter(Boolean), item, live: null, pick: null, found: null, ref: '', note: '', busy: false };
     set({ modal: { type: 'custom', html } });
@@ -78,20 +79,20 @@ export const act = {
     poll();
   },
   'pm-close': () => { clearTimeout(timer); ui.f.pm = null; set({ modal: null }); },
-  'pm-pick': el => { const s = st(); s.pick = s.pick === el.dataset.arg ? null : el.dataset.arg; set({}); },
+  'pm-pick': el => { const s = st(); if (!s) return; s.pick = s.pick === el.dataset.arg ? null : el.dataset.arg; set({}); },
   'pm-find': async f => {
-    const s = st(), ref = (s.ref || '').trim(); if (!ref) return;
+    const s = st(), ref = (s?.ref || '').trim(); if (!ref) return;
     try { const x = await data.imageFind(ref); if (!x?.id) { toast('Portrét s tímto číslem ani ID neexistuje.', { tone: 'warn', ico: 'alert' }); return; }
       if (x.tisknutelny === false) { toast('Tento obrázek není hotový portrét.', { tone: 'warn', ico: 'alert' }); return; }
       s.found = x; s.pick = x.id; set({}); }
-    catch (e) { toast(e.message || 'Hledání se nepovedlo.', { tone: 'warn', ico: 'alert' }); }
+    catch (e) { toast(hlaska(e, 'Hledání se nepovedlo.'), { tone: 'warn', ico: 'alert' }); }
   },
   'pm-att': el => {
-    const s = st(); clearTimeout(timer); ui.f.pm = null;
+    const s = st(); if (!s) return; clearTimeout(timer); ui.f.pm = null;
     el.dataset.conv = s.conv; PT.act['pt-open'](el);
     Object.assign(ui.f.prTisk, { order: s.order, item: s.id, mode: 'replace', note: s.note || '' }); set({});
   },
-  'pm-print': async () => { const s = st(); const u = await data.printUrl(s.id, true).catch(() => null); if (u) window.open(u, '_blank', 'noopener'); else toast('Tiskový soubor se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' }); },
+  'pm-print': async () => { const s = st(); if (!s) return; const u = await data.printUrl(s.id, true).catch(() => null); if (u) window.open(u, '_blank', 'noopener'); else toast('Tiskový soubor se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' }); },
   'pm-go': async () => {
     const s = st(); if (!s || s.busy || !(s.pick || (s.note || '').trim())) return;
     s.busy = true; set({});
@@ -102,7 +103,7 @@ export const act = {
       toast(s.pick ? `Portrét ${live.kod || ''} vyměněn, připravuje se tiskový soubor.` : `Portrét ${live.kod || ''} se upraví podle komentáře.`, { ico: 'check', ms: 7000 });
       Object.assign(s, { busy: false, pick: null, found: null, ref: '', note: '', live: { ...live, rev: live.rev + 1, stav: 'queued', soubor: false, pozn: note || null } });
       reload('cust:'); reload('pmgal:'); set({}); poll();
-    } catch (e) { s.busy = false; set({}); toast(e.message || 'Výměna se nepovedla.', { tone: 'warn', ico: 'alert', ms: 9000 }); }
+    } catch (e) { s.busy = false; set({}); toast(hlaska(e, 'Výměna se nepovedla.'), { tone: 'warn', ico: 'alert', ms: 9000 }); }
   },
 };
 export const input = {

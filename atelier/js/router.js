@@ -2,7 +2,7 @@
 // "?o=<order>" after any route opens the order panel over that screen (Jakub 9. 12.: no jump to Objednávky).
 export function route(known) {
   const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
-  const [id, ...params] = path.split('/').map(decodeURIComponent);
+  const [id, ...params] = path.split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
   const o = (query.match(/(?:^|&)o=([0-9]{1,20})/) || [])[1] || null;
   return known[id] ? { id, params: params.filter(Boolean), o, path } : { id: 'dnes', params: [], o, path: 'dnes' };
 }

@@ -7,6 +7,8 @@ import { icon } from './icons.js';
 import { esc } from './format.js';
 import { mode, data } from './data/index.js';
 import { auth } from './auth.js';
+import { typing } from './remote.js';
+import { PREVIEW } from './usage.js';
 
 const LS_LATER = 'atelier.push.later', LS_ON = 'atelier.push.on', LS_SYNC = 'atelier.push.sync';
 const ua = navigator.userAgent;
@@ -51,6 +53,7 @@ async function subscribe() {
 
 /** Zapnout na tomto zařízení (musí být z kliknutí: iPhone jinak okno nepovolí). */
 export async function enable() {
+  if (PREVIEW) { toast('Upozornění zapněte v běžném adminu, zkušební verze je neposílá.', { ms: 4000 }); return false; }
   st.busy = true; st.err = ''; set({});
   try {
     const p = await Notification.requestPermission();
@@ -58,7 +61,7 @@ export async function enable() {
     await subscribe();
     toast('Upozornění zapnutá', { ico: 'check', ms: 2500 });
     return true;
-  } catch (e) { st.err = e.message || 'Nepodařilo se zapnout.'; return false; }
+  } catch (e) { console.warn(e); st.err = /[ěščřžýáíéůú]/i.test(e.message || '') ? e.message : 'Zapnout se to nepovedlo. Zkuste to za chvíli znovu, případně v jiném prohlížeči.'; return false; }
   finally { st.busy = false; set({}); }
 }
 
@@ -74,8 +77,8 @@ export async function disable() {
 }
 
 async function savePrefs(patch) {
-  st.notify = { ...st.notify, ...patch }; set({});
-  if (live() && data.profileSave) { try { await data.profileSave(null, null, { notify: st.notify }); } catch { toast('Nastavení se neuložilo', { tone: 'bad', ms: 3000 }); } }
+  const bylo = st.notify; st.notify = { ...bylo, ...patch }; set({});
+  if (live() && data.profileSave) { try { await data.profileSave(null, null, { notify: st.notify }); } catch { st.notify = bylo; set({}); toast('Nastavení upozornění se neuložilo, zůstává původní. Zkuste to znovu.', { tone: 'bad', ico: 'alert' }); } }
 }
 
 // Po startu: kdo má zapnuto, tomu se odběr jednou za den obnoví (nový endpoint, jiný účet na zařízení).
@@ -94,16 +97,18 @@ addEventListener('appinstalled', () => { st.install = null; set({}); });
 export async function install() { const e = st.install; if (!e) return; st.install = null; e.prompt(); try { await e.userChoice; } catch { /* */ } set({}); }
 
 // ---------- průvodce (jednou po přihlášení, „Teď ne“ = zeptá se za 7 dní) ----------
-let asked = false;
+let asked = false, klepl = 0;
+addEventListener('pointerdown', () => { klepl = Date.now(); }, { capture: true, passive: true });
 export function maybeAsk() {
-  if (asked || ui.modal || auth.step !== 'ok') return;
+  if (PREVIEW || asked || ui.modal || auth.step !== 'ok') return; // zkušební verze: upozornění patří jen běžnému adminu, jinak by chodila dvakrát
   const q = new URLSearchParams(location.search);
   if (q.has('nopush') || (mode !== 'api' && !q.has('push')) || navigator.webdriver && !q.has('push')) return; // ukázková data a automatické testy: neotravovat
   const s = state();
   if (s !== 'off' && s !== 'ios-install') return;
   if (!q.has('push') && Date.now() - Number(ls(LS_LATER) || 0) < 7 * 864e5) return;
   asked = true;
-  setTimeout(() => { if (!ui.modal && auth.step === 'ok') open('auto'); }, 1800);
+  // Nabídka nesmí vyskočit člověku pod prst: jen když nepíše, nic nemá otevřené a pár vteřin na nic neklepl.
+  setTimeout(() => { if (ui.modal || auth.step !== 'ok' || typing() || document.getElementById('layer')?.firstElementChild || Date.now() - klepl < 4000) { asked = false; return; } open('auto'); }, 1800);
 }
 export function open(from = 'manual') { st.err = ''; loadPrefs().then(() => set({})); set({ modal: { type: 'push', from, html: wizard } }); }
 
@@ -146,7 +151,7 @@ function wizard() {
     <button type="button" class="dlg-x" data-act="push-later" aria-label="Zavřít">${icon('x', 20)}</button>
     <div class="pz-app"><img src="img/app-192.png" alt="" width="64" height="64"></div>
     <h2 id="pz-t">${h}</h2>
-    <div class="body">${body}${inst}${st.err ? `<p class="bad-t small" role="alert">${st.err}</p>` : ''}</div>
+    <div class="body">${body}${inst}${st.err ? `<p class="bad-t small" role="alert">${esc(st.err)}</p>` : ''}</div>
     <div class="foot">${foot}</div>
   </div>`;
 }
@@ -200,4 +205,4 @@ export const act = {
   },
 };
 
-export function initPush() { keepAlive(); }
+export function initPush() { if (!PREVIEW) keepAlive(); }

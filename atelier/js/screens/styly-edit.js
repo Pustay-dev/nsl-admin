@@ -3,12 +3,13 @@
 // Writes go through the same guarded RPCs as the current admin (admin_style_save / admin_variant_save, role editor).
 // Prompts are not edited here: a prompt change goes through a test first (style bot / Style Director).
 import { ui, set, toast, confirm } from '../ui.js';
+import { akce, zamceno, chybaToast, det, otevreno } from './ostatni-spolecne.js';
 import { esc, num } from '../format.js';
 import { icon } from '../icons.js';
 import { data } from '../data/index.js';
-import { use, reload } from '../remote.js';
+import { use } from '../remote.js';
 
-const busy = new Set();
+const busy = { has: id => zamceno('se:' + id) };
 const RAW = { live: 'na webu', review: 'k posouzení', draft: 'rozpracovaná', hidden: 'skrytá', retired: 'vyřazená' };
 const TONE = { live: 'ok', review: 'warn', draft: 'warn', hidden: 'neutral', retired: 'neutral' };
 const img = (src, alt = '') => (src && /^https:\/\//.test(src) ? `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async">` : '');
@@ -30,7 +31,7 @@ function shot(path, v) {
 export function styleToggle(x) {
   if (!canEdit() || x.status === 'retired') return '';
   const on = x.status === 'live';
-  return `<button type="button" class="btn ${on ? '' : 'btn-primary'}" data-act="se-style" data-arg="${esc(x.id)}" data-v="${on ? 'hidden' : 'live'}" ${busy.has(x.id) ? 'disabled' : ''}>${icon(on ? 'eye' : 'check', 18)}${on ? 'Skrýt z webu' : 'Zveřejnit na webu'}</button>`;
+  return `<button type="button" class="btn ${on ? '' : 'btn-primary'}" data-act="se-style" data-arg="${esc(x.id)}" data-v="${on ? 'hidden' : 'live'}" ${busy.has(x.id) ? 'disabled' : ''}>${icon(on ? 'eye' : 'check', 18)}${busy.has(x.id) ? 'Ukládám…' : on ? 'Skrýt z webu' : 'Zveřejnit na webu'}</button>`;
 }
 
 export function variantsBlock(x, aud) {
@@ -41,9 +42,9 @@ export function variantsBlock(x, aud) {
       <div class="var-art">${img(v.image, 'Náhled varianty ' + v.name) || `<span class="muted small">bez náhledu</span>`}<span class="badge ${TONE[v.status] || 'neutral'}">${esc(RAW[v.status] || v.status)}</span></div>
       <div class="var-body"><b class="trunc">${esc(v.name)}</b><span class="muted tiny">${esc(aud[v.audience] || v.audience)} · ${num(v.generated_7d)} portrétů / 7 dní · ${num(v.orders)} obj.</span>
         ${canEdit() ? `<div class="var-acts">
-          <button type="button" class="btn btn-sm ${on ? '' : 'btn-primary'}" data-act="se-var" data-arg="${esc(v.id)}" data-v="${on ? 'hidden' : 'live'}" ${b ? 'disabled' : ''}>${on ? 'Skrýt' : 'Na web'}</button>
+          <button type="button" class="btn btn-sm ${on ? '' : 'btn-primary'}" data-act="se-var" data-arg="${esc(v.id)}" data-v="${on ? 'hidden' : 'live'}" ${b ? 'disabled' : ''}>${b ? 'Ukládám…' : on ? 'Skrýt' : 'Na web'}</button>
           <button type="button" class="btn btn-sm btn-quiet" data-act="se-pick" data-arg="${esc(v.id)}" aria-expanded="${pick === v.id}" ${b ? 'disabled' : ''}>Změnit náhled</button></div>` : ''}
-        <details class="var-prompt"><summary class="tiny">Prompt varianty${v.uses_family_base ? ' (+ prompt stylu)' : ' (samostatný)'}</summary><p class="tiny">${esc(v.prompt || '—')}</p></details>
+        <details class="var-prompt" ${det('vp:' + v.id)}><summary class="small">Zadání pro AI</summary>${otevreno('vp:' + v.id) ? `<p class="small">${esc(v.prompt || '—')}</p><p class="muted small">${v.uses_family_base ? 'Připojuje se k zadání celého stylu.' : 'Samostatné, zadání stylu se nepoužije.'}</p>` : ''}</details>
       </div>
       ${pick === v.id ? `<div class="var-picker">
         <p class="small">Nový náhled ${b ? '<span class="muted">(ukládám…)</span>' : ''}: vyberte testovací portrét nebo nahrajte obrázek. Ořízne se na 2:3.</p>
@@ -68,48 +69,35 @@ async function to23(blob) {
   return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Obrázek se nepodařilo převést.'))), 'image/webp', 0.86));
 }
 
-async function setImage(variantId, blob) {
-  const [s, v] = findVar(variantId); if (!v) return;
-  busy.add(variantId); set({});
-  try {
-    const url = await data.styleImageUpload(await to23(blob), variantId);
-    await data.variantSave({ id: v.id, image: url, expected_updated_at: v.updated_at });
-    ui.f.stylePick = null; toast('Náhled uložen. Na webu do pár minut.'); reload('styles');
-  } catch (err) { toast(err.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
-  finally { busy.delete(variantId); set({}); }
-}
+const setImage = (variantId, zdroj) => akce('se:' + variantId, 'styles', async () => {
+  const blob = await zdroj(), hotovy = await to23(blob).catch(() => { throw new Error('Tenhle obrázek se nepodařilo převést. Zkuste JPG nebo PNG.'); });
+  const [, v] = findVar(variantId); if (!v) throw new Error('Varianta už neexistuje.');
+  const url = await data.styleImageUpload(hotovy, variantId);
+  await data.variantSave({ id: v.id, image: url, expected_updated_at: v.updated_at });
+}, 120_000).then(ok => { if (ok) { ui.f.stylePick = null; toast('Náhled uložen. Na webu do pár minut.'); set({}); } });
 
 export const editActs = {
   'se-pick': el => { ui.f.stylePick = ui.f.stylePick === el.dataset.arg ? null : el.dataset.arg; set({}); },
-  'se-use': async el => {
-    try { const url = await data.signed(el.dataset.path, 'prompt-tests'); const r = await fetch(url); if (!r.ok) throw new Error('Obrázek se nepodařilo stáhnout.'); await setImage(el.dataset.arg, await r.blob()); }
-    catch (err) { toast(err.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert' }); }
-  },
-  'se-file': async el => { const f = el.files?.[0]; el.value = ''; if (!f) return; if (f.size > 15_000_000) return toast('Soubor je větší než 15 MB.', { tone: 'warn', ico: 'alert' }); await setImage(el.dataset.arg, f); },
+  'se-use': el => { const { arg, path } = el.dataset; setImage(arg, async () => {
+    const url = await data.signed(path, 'prompt-tests'); if (!url) throw new Error('Obrázek se nepodařilo otevřít.');
+    const r = await fetch(url); if (!r.ok) throw new Error('Obrázek se nepodařilo stáhnout.'); return r.blob(); }); },
+  'se-file': el => { const f = el.files?.[0]; el.value = ''; if (!f) return; if (f.size > 15_000_000) return chybaToast(new Error('Soubor je větší než 15 MB.')); setImage(el.dataset.arg, async () => f); },
   'se-var': async el => {
-    const [s, v] = findVar(el.dataset.arg), live = el.dataset.v === 'live'; if (!v) return;
+    const [s, v] = findVar(el.dataset.arg), live = el.dataset.v === 'live'; if (!v || busy.has(v.id)) return;
     if (live && !v.image) return toast('Varianta nemá náhled. Nejdřív nastavte náhled.', { tone: 'warn', ico: 'alert', ms: 7000 });
     const lastLive = !live && s.status === 'live' && s.variants.filter(x => x.status === 'live').length === 1;
     const ok = await confirm(live
       ? { title: `Dát „${v.name}“ na web?`, ok: 'Na web', body: `<p>Zákazníci ji uvidí do pár minut${s.status === 'live' ? '' : ', až bude na webu i styl ' + esc(s.name)}.</p>${v.status !== 'hidden' ? '<p class="muted small">Varianta zatím neprošla kontrolou. Doporučuji ji nejdřív otestovat.</p>' : ''}` }
       : { title: `Skrýt „${v.name}“ z webu?`, ok: 'Skrýt', tone: 'danger', body: `<p>Zákazníci ji přestanou vidět. Jde kdykoli vrátit.</p>${lastLive ? `<p class="muted small">Je to poslední varianta na webu: styl ${esc(s.name)} tím z webu zmizí.</p>` : ''}` });
-    if (!ok) return;
-    busy.add(v.id); set({});
-    try { await data.variantSave({ id: v.id, status: live ? 'live' : 'hidden', expected_updated_at: v.updated_at }); toast(live ? 'Varianta je na webu.' : 'Varianta skryta.'); reload('styles'); }
-    catch (err) { toast(err.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
-    finally { busy.delete(v.id); set({}); }
+    if (ok && await akce('se:' + v.id, 'styles', () => data.variantSave({ id: v.id, status: live ? 'live' : 'hidden', expected_updated_at: v.updated_at }))) toast(live ? 'Varianta je na webu.' : 'Varianta skryta.');
   },
   'se-style': async el => {
-    const s = findStyle(el.dataset.arg), live = el.dataset.v === 'live'; if (!s) return;
+    const s = findStyle(el.dataset.arg), live = el.dataset.v === 'live'; if (!s || busy.has(s.id)) return;
     const lv = s.variants.filter(v => v.status === 'live');
     if (live && !lv.some(v => v.image)) return toast('Styl nemá žádnou variantu na webu s náhledem. Nejdřív dejte na web aspoň jednu variantu.', { tone: 'warn', ico: 'alert', ms: 8000 });
     const ok = await confirm(live
       ? { title: `Zveřejnit styl ${s.name}?`, ok: 'Zveřejnit', body: `<p>Na webu se objeví s ${lv.length === 1 ? '1 variantou' : lv.length + ' variantami'} do pár minut.</p>` }
       : { title: `Skrýt styl ${s.name} z webu?`, ok: 'Skrýt', tone: 'danger', body: '<p>Zákazníci ho přestanou vidět. Data, varianty i náhledy zůstanou, jde kdykoli vrátit.</p>' });
-    if (!ok) return;
-    busy.add(s.id); set({});
-    try { await data.styleSave({ id: s.id, status: live ? 'live' : 'hidden', expected_updated_at: s.updated_at }); toast(live ? 'Styl je na webu.' : 'Styl skryt.'); reload('styles'); }
-    catch (err) { toast(err.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
-    finally { busy.delete(s.id); set({}); }
+    if (ok && await akce('se:' + s.id, 'styles', () => data.styleSave({ id: s.id, status: live ? 'live' : 'hidden', expected_updated_at: s.updated_at }))) toast(live ? 'Styl je na webu.' : 'Styl skryt.');
   },
 };

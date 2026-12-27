@@ -7,7 +7,8 @@ import { ui, set, toast } from './ui.js';
 import { esc, count, NB } from './format.js';
 import { icon } from './icons.js';
 import { data } from './data/index.js';
-import { use, reload } from './remote.js';
+import { use, reload, peek } from './remote.js';
+import { hlaska } from './zpravy-data.js';
 import { WRITES } from './config.js';
 
 const SIZES = [['20x30', 'Mini 20 × 30 cm'], ['60x40', 'Klasický 40 × 60 cm'], ['60x90', 'Prémiový 60 × 90 cm']];
@@ -22,7 +23,7 @@ export const enabled = () => WRITES && !!data.attachmentToOrder;
 export const button = (a, conv) => enabled() && (a.mime || '').startsWith('image/') && a.id && a.url
   ? `<button type="button" class="btn btn-sm att-print" data-act="pt-open" data-arg="${esc(a.id)}" data-conv="${esc(conv)}" data-url="${esc(a.url)}" data-name="${esc(a.filename || '')}">${icon('plus', 14)}Připravit k${NB}tisku</button>` : '';
 
-function orders() { const s = st(); return use('cust:' + s.conv, () => Promise.reject(new Error('Karta zákazníka není načtená.'))).data?.objednavky || []; }
+function orders() { const s = st(); return peek('cust:' + s.conv)?.objednavky || []; }
 
 function html() {
   const s = st(); if (!s) return '';
@@ -55,17 +56,17 @@ function html() {
 
 export const act = {
   'pt-open': el => {
-    const os = use('cust:' + el.dataset.conv, () => Promise.reject(new Error('—'))).data?.objednavky || [];
+    const os = peek('cust:' + el.dataset.conv)?.objednavky || [];
     ui.f.prTisk = { att: el.dataset.arg, conv: el.dataset.conv, url: el.dataset.url, name: el.dataset.name, mode: 'replace', order: os[0]?.id || null, item: null, size: '20x30', orient: 'portrait', pos: 50, low: '', busy: false };
     const img = new Image(); img.onload = () => { const s = st(); if (!s || s.url !== el.dataset.url) return; s.orient = img.naturalWidth > img.naturalHeight ? 'landscape' : 'portrait'; s.low = lowRes(img.naturalWidth, img.naturalHeight, s.orient); set({}); }; img.src = el.dataset.url;
     set({ modal: { type: 'custom', html } });
   },
-  'pt-mode': el => { st().mode = el.dataset.arg; set({}); },
-  'pt-order': el => { const s = st(); s.order = el.dataset.arg; s.item = null; set({}); },
-  'pt-item': el => { st().item = el.dataset.arg; set({}); },
-  'pt-size': el => { st().size = el.dataset.arg; set({}); },
-  'pt-orient': () => { const s = st(); s.orient = s.orient === 'portrait' ? 'landscape' : 'portrait'; s.pos = 50; set({}); },
-  'pt-pos': el => { const s = st(); s.pos = Number(el.value) || 0; const im = el.closest('.dialog')?.querySelector('.pt-crop img'); if (im) im.style.objectPosition = s.orient === 'portrait' ? `50% ${s.pos}%` : `${s.pos}% 50%`; },
+  'pt-mode': el => { const s = st(); if (!s) return; s.mode = el.dataset.arg; set({}); },
+  'pt-order': el => { const s = st(); if (!s) return; s.order = el.dataset.arg; s.item = null; set({}); },
+  'pt-item': el => { const s = st(); if (!s) return; s.item = el.dataset.arg; set({}); },
+  'pt-size': el => { const s = st(); if (!s) return; s.size = el.dataset.arg; set({}); },
+  'pt-orient': () => { const s = st(); if (!s) return; s.orient = s.orient === 'portrait' ? 'landscape' : 'portrait'; s.pos = 50; set({}); },
+  'pt-pos': el => { const s = st(); if (!s) return; s.pos = Number(el.value) || 0; const im = el.closest('.dialog')?.querySelector('.pt-crop img'); if (im) im.style.objectPosition = s.orient === 'portrait' ? `50% ${s.pos}%` : `${s.pos}% 50%`; },
   'pt-go': async () => {
     const s = st(); if (!s || s.busy) return;
     const o = orders().find(x => x.id === s.order); if (!o) return;
@@ -77,7 +78,7 @@ export const act = {
       ui.f.prTisk = null; set({ modal: null });
       toast(s.mode === 'replace' ? `Portrét ${it.kod || ''} nahrazen. Tiskový soubor bude do pár minut ve Várce ke kontrole.` : `Přidáno k ${o.cislo}${r?.code ? ' (kód ' + r.code + ')' : ''}. Tiskový soubor bude do pár minut ve Várce ke kontrole.`, { ico: 'check', ms: 9000 });
       reload('cust:'); reload('orders'); reload('order:'); reload('overview');
-    } catch (err) { s.busy = false; set({}); toast(err.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 9000 }); }
+    } catch (err) { s.busy = false; set({}); toast(hlaska(err, 'Nepovedlo se.'), { tone: 'warn', ico: 'alert', ms: 9000 }); }
   },
 };
 export const input = { 'pt-pos': act['pt-pos'] };

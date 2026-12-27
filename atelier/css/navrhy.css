@@ -1,6 +1,6 @@
 /* Návrhy webu (screens/navrhy.js): nadpis, fotky do strany, pod nimi velká tlačítka variant. */
 .nav-list { display: grid; gap: var(--gap); }
-.nav-card { display: grid; gap: var(--s-4); min-width: 0; max-width: 980px; }
+.nav-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; max-width: 980px; }
 .nav-h h2 { font-size: var(--fs-24); line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
 .nav-sum { margin-top: 6px; color: var(--ink-2); font-size: var(--fs-15); line-height: 1.5; max-width: 68ch; }
 .nav-shots { display: flex; gap: var(--s-3); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; overscroll-behavior-x: contain; margin-inline: calc(var(--pad) * -1); padding: 2px var(--pad) 6px; scroll-padding-inline: var(--pad); }
@@ -11,7 +11,7 @@
 .nav-cap { font-size: var(--fs-13); font-weight: 500; }
 .nav-warn { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--warn-soft); color: var(--ink); font-size: var(--fs-14); line-height: 1.45; }
 .nav-warn > svg { flex: none; color: var(--warn); margin-top: 1px; }
-.nav-opts { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.nav-opts { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); }
 .nav-opt { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; align-content: center; text-align: left; padding: 14px 16px; min-height: 64px; border-radius: 14px; border: 1px solid var(--line-2); background: var(--sheet); color: var(--ink); font: inherit; cursor: pointer; transition: border-color var(--t), background var(--t), transform var(--t); }
 .nav-opt > svg { grid-column: 2; grid-row: 1 / span 2; color: var(--ink-3); }
 .nav-opt > .small { grid-column: 1; color: var(--ink-2); line-height: 1.4; }

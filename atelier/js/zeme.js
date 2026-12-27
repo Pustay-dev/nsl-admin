@@ -12,7 +12,8 @@ export function load(onChange) {
   data.countryOrders().then(m => {
     const next = m && typeof m === 'object' ? m : {}, changed = JSON.stringify(next) !== JSON.stringify(map);
     map = next; at = Date.now(); if (changed) onChange?.();
-  }, () => { at = Date.now() - STALE + 15_000; }) // nepřihlášen / bez migrace: zkusit za 15 s.finally(() => { loading = false; });
+  }, () => { at = Date.now() - STALE + 15_000; }) // nepřihlášen / bez migrace: zkusit za 15 s
+    .finally(() => { loading = false; });
 }
 
 export const countryOf = name => map['#' + String(name ?? '').replace(/[^0-9]/g, '')] || null;

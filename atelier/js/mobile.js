@@ -186,8 +186,8 @@ function up() {
     const proj = D.pos + (v / 1000) * 0.99 / (1 - 0.99); // Apple project() s rychlejším dojezdem (0,99), ať švih nepřeletí celé kolo
     return commit(Math.round(proj), { velocity: v, damping: Math.abs(v) > 3 ? 0.85 : 1 });
   }
+  if (g.item) return commit(Number(g.item.dataset.wi)); // sousední ikona je vidět i v klidu: jedno ťuknutí a stránka se otevře
   if (!D.open) return setOpen(true); // klepnutí na čočku = otevřít
-  if (g.item) return commit(Number(g.item.dataset.wi));
   if (g.onLens) return commit(Math.round(D.pos));
   setOpen(false);
 }
@@ -354,6 +354,9 @@ export const act = {
 
 // Vždy čerstvá verze: GitHub Pages drží soubory ~10 min v cache, takže telefon po nasazení ukazoval starý admin.
 // Když je na serveru novější nasazení (Last-Modified index.html) než to, co běží, stáhnou se soubory znovu a stránka se jednou obnoví.
+// Rozepsaný text, otevřené okno nebo běžící akce: obnovení počká, až se člověk k adminu příště vrátí a nic rozdělaného nebude.
+let ceka = false;
+const rozdelano = () => !!document.querySelector('textarea:focus, input:focus, [contenteditable]:focus, .chat-comp.is-rec, #layer > *, .wed-root, [aria-busy="true"]') || [...document.querySelectorAll('#app textarea, #app [contenteditable="true"]')].some(e => (e.value ?? e.textContent).trim());
 async function fresh() {
   if (/^(localhost|127\.)/.test(location.hostname) || location.protocol === 'file:') return;
   try {
@@ -364,9 +367,9 @@ async function fresh() {
     localStorage.setItem('atelier.fresh', String(s));
     const own = performance.getEntriesByType('resource').map(x => x.name).filter(u => u.startsWith(location.origin));
     await Promise.all([...new Set([...own, location.href.split('#')[0]])].map(u => fetch(u, { cache: 'reload' }).catch(() => 0)));
-    if (!document.querySelector('textarea:focus, input:focus, [contenteditable]:focus') && !document.querySelector('.chat-comp.is-rec')) location.reload();
+    if (rozdelano()) ceka = true; else location.reload();
   } catch { /* offline: nic */ }
 }
 let hidAt = Date.now();
 setTimeout(fresh, 1500);
-addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hidAt = Date.now(); else if (Date.now() - hidAt > 60_000) fresh(); });
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hidAt = Date.now(); else if (Date.now() - hidAt > 60_000) { if (ceka && !rozdelano()) location.reload(); else fresh(); } });

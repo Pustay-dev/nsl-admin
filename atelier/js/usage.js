@@ -7,7 +7,7 @@ import { set, toast } from './ui.js';
 import { esc } from './format.js';
 import { icon } from './icons.js';
 
-export const PREVIEW = location.pathname.includes('/nahled/');
+export const PREVIEW = /\/(nahled|pozadavek|verze-11)\//.test(location.pathname);
 const device = () => (matchMedia('(max-width: 640px)').matches ? 'telefon' : matchMedia('(max-width: 1024px)').matches ? 'tablet' : 'pc');
 let last = '', lastAt = 0;
 
@@ -77,6 +77,8 @@ function flush() {
 const at = (file, line) => { const f = String(file || '').split(/[?#]/)[0].split('/').pop(); return f ? f + ':' + (line || 0) : ''; };
 const fromStack = r => { const m = String(r?.stack || '').replace(String(r?.message || ''), '').match(/\/([\w.-]+\.m?js)(?:\?[^\s:)]*)?:(\d+):\d+/); return m ? at(m[1], m[2]) : ''; };
 const errName = r => (r && typeof r === 'object' && r.name) || 'js';
+// Chyba, kterou admin zachytil a ukázal hláškou, se dál měří stejně jako nezachycená.
+export const chyba = r => push('error', (String(r?.code || r?.message || '').match(/[A-Z][A-Z0-9_]{5,}/) || [fromStack(r) || errName(r)])[0]);
 if (WRITES && data.eventsLog) {
   addEventListener('click', e => {
     const t = e.target instanceof Element ? e.target : null; if (!t || !cur) return;

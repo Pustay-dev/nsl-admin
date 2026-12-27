@@ -1,0 +1,64 @@
+/* Vylepšení 27. 12. 2026: objednavky. Načítá se po klid.css. Všechno omezené na seznam (.orders) a detail objednávky. */
+[data-el="detail-objednavky"] .drawer-body { container: objd / inline-size; }
+
+/* Kde to je: první věc v detailu, čte se do telefonu */
+.o-kde { display: grid; gap: var(--s-2); justify-items: start; padding: var(--s-4); border-radius: 16px; background: var(--mist); }
+.o-kde ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); width: 100%; }
+.o-kde li { display: flex; gap: var(--s-3); align-items: flex-start; }
+.o-kde li > .i, .o-kde li > svg { flex: none; margin-top: 2px; color: var(--ink-3); }
+.o-kde li.is-ok > svg { color: var(--ok); }
+.o-kde li.is-bad > svg { color: var(--bad); }
+.o-kde li b { font-size: var(--fs-16, 16px); font-weight: 600; }
+.o-kde p { margin: 2px 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.o-kde .btn { margin-left: calc(20px + var(--s-3) - 10px); }
+
+.o-facts .o-mejl { text-align: left; overflow-wrap: anywhere; white-space: normal; }
+.o-facts .o-doprava { display: block; }
+@container objd (max-width: 420px) { .o-facts > div:nth-child(n+3) { grid-column: 1 / -1; } }
+.o-kde .link, .orders .o-jinde .link { white-space: nowrap; }
+.o-zmeny { display: grid; gap: 6px; margin: 0 0 var(--s-3); }
+.o-zmeny dt { font-size: var(--fs-12); color: var(--ink-3); }
+.o-zmeny dd { margin: 0; overflow-wrap: anywhere; }
+.o-zmeny s { color: var(--ink-3); }
+.o-refund { min-height: 44px; }
+.o-refund input { width: 20px; height: 20px; flex: none; }
+[data-el="detail-objednavky"] .timeline .x { overflow-wrap: anywhere; }
+
+/* Seznam: jméno hned u čísla; „Pozor“ se na užší stránce přesune ke stavu, aby pozastavení nezmizelo */
+.orders-table .o-jm { max-width: 190px; overflow-wrap: anywhere; color: var(--ink-2); }
+.orders-table .o-fl { display: none; margin-top: 4px; }
+@container page (max-width: 980px) { .orders-table .o-fl { display: flex; flex-wrap: wrap; gap: 4px; } }
+.orders .search { position: relative; }
+.orders .o-q-x { position: absolute; right: 0; top: 50%; translate: 0 -50%; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--ink-3); cursor: pointer; border-radius: 12px; }
+.orders .o-jinde { margin: 0 0 var(--s-3); }
+
+@media (max-width: 640px) {
+  /* stavy: všech šest na displeji naráz, žádné schované za okrajem */
+  .orders .status-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; overflow: visible; margin-inline: 0; padding-inline: 0; -webkit-mask-image: none; mask-image: none; }
+  .orders .status-chips .chip { display: flex; flex-direction: column-reverse; justify-content: center; align-items: center; gap: 0; min-height: 52px; height: auto; padding: 6px 4px; border-radius: 14px; font-size: 12px; line-height: 1.2; white-space: normal; text-align: center; }
+  .orders .status-chips .chip .n { margin: 0; font-size: 15px; font-weight: 600; }
+  /* hledání: výsledek hned pod políčkem, ne až za tlačítkem a filtry */
+  .orders.is-q :is(.status-chips, .page-head .lede, .page-head .actions) { display: none; }
+  .orders .orders-table .o-fl { display: flex; flex-wrap: wrap; gap: 4px; }
+  .orders .orders-table .o-jm { max-width: none; }
+  .orders .orders-table tr td:first-child { flex: 1 0 100%; display: flex !important; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+  .orders .orders-table td:first-child > div:last-child { margin-left: auto; }
+  .orders .orders-table td:nth-child(2) { flex: 0 1 auto; }
+  [data-el="detail-objednavky"] .drawer-foot { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  [data-el="detail-objednavky"] .drawer-foot > .btn { padding-inline: 8px; }
+  [data-el="detail-objednavky"] .drawer-foot > .btn-primary { grid-column: auto; order: 0; }
+}
+@media (pointer: coarse) {
+  .orders .row-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  .orders .o-th { min-width: 44px; min-height: 62px; }
+  .orders .status-chips .chip, .orders .search .input, .orders .page-head .btn { min-height: 44px; }
+  [data-el="detail-objednavky"] :is(.btn, .o-facts .link) { min-height: 44px; }
+  [data-el="detail-objednavky"] .o-facts .link { display: inline-flex; align-items: center; }
+  [data-el="detail-objednavky"] .pcode { position: relative; }
+  [data-el="detail-objednavky"] .pcode::after { content: ""; position: absolute; inset: -12px 0; } /* štítek malý, dotyková plocha na palec */
+  [data-el="detail-objednavky"] .btn-icon { min-width: 44px; }
+  [data-el="detail-objednavky"] .o-facts { row-gap: var(--s-2); }
+  .orders .o-jinde .link, [data-el="detail-objednavky"] p > button.link { min-height: 44px; }
+  .inv-dialog .btn { min-height: 44px; }
+  .inv-dialog .btn-icon { min-width: 44px; }
+}

@@ -32,7 +32,7 @@ export function radek(c) {
   return `<div class="conv-sev" data-el="zavaznost">${lze
     ? `<label class="sev-pick p${m.zavaznost}"><span class="sr">Závažnost</span><select class="select" data-change="in-sev" data-arg="${esc(ids)}" data-k="in-sev-${esc(c.key)}">${Object.entries(P).map(([k, [l]]) => `<option value="${k}" ${Number(k) === m.zavaznost ? 'selected' : ''}>P${k} ${l}</option>`).join('')}</select></label>`
     : `<span class="sev-pick p${m.zavaznost}">P${m.zavaznost} ${P[m.zavaznost][0]}</span>`}
-    <span class="small muted">${[m.zavaznostProc && !m.zavaznostKdo && esc(m.zavaznostProc), m.zavaznostKdo && 'upraveno ručně', m.resi && `<b>${KDO[m.resi]}</b>${m.resi === 'approve' && m.resiProc ? ` (${esc(m.resiProc)})` : ''}`].filter(Boolean).join(' · ')}</span></div>`;
+    <span class="small muted">${[m.zavaznostProc && !m.zavaznostKdo && esc(m.zavaznostProc), m.zavaznostKdo && 'upraveno ručně', KDO[m.resi] && `<b>${KDO[m.resi]}</b>${m.resi === 'approve' && m.resiProc ? ` (${esc(m.resiProc)})` : ''}`].filter(Boolean).join(' · ')}</span></div>`;
 }
 
 export const filtr = (base, on) => {

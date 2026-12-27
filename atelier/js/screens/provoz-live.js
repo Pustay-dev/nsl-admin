@@ -10,9 +10,10 @@ import { esc, num, when, ago, dateShort, NB, plural, count } from '../format.js'
 import { icon } from '../icons.js';
 import { data } from '../data/index.js';
 import { use, reload, peek } from '../remote.js';
+import { akce, zamceno, doCasu, chybaText, chybaToast, chybaKarta, stareData, det, naTelefonu } from './ostatni-spolecne.js';
 
 const LEVEL = { ok: 'V pořádku', warn: 'Pozor', bad: 'Výpadek' };
-const SEV = { bad: ['bad', 'Hoří'], warn: ['warn', 'Pozor'], info: ['neutral', 'Info'] };
+const SEV = { bad: ['bad', 'Řešit hned'], warn: ['warn', 'Pozor'], info: ['neutral', 'Info'] };
 const ICO = { supabase: 'db', generovani: 'spark', openai: 'cpu', n8n: 'refresh', shopify: 'bag', platby: 'card', tisk: 'printer', gls: 'truck', podpora: 'mail', claude: 'chat', meta: 'megaphone' };
 const lat = ms => (!ms ? '—' : ms >= 1000 ? String(Math.round(ms / 100) / 10).replace('.', ',') + NB + 's' : num(ms) + NB + 'ms');
 const T = iso => (iso ? Date.parse(iso) : 0);
@@ -39,24 +40,33 @@ function saveMuted() {
   for (const [k, v] of Object.entries(muted)) if (now - T(v) < 30 * 864e5) keep[k] = v; // forget after 30 days
   muted = keep; if (data.prefSet && WRITES && mutedWho === acct()) data.prefSet(MUTE_KEY, keep).catch(() => toast('Ztlumení se neuložilo.', { tone: 'warn', ico: 'alert' }));
 }
-// Longer explanation and what a person can do, per source (or source|code prefix). Physical orders never get a blind retry.
+// Ke každému zdroji chyby: co se stalo, co to znamená pro zákazníky, co s tím. Fyzické objednávky nikdy neopakovat naslepo.
 const EXPLAIN = {
-  'generation|SAFETY_REJECTED': ['OpenAI odmítl vstupní fotku nebo výsledek svým bezpečnostním filtrem (často děti v plavkách, nahota, zbraně, ale i falešné poplachy).', 'Nic. Zákazník vidí hlášku a nahraje jinou fotku. Řeš, jen když počet za hodinu prudce roste (pak se změnil filtr nebo prompt stylu).'],
-  'generation|PROVIDER_TRANSIENT_ERROR': ['OpenAI vrátil dočasnou chybu (přetížení, výpadek). Worker to zkouší znovu sám.', 'Nic, pokud nepřibývá. Při desítkách za hodinu se podívej na status.openai.com.'],
-  'generation|WORKER_STEP_FAILED': ['Krok n8n workeru spadl (stahování fotky, uložení výsledku, timeout). Zákazník dostal chybu a může zkusit znovu.', 'Jednotlivý výskyt neřeš. Opakuje-li se, otevři n8n Worker 2.0 a poslední chybné běhy.'],
-  'generation|PROVIDER_OUTCOME_REQUIRES_REVIEW': ['Generování skončilo nejasně (nevíme, jestli OpenAI obrázek vytvořil). Nic se neopakuje samo, aby se neplatilo dvakrát.', 'Když jich přibývá, zeptej se Tužky, ať projde joby a řekne, co s nimi.'],
-  'generation': ['Generování portrétu skončilo chybou. Zákazník viděl chybu a mohl zkusit znovu.', 'Jednotlivé výskyty neřeš, sleduj počet za hodinu.'],
-  'provider': ['Chyba přímo od poskytovatele AI (OpenAI). Ukázka zprávy je níže.', 'Většinou přechodné. Při trvalé chybě zkontroluj kredit a stav OpenAI.'],
-  'paid|MISSING_PORTRAIT_REFERENCE': ['Zákazník zaplatil, ale v objednávce chybí odkaz na vybraný portrét (image_id). Bez něj nevíme, co vytisknout.', 'Najdi objednávku (podle času a e-mailu), dohledej portrét v galerii zákazníka a přiřaď ho. Když to nejde, napiš zákazníkovi. Tužka pomůže s dohledáním.'],
-  'paid': ['Zpracování zaplacené objednávky ze Shopify se nedokončilo, položky se možná nezaložily.', 'Zeptej se Tužky, ať objednávku dohledá a řekne, co chybí.'],
-  'supplier_mail': ['Mail s tiskovými daty do KvikTisku skončil nejasně (needs_review) nebo selhal. Nevíme jistě, jestli dorazil.', 'Ověř u KvikTisku (nebo v Odeslané pošty business@), jestli mail mají. Pak buď „Potvrdit doručení“, nebo „Zrušit mail“. Znovu se odsud neposílá nikdy, aby se objednávka nevytiskla dvakrát.'],
-  'shopify_fulfilment': ['Nepodařilo se v Shopify označit objednávku (rozpracováno / předáno / odesláno s GLS). Výroby se to netýká, jen stavu v Shopify.', 'Sync to zkouší znovu sám. Když chyba trvá, otevři objednávku v Shopify a označ ji ručně, nebo se zeptej Tužky.'],
-  'shopify_contacts': ['Nepodařilo se uložit kontakt zákazníka do Shopify (typicky neplatný e-mail nebo už existující zákazník).', 'Výrobě ani doručení to nevadí. Můžeš ztlumit.'],
-  'support': ['Odeslání odpovědi zákazníkovi nebo akce podpory (refund, sleva, Mini) selhalo.', 'Otevři Inbox, zkontroluj koncept a zkus to znovu ručně.'],
-  'meta': ['Stahování útraty z Meta Ads padá, Finance nemají aktuální náklady na reklamu.', 'Útratu stahuje n8n (workflow „Finance sync“ zSBfkiasfRmfswUL, credential „Meta Ads system user“). Zkontroluj tam token; nový zadává Jakub přímo v n8n.'],
-  'n8n': ['Workflow v n8n skončilo chybou. Odkaz vede na poslední chybný běh.', 'Otevři běh v n8n. Když jde o placenou nebo fyzickou akci, neopakuj ji naslepo.'],
+  'generation|SAFETY_REJECTED': ['OpenAI odmítl fotku bezpečnostním filtrem (děti v plavkách, nahota, zbraně, občas i omylem).', 'Zákazník portrét nedostal, vidí hlášku a může nahrát jinou fotku.', 'Nic. Řešte, jen když jich za hodinu prudce přibude.'],
+  'generation|PROVIDER_TRANSIENT_ERROR': ['OpenAI byl chvíli přetížený nebo nedostupný. Zkouší se to znovu samo.', 'Zákazník čeká na portrét déle než obvykle.', 'Nic, pokud nepřibývají. Při desítkách za hodinu se podívejte na status.openai.com.'],
+  'generation|WORKER_STEP_FAILED': ['Výroba portrétu spadla uprostřed (stažení fotky, uložení výsledku nebo moc dlouhé čekání).', 'Zákazník viděl chybu a musí to zkusit znovu. Část lidí odejde.', 'Jeden případ neřešte. Když se opakují, zeptejte se Tužky na příčinu.'],
+  'generation|PROVIDER_OUTCOME_REQUIRES_REVIEW': ['Nevíme, jestli OpenAI obrázek vytvořil. Nic se samo neopakuje, aby se neplatilo dvakrát.', 'Zákazník portrét nejspíš nedostal.', 'Když jich přibývá, zeptejte se Tužky, co s nimi.'],
+  'generation': ['Výroba portrétu skončila chybou.', 'Zákazník viděl chybu a může to zkusit znovu.', 'Jednotlivé případy neřešte, sledujte počet za hodinu.'],
+  'provider': ['Chyba přímo od OpenAI, který portréty kreslí.', 'Portréty mohou vznikat pomaleji nebo vůbec.', 'Většinou přejde sama. Když trvá, zkontrolujte kredit a stav OpenAI.'],
+  'paid|MISSING_PORTRAIT_REFERENCE': ['V zaplacené objednávce chybí odkaz na vybraný portrét. Nevíme, co vytisknout.', 'Zákazník zaplatil, ale jeho obraz se nevyrábí.', 'Otevřete objednávku, dohledejte portrét v galerii zákazníka a přiřaďte ho. Když to nejde, napište zákazníkovi. Tužka pomůže s hledáním.'],
+  'paid': ['Zaplacená objednávka ze Shopify se k nám nezapsala celá.', 'Zákazník zaplatil, ale jeho obraz se možná nevyrábí.', 'Ještě dnes ji otevřete a zkontrolujte. Tužka řekne, co chybí.'],
+  'supplier_mail': ['Mail s podklady pro tisk do KvikTisku skončil nejasně nebo selhal. Nevíme jistě, jestli dorazil.', 'Objednávky z tohohle mailu se možná netisknou a přijdou pozdě.', 'Ověřte u KvikTisku nebo v Odeslané poště business@, jestli mail mají. Pak u případu níže potvrďte doručení, nebo mail zrušte. Znovu se odsud neposílá nikdy, aby se nic nevytisklo dvakrát.'],
+  'shopify_fulfilment': ['Stav objednávky (rozpracováno, předáno, odesláno) se nezapsal do Shopify.', 'Obraz se vyrábí normálně, ale zákazník nemusí dostat zprávu o odeslání s číslem zásilky.', 'Zkouší se to znovu samo. Když chyba trvá, otevřete objednávku v Shopify a označte ji ručně.'],
+  'shopify_contacts': ['Kontakt zákazníka se neuložil do Shopify (nejčastěji překlep v e-mailu).', 'Nic. Výroby ani doručení se to netýká.', 'Nic. Můžete ztlumit.'],
+  'support': ['Odpověď zákazníkovi nebo akce podpory (vrácení peněz, sleva, Mini) neproběhla.', 'Zákazník čeká na odpověď nebo na peníze a neví, že se něco zaseklo.', 'Otevřete zprávu, zkontrolujte, co už odešlo, a teprve pak to pošlete znovu.'],
+  'meta': ['Nestahuje se útrata za reklamu z Meta Ads.', 'Nic. Jen my máme v Penězích starý náklad na reklamu, takže zisk vypadá lepší, než je.', 'Nejspíš vypršel přístup k Meta. Nový zadává Jakub v n8n.'],
+  'n8n': ['Automatizace v n8n skončila chybou.', 'Záleží na tom, která to je. Název je v nadpisu.', 'Otevřete chybný běh. Když jde o peníze, mail nebo tisk, nic neopakujte naslepo.'],
 };
-const explain = f => EXPLAIN[fkey(f)] || EXPLAIN[f.source + '|' + String(f.code).split(/[ :]/)[0]] || EXPLAIN[f.source] || [f.fix || 'Bez popisu.', ''];
+// Co se děje zákazníkům, když služba nejede (Provoz, řádek i detail).
+const DOPAD = {
+  supabase: 'Web nevytváří portréty a admin nejde používat.', generovani: 'Lidé na webu čekají na portrét dlouho nebo ho nedostanou.', openai: 'Nové portréty nevznikají, lidé na webu vidí chybu.',
+  n8n: 'Portréty se nejspíš nekreslí a může se zaseknout předávání objednávek.', shopify: 'Objednávky a jejich stav se nemusí propsat mezi Shopify a námi.', platby: 'Lidé zaplatili, ale jejich objednávky se možná nevyrábí.',
+  tisk: 'Schválené objednávky se možná netisknou a přijdou pozdě.', gls: 'Zákazníci nemusí dostat číslo zásilky.', podpora: 'Maily od zákazníků nechodí do adminu nebo odpovědi neodcházejí.', claude: 'Tužka nepíše koncepty, odpovědi musíte psát ručně.', meta: 'Zákazníků se netýká. Jen v Penězích chybí náklad na reklamu.',
+};
+const STAV = { needs_review: 'nejasné, čeká na vás', failed: 'selhalo', queued: 'čeká na další pokus', processing: 'zpracovává se', sending: 'odesílá se', sent: 'odesláno', received: 'přijato, nezpracováno' };
+const AKCE = { fulfil: 'odesláno', in_progress: 'rozpracováno' };
+const stav = s => esc(STAV[s] || s || '');
+const explain = f => EXPLAIN[fkey(f)] || EXPLAIN[f.source + '|' + String(f.code).split(/[ :]/)[0]] || EXPLAIN[f.source] || [f.fix || 'Tuhle chybu ještě neznáme.', 'Nevíme. Zeptejte se Tužky, ať to zjistí.', ''];
 const askText = f => `V Provozu vidím chybu „${f.title}“ (zdroj ${f.source}, kód ${f.code}, ${f.count}× , naposledy ${when(T(f.last_at))}). Najdi konkrétní případy, vysvětli příčinu a navrhni, co s nimi udělat. U fyzických objednávek nic neopakuj naslepo.`;
 const SHOP = id => `https://admin.shopify.com/store/e1b5tx-eu/orders/${esc(String(id).replace(/\D/g, ''))}`;
 const shopBtns = (id, name) => id ? `<span class="row"><button type="button" class="btn btn-sm" data-act="ops-order" data-arg="${esc(id)}">${icon('arrowR', 16)}Objednávka</button><a class="btn btn-sm" href="${SHOP(id)}" target="_blank" rel="noopener" aria-label="Otevřít ${esc(name || '')} v Shopify">${icon('link', 16)}Shopify</a></span>` : '';
@@ -73,44 +83,48 @@ function loadCases(f) {
 function caseRow(f, c) {
   const at = c.at ? when(T(c.at)) : '';
   switch (f.source) {
-    case 'supplier_mail': return li(esc(c.subject || '(bez předmětu)'), `${esc(c.status)}${c.error_code ? ' · ' + esc(c.error_code) : ''} · ${esc(c.actual_to || c.to_email || '')} · ${when(T(c.created_at))} · pokusů ${c.attempts ?? 0}`,
-      WRITES ? `<span class="row"><button type="button" class="btn btn-sm" data-act="ops-mail" data-arg="confirm_sent:${esc(c.id)}">${icon('check', 16)}Potvrdit doručení</button><button type="button" class="btn btn-sm" data-act="ops-mail" data-arg="cancel:${esc(c.id)}">Zrušit mail</button></span>` : '');
-    case 'shopify_fulfilment': return li(esc(c.order_name || c.shopify_order), `${esc(c.action)} · ${esc(c.status)} · pokusů ${c.attempts ?? 0} · ${at}${c.error ? ' · ' + esc(String(c.error).slice(0, 160)) : ''}`,
-      `<span class="row">${WRITES && c.id && !c.legacy && data.syncRetry ? `<button type="button" class="btn btn-sm" data-act="ops-sync-retry" data-arg="${esc(c.id)}">${icon('refresh', 16)}Zkusit znovu</button>` : ''}${shopBtns(c.shopify_order, c.order_name)}</span>`);
-    case 'paid': return li(esc(c.order_name || 'Objednávka bez čísla'), `${esc(c.email || '')} · ${esc(c.code || c.status)} · zaplaceno ${at}`, shopBtns(c.shopify_order, c.order_name));
-    case 'generation': return li(`Job ${sid(c.id)}${c.style ? ' · ' + esc(c.style) : ''}`, `${esc(c.status)}${c.stage ? ' · krok ' + esc(c.stage) : ''}${c.http ? ' · HTTP ' + esc(c.http) : ''} · pokus ${c.attempt ?? 1} · ${at}${c.session ? ' · relace ' + sid(c.session) : ''}`);
+    case 'supplier_mail': return li(esc(c.subject || '(bez předmětu)'), `${stav(c.status)} · ${esc(c.actual_to || c.to_email || '')} · ${when(T(c.created_at))}${c.error_code ? ' · ' + esc(c.error_code) : ''}`,
+      WRITES ? `<span class="row"><button type="button" class="btn btn-sm" data-act="ops-mail" data-arg="confirm_sent:${esc(c.id)}" data-name="${esc(c.subject || '')}" ${zamceno('mail:' + c.id) ? 'disabled aria-busy="true"' : ''}>${icon('check', 16)}${zamceno('mail:' + c.id) ? 'Zapisuji…' : 'Potvrdit doručení'}</button><button type="button" class="btn btn-sm" data-act="ops-mail" data-arg="cancel:${esc(c.id)}" data-name="${esc(c.subject || '')}" ${zamceno('mail:' + c.id) ? 'disabled' : ''}>Zrušit mail</button></span>` : '');
+    case 'shopify_fulfilment': return li(esc(c.order_name || c.shopify_order), `zápis „${esc(AKCE[c.action] || c.action)}“ ${stav(c.status)} · pokusů ${c.attempts ?? 0} · ${at}${c.error ? ' · ' + esc(String(c.error).slice(0, 160)) : ''}`,
+      `<span class="row">${WRITES && c.id && !c.legacy && data.syncRetry ? `<button type="button" class="btn btn-sm" data-act="ops-sync-retry" data-arg="${esc(c.id)}" ${zamceno('sync:' + c.id) ? 'disabled aria-busy="true"' : ''}>${icon('refresh', 16)}${zamceno('sync:' + c.id) ? 'Zařazuji…' : 'Zkusit znovu'}</button>` : ''}${shopBtns(c.shopify_order, c.order_name)}</span>`);
+    case 'paid': return li(esc(c.order_name || 'Objednávka bez čísla'), `${esc(c.email || '')} · zaplaceno ${at}`, shopBtns(c.shopify_order, c.order_name));
+    case 'generation': return li(c.style ? esc(c.style) : 'Portrét', `${at} · ${stav(c.status)} · pokus ${c.attempt ?? 1} · č. ${sid(c.id)}${c.session ? ' · zákazník ' + sid(c.session) : ''}`, c.session ? `<a class="btn btn-sm" href="#/zakaznici/${esc(c.session)}">${icon('people', 16)}Zákazník</a>` : '');
     case 'provider': return li(`Job ${sid(c.job)}${c.http ? ' · HTTP ' + esc(c.http) : ''}`, `${esc(c.worker || '')} · ${at}${c.message ? ' · ' + esc(c.message) : ''}`);
-    case 'shopify_contacts': return li(esc(c.email || ''), `${esc(c.status)} · pokusů ${c.attempts ?? 0} · ${at}${c.error ? ' · ' + esc(String(c.error).slice(0, 160)) : ''}`);
+    case 'shopify_contacts': return li(esc(c.email || ''), `${stav(c.status)} · pokusů ${c.attempts ?? 0} · ${at}${c.error ? ' · ' + esc(String(c.error).slice(0, 160)) : ''}`);
     case 'support': return li(esc(c.subject || (c.kind ? 'Akce ' + c.kind : 'Koncept')), `${esc(c.email || '')}${c.code ? ' · ' + esc(c.code) : ''} · ${at}`,
       c.message ? `<a class="btn btn-sm" href="#/inbox/${esc(c.message)}">${icon('arrowR', 16)}Inbox</a>` : c.shopify_order ? shopBtns(c.shopify_order) : '');
     default: return li(esc(JSON.stringify(c).slice(0, 120)), at);
   }
 }
+const CASES = 5;
 function casesHtml(f) {
   if (f.source === 'meta' || f.source === 'n8n') return '<p class="muted small">Tady nejsou jednotlivé případy, detail je v odkazu níže.</p>';
   const r = use('fail:' + fkey(f), () => loadCases(f));
   if (r.status === 'loading') return '<p class="muted small">Načítám případy…</p>';
-  if (r.status === 'error' || !r.data) return `<p class="muted small">Konkrétní případy tu zatím nejsou. Zeptej se Tužky, dohledá je.</p>`;
+  if (r.status === 'error') return `<p class="muted small">Případy se nepodařilo načíst. ${esc(chybaText(r.error))}</p><button type="button" class="btn btn-sm" data-act="ops-cases" data-arg="${esc(fkey(f))}">${icon('refresh', 16)}Zkusit znovu</button>`;
+  if (!r.data) return `<p class="muted small">Konkrétní případy tu zatím nejsou. Zeptej se Tužky, dohledá je.</p>`;
   if (!r.data.length) return '<p class="muted small">Teď žádný otevřený případ (možná už je vyřešený).</p>';
-  return `<ul class="checklog sec-list">${r.data.map(c => caseRow(f, c)).join('')}</ul>${r.data.length >= 50 ? '<p class="muted tiny">Zobrazeno 50 nejnovějších.</p>' : ''}
+  return `<ul class="checklog sec-list ops-cases">${r.data.slice(0, CASES).map(c => caseRow(f, c)).join('')}</ul>${r.data.length > CASES ? `<details class="bot-old" ${det('ops-cases:' + fkey(f))}><summary class="small">Dalších ${r.data.length - CASES}</summary><ul class="checklog sec-list ops-cases">${r.data.slice(CASES).map(c => caseRow(f, c)).join('')}</ul></details>` : ''}${r.data.length >= 50 ? '<p class="muted tiny">Zobrazeno 50 nejnovějších.</p>' : ''}
     ${f.source === 'supplier_mail' ? '<p class="muted tiny">Znovu odeslat odsud nejde záměrně: hrozil by dvojí tisk.</p>' : ''}`;
 }
 function failDetail(h, key) {
+  if (!h) return drawer({ el: 'detail-chyby', label: 'Chyba', title: '<h2>Načítám…</h2>', body: '<p class="muted small">Zjišťuji, co se stalo.</p>', close: '#/provoz' });
   const f = (h?.failures || []).find(x => fkey(x) === key);
   if (!f) return drawer({ el: 'detail-chyby', label: 'Chyba', title: '<h2>Chyba už není v seznamu</h2>', body: '<p class="muted small">Mezitím zmizela (vyřešila se nebo je starší než sledované okno).</p>', close: '#/provoz' });
-  const [cls, label] = SEV[f.severity] || SEV.warn, [what, todo] = explain(f), ack = teamAck(f), m = isMuted(f);
+  const [cls, label] = SEV[f.severity] || SEV.warn, [what, dopad, todo] = explain(f), ack = teamAck(f), m = isMuted(f);
   const ext = f.link && /^https?:/.test(f.link);
   const body = `
     <div class="row"><span class="badge ${cls}">${label}</span><span class="muted small">${count(f.count, 'výskyt', 'výskyty', 'výskytů')} · naposledy ${ago(T(f.last_at))}</span></div>
-    <p class="mono tiny muted">${esc(f.source)} · ${esc(f.code)}</p>
-    <div><p class="section-title">Co to znamená</p><p class="ink2">${esc(what)}</p>${f.sample ? `<p class="muted small mono">${esc(f.sample)}</p>` : ''}</div>
+    <div data-el="dopad"><p class="section-title">Co to znamená pro zákazníky</p><p class="ink2">${esc(dopad)}</p></div>
     ${todo ? `<div><p class="section-title">Co s tím</p><p class="ink2">${esc(todo)}</p></div>` : ''}
     ${ack ? `<p class="muted small">${icon('check', 16)} Vyřešeno: ${esc(String(ack.by).split('@')[0])}, ${when(T(ack.at))}${ack.note ? ' · ' + esc(ack.note) : ''}</p>` : ''}
-    <div><p class="section-title">Případy</p>${casesHtml(f)}</div>`;
+    <div><p class="section-title">Případy</p>${casesHtml(f)}</div>
+    <div><p class="section-title">Co se stalo</p><p class="ink2">${esc(what)}</p></div>
+    <details class="bot-old" ${det('ops-tech')}><summary class="small" data-k="ops-tech">Pro technika</summary><p class="mono small muted ops-kod">${esc(f.source)} · ${esc(f.code)}${f.sample ? '<br>' + esc(f.sample) : ''}</p></details>`;
   const foot = `<button type="button" class="btn btn-primary" data-act="ops-ask" data-arg="${esc(key)}">${icon('spark', 18)}Zeptat se Tužky</button>
     ${f.link ? `<a class="btn" href="${esc(f.link)}"${ext ? ' target="_blank" rel="noopener"' : ''}>${icon(ext ? 'link' : 'arrowR', 18)}${ext ? 'Otevřít' : 'Přejít'}</a>` : ''}
     ${ack ? '' : `<button type="button" class="btn" data-act="ops-mute" data-arg="${esc(key)}" title="Skryje se jen tobě, dokud nepřijde novější výskyt">${m ? 'Zrušit ztlumení' : 'Ztlumit'}</button>`}
-    ${WRITES && acks().status === 'ok' ? `<button type="button" class="btn" data-act="ops-ack" data-arg="${esc(key)}" title="Skryje se celému týmu, dokud nepřijde novější výskyt">${icon('check', 18)}${ack ? 'Vrátit mezi otevřené' : 'Vyřešeno'}</button>` : ''}`;
+    ${WRITES && acks().status === 'ok' ? `<button type="button" class="btn" data-act="ops-ack" data-arg="${esc(key)}" ${zamceno('ack:' + key) ? 'disabled aria-busy="true"' : ''} title="Skryje se celému týmu, dokud nepřijde novější výskyt">${icon('check', 18)}${ack ? 'Vrátit mezi otevřené' : 'Vyřešeno'}</button>` : ''}`;
   return drawer({ el: 'detail-chyby', label: f.title, title: `<h2>${esc(f.title)}</h2>`, body, foot, close: '#/provoz' });
 }
 
@@ -127,12 +141,17 @@ function days(h, id) {
 }
 const bars = (h, id) => `<span class="uptime" aria-hidden="true">${days(h, id).map(d => `<i class="${d.lvl}" title="${esc(d.tip)}"></i>`).join('')}</span>`;
 
+const ZDROJ = { generovani: ['generation', 'provider'], openai: ['provider'], platby: ['paid'], shopify: ['shopify_fulfilment', 'paid'], tisk: ['supplier_mail'], podpora: ['support'], meta: ['meta'], n8n: ['n8n'] };
 function detail(h, id) {
   const sv = (h?.services || []).find(s => s.service === id); if (!sv) return '';
+  const fails = sv.status === 'ok' ? [] : (h.failures || []).filter(f => f.severity !== 'info' && !isMuted(f) && (ZDROJ[id] || []).includes(f.source));
   const ch = (h.history?.changes || []).filter(c => c.service === id);
   const body = `
     <div class="row"><span class="dot ${sv.status === 'ok' ? '' : sv.status} halo"></span><b>${LEVEL[sv.status]}</b><span class="muted small">· ${sv.fresh ? 'právě zkontrolováno' : 'kontrola ' + ago(T(sv.checked_at))}</span></div>
     <p class="ink2">${esc(sv.note)}</p>
+    ${sv.status !== 'ok' && DOPAD[id] ? `<div data-el="dopad"><p class="section-title">${sv.status === 'bad' ? 'Co to znamená pro zákazníky' : 'Když se to zhorší'}</p><p class="ink2">${esc(DOPAD[id])}</p></div>` : ''}
+    ${fails.length ? `<div><p class="section-title">Co s tím</p><div class="list">${fails.map(failRow).join('')}</div></div>` : ''}
+    ${sv.status !== 'ok' ? `<button type="button" class="btn" data-act="ops-ask-svc" data-arg="${esc(id)}">${icon('spark', 18)}Zeptat se Tužky</button>` : ''}
     <div class="mini-stats"><div><span class="mini-v">${lat(sv.latency_ms)}</span><span class="muted small">odezva</span></div><div><span class="mini-v">${ch.length}</span><span class="muted small">${plural(ch.length, 'změna stavu', 'změny stavu', 'změn stavu')} / 30 dní</span></div></div>
     <div><p class="section-title">Posledních 30 dní</p>${bars(h, id)}<div class="uptime-axis muted tiny"><span>před 30 dny</span><span>dnes</span></div></div>
     <div><p class="section-title">Změny stavu</p>${ch.length ? `<ol class="timeline">${ch.map(c => `<li class="tl ${c.status === 'ok' ? 'k-done' : 'k-return'}"><div class="t">${when(T(c.checked_at))} · ${LEVEL[c.status]}</div><p class="muted small">${esc(c.note || '')}</p></li>`).join('')}</ol>` : '<p class="muted small">Za posledních 30 dní beze změny (historie se sbírá od 8. 12.).</p>'}</div>`;
@@ -141,23 +160,24 @@ function detail(h, id) {
 
 function failRow(f) {
   const [cls, label] = SEV[f.severity] || SEV.warn;
-  return `<a class="list-row fail-row" href="#/provoz/chyba/${encodeURIComponent(fkey(f))}" data-el="chyba-${esc(f.source)}">
+  return `<a class="list-row fail-row" href="#/provoz/chyba/${encodeURIComponent(fkey(f))}" data-el="chyba-${esc(f.source)}" data-k="fail-${esc(fkey(f))}">
     <span class="grow svc-main"><span class="row"><span class="badge ${cls}">${label}</span><b>${esc(f.title)}</b></span>
-      ${f.fix ? `<span class="muted small">${esc(f.fix)}</span>` : ''}
-      <span class="muted tiny">${count(f.count, 'výskyt', 'výskyty', 'výskytů')}${f.source === 'paid' || f.source === 'supplier_mail' ? '' : ' za 24 h'}${f.hour ? `, ${f.hour}${NB}za hodinu` : ''} · naposledy ${ago(T(f.last_at))} · ${esc(f.code)}</span></span>
-    <span class="btn btn-sm" aria-hidden="true">${icon('arrowR', 16)}Detail</span></a>`;
+      <span class="ink2 small">${esc(explain(f)[1])}</span>
+      <span class="muted tiny">${count(f.count, 'výskyt', 'výskyty', 'výskytů')}${f.source === 'paid' || f.source === 'supplier_mail' ? '' : ' za 24 h'}${f.hour ? `, ${f.hour}${NB}za hodinu` : ''} · naposledy ${ago(T(f.last_at))}</span></span>
+    ${icon('chevR', 18)}</a>`;
 }
 
 function secretsCard(h) {
   const s = h.secrets || {};
+  const vadne = (s.supabase || []).filter(x => !x.builtin && ((!x.set && !x.optional) || x.works === 'bad')).length;
   const works = x => !x.set ? `<span class="badge ${x.optional ? 'neutral' : 'bad'}">Chybí</span>` : x.works === 'ok' ? '<span class="badge ok">Funguje</span>' : x.works === 'bad' ? '<span class="badge bad">Nefunguje</span>' : x.works === 'warn' ? '<span class="badge warn">Pozor</span>' : '<span class="badge neutral">Nastaveno</span>';
   const rows = (s.supabase || []).filter(x => !x.builtin).map(x => `<li><span class="grow"><b class="mono small">${esc(x.name)}</b><span class="muted tiny block">${esc(x.use)}${x.test ? ` · test: ${esc(x.test)}` : ''}</span></span>${works(x)}</li>`).join('');
-  const n8n = s.n8n ? `<details class="bot-old"><summary class="small">n8n credentials (${s.n8n.length})</summary><ul class="checklog sec-list">${s.n8n.map(c => `<li><span class="grow"><b class="small">${esc(c.name)}</b><span class="muted tiny block">${esc(c.type)} · ${c.active ? `${c.active}${NB}aktivních workflow` : 'v žádném aktivním workflow'}${c.workflows.length ? ': ' + esc(c.workflows.slice(0, 4).join(', ')) + (c.workflows.length > 4 ? '…' : '') : ''}</span></span></li>`).join('')}</ul></details>` : `<p class="muted small">${esc(s.n8n_note || '')}</p>`;
-  return `<section class="card" aria-labelledby="h-sec" data-el="secrety"><div class="card-head"><h2 id="h-sec">Klíče a secrety</h2><span class="meta">jen názvy, hodnoty nikdy</span></div>
+  const n8n = s.n8n ? `<details class="bot-old" ${det('ops-n8n')}><summary class="small">Přístupy v n8n (${s.n8n.length})</summary><ul class="checklog sec-list">${s.n8n.map(c => `<li><span class="grow"><b class="small">${esc(c.name)}</b><span class="muted tiny block">${esc(c.type)} · ${c.active ? `${c.active}${NB}aktivních workflow` : 'v žádném aktivním workflow'}${c.workflows.length ? ': ' + esc(c.workflows.slice(0, 4).join(', ')) + (c.workflows.length > 4 ? '…' : '') : ''}</span></span></li>`).join('')}</ul></details>` : `<p class="muted small">${esc(s.n8n_note || '')}</p>`;
+  return `<details class="card ops-fold" data-el="secrety" ${det('ops-sec', !!vadne)}><summary data-k="ops-sec"><h2 id="h-sec">Klíče a přístupy</h2><span class="meta">${vadne ? count(vadne, 'nefunguje', 'nefungují', 'nefunguje') : (s.supabase || []).length ? 'v pořádku' : 'bez dat'}</span></summary><p class="muted small">Jen názvy, hodnoty se sem nikdy neposílají.</p>
     <ul class="checklog sec-list">${rows}</ul>
     ${s.other?.length ? `<p class="muted tiny">Další nastavené v Supabase: ${esc(s.other.join(', '))}</p>` : ''}
     ${n8n}
-    <p class="section-title">Kde se mění</p><ul class="checklog sec-list">${(s.where || []).map(w => `<li><span class="grow"><b class="small">${esc(w.name)}</b><span class="muted tiny block">${esc(w.what)}</span></span>${w.link ? `<a class="btn btn-sm" href="${esc(w.link)}" target="_blank" rel="noopener">${icon('link', 16)}Otevřít</a>` : ''}</li>`).join('')}</ul></section>`;
+    <p class="section-title">Kde se mění</p><ul class="checklog sec-list">${(s.where || []).map(w => `<li><span class="grow"><b class="small">${esc(w.name)}</b><span class="muted tiny block">${esc(w.what)}</span></span>${w.link ? `<a class="btn btn-sm" href="${esc(w.link)}" target="_blank" rel="noopener">${icon('link', 16)}Otevřít</a>` : ''}</li>`).join('')}</ul></details>`;
 }
 
 export default {
@@ -167,30 +187,33 @@ export default {
     const head = lede => `<header class="page-head"><div class="titles"><h1>Provoz</h1><p class="lede">${lede}</p></div>
       <div class="actions"><button type="button" class="btn btn-primary" data-act="run-checks" data-el="zkontrolovat-vse" ${checking ? 'disabled aria-busy="true"' : ''}>${icon('refresh', 18, checking ? 'spin' : '')}${checking ? 'Kontroluji…' : 'Zkontrolovat vše'}</button></div></header>`;
     if (r.status === 'loading') return `<div class="page ops">${head('Načítám stav služeb…')}</div>`;
-    if (r.status === 'error') return `<div class="page ops">${head(esc(r.error?.message || 'Stav se nepodařilo načíst.'))}</div>`;
+    if (r.status === 'error') return `<div class="page ops">${head('Nevíme, co teď běží a co ne.')}${chybaKarta(r, 'ops-reload', 'Stav služeb se nepodařilo načíst')}<p class="muted small">Neznamená to, že nejede web. Nefunguje jen tahle kontrola.</p></div>`;
     const h = r.data, sv = h.services || [], bad = sv.filter(x => x.status === 'bad'), warn = sv.filter(x => x.status === 'warn');
     loadMuted();
     const all = h.failures || [], quiet = all.filter(isMuted), fails = all.filter(f => !isMuted(f));
     const hot = fails.filter(f => f.severity !== 'info'), info = fails.filter(f => f.severity === 'info');
-    const lastRun = h.history?.runs?.[0];
-    const lede = `${bad.length ? `<b>${esc(bad.map(x => x.name).join(', '))}</b>: výpadek. ` : ''}${warn.length ? `${esc(warn.map(x => x.name).join(', '))}: pozor. ` : ''}${!bad.length && !warn.length ? 'Všechno běží. ' : ''}${lastRun ? `Poslední kontrola ${ago(T(lastRun.at))}${lastRun.by === 'auto' ? ' (automaticky)' : ''}.` : 'Kontrola ještě neproběhla.'}`;
-    return `<div class="page ops">${head(lede)}
-      <section class="card" aria-labelledby="h-fail" data-el="co-failuje"><div class="card-head"><h2 id="h-fail">Co failuje a proč</h2><span class="meta">${hot.length ? count(hot.length, 'problém', 'problémy', 'problémů') : 'nic k řešení'}</span></div>
-        ${hot.length ? `<div class="list">${hot.map(failRow).join('')}</div>` : '<p class="muted small">Žádná chyba, kterou by bylo potřeba řešit.</p>'}
-        ${info.length ? `<details class="bot-old"><summary class="small">Běžné a informační (${info.length})</summary><div class="list">${info.map(failRow).join('')}</div></details>` : ''}
-        ${quiet.length ? `<details class="bot-old"><summary class="small">Ztlumené a vyřešené (${quiet.length})</summary><div class="list">${quiet.map(failRow).join('')}</div></details>` : ''}</section>
-      <section class="card" aria-labelledby="h-svc" data-el="sluzby"><div class="card-head"><h2 id="h-svc">Služby</h2><span class="meta">${sv.length - bad.length - warn.length} z${NB}${sv.length} v${NB}pořádku</span></div>
-        <div class="list svc-list">${sv.map(x => `<a class="list-row svc-line" href="#/provoz/${esc(x.service)}" data-el="sluzba-${esc(x.service)}" data-k="svl-${esc(x.service)}">
+    const lastRun = h.history?.runs?.[0], stoji = lastRun && Date.now() - T(lastRun.at) > 45 * 6e4; // kontrola má běžet každých 15 minut
+    const lede = `${bad.length ? `<b>${esc(bad.map(x => x.name).join(', '))}</b>: výpadek. ` : ''}${warn.length ? `${esc(warn.map(x => x.name).join(', '))}: pozor. ` : ''}${!sv.length ? 'Kontrola nic neposlala, nevíme, co běží. ' : !bad.length && !warn.length ? (stoji ? 'Při poslední kontrole všechno běželo. ' : 'Všechno běží. ') : ''}${lastRun ? `Poslední kontrola ${ago(T(lastRun.at))}${lastRun.by === 'auto' ? ' (automaticky)' : ''}.` : 'Kontrola ještě neproběhla.'}`;
+    const tel = naTelefonu(), potize = [...bad, ...warn], vpohode = sv.filter(x => !potize.includes(x));
+    const sluzba = x => `<a class="list-row svc-line${x.status === 'ok' ? '' : ' is-pozor'}" href="#/provoz/${esc(x.service)}" data-el="sluzba-${esc(x.service)}" data-k="svl-${esc(x.service)}">
           <span class="svc-ico ${x.status}">${icon(ICO[x.service] || 'pulse', 20)}</span>
-          <span class="grow svc-main"><b>${esc(x.name)}</b><span class="muted small trunc">${esc(x.note)}</span></span>
+          <span class="grow svc-main"><b>${esc(x.name)}</b><span class="muted small${x.status === 'ok' ? ' trunc' : ''}">${esc((x.status === 'bad' && DOPAD[x.service]) || x.note)}</span></span>
           <span class="svc-up hide-md">${bars(h, x.service)}</span>
           <span class="svc-lat muted small tnum hide-sm">${lat(x.latency_ms)}</span>
-          <span class="badge ${x.status}">${LEVEL[x.status]}</span></a>`).join('')}</div></section>
+          <span class="badge ${x.status}">${LEVEL[x.status]}</span></a>`;
+    return `<div class="page ops">${head(lede)}${stareData(r)}${stoji ? `<p class="os-stare small">${icon('alert', 16)}<span>Automatická kontrola se zastavila (má běžet každých 15 minut). Stav níže může být starý, zkuste „Zkontrolovat vše“.</span></p>` : ''}
+      <section class="card" aria-labelledby="h-fail" data-el="co-failuje"><div class="card-head"><h2 id="h-fail">Co nefunguje</h2><span class="meta">${hot.length ? count(hot.length, 'problém', 'problémy', 'problémů') : 'nic k řešení'}</span></div>
+        ${hot.length ? `<div class="list">${hot.map(failRow).join('')}</div>` : '<p class="muted small">Žádná chyba, kterou by bylo potřeba řešit.</p>'}
+        ${info.length ? `<details class="bot-old" ${det('ops-info')}><summary class="small" data-k="ops-info">Běžné, není třeba řešit (${info.length})</summary><div class="list">${info.map(failRow).join('')}</div></details>` : ''}
+        ${quiet.length ? `<details class="bot-old" ${det('ops-quiet')}><summary class="small" data-k="ops-quiet">Ztlumené a vyřešené (${quiet.length})</summary><div class="list">${quiet.map(failRow).join('')}</div></details>` : ''}</section>
+      <section class="card" aria-labelledby="h-svc" data-el="sluzby"><div class="card-head"><h2 id="h-svc">Služby</h2><span class="meta">${sv.length - bad.length - warn.length} z${NB}${sv.length} v${NB}pořádku</span></div>
+        <div class="list svc-list">${(tel ? potize : [...potize, ...vpohode]).map(sluzba).join('') || `<p class="muted small">${sv.length ? 'Žádná služba nehlásí potíž.' : 'Žádná data o službách.'}</p>`}</div>
+        ${tel && vpohode.length ? `<details class="bot-old" ${det('ops-ok')}><summary class="small" data-k="ops-ok">V pořádku (${vpohode.length})</summary><div class="list svc-list">${vpohode.map(sluzba).join('')}</div></details>` : ''}</section>
       <div class="ops-cols">
         ${secretsCard(h)}
-        <section class="card" aria-labelledby="h-log" data-el="kontroly"><div class="card-head"><h2 id="h-log">Kontroly</h2><span class="meta">automaticky každých 15 min</span></div>
+        <details class="card ops-fold" data-el="kontroly" ${det('ops-log')}><summary data-k="ops-log"><h2 id="h-log">Historie kontrol</h2><span class="meta">samy každých 15 min</span></summary>
           ${(h.history?.runs || []).length ? `<ul class="checklog">${h.history.runs.slice(0, 10).map(c => `<li><span class="muted small tnum">${when(T(c.at))}</span><span class="grow">${c.ok}${NB}v pořádku${c.warn ? `, <span class="warn-t">${c.warn}${NB}pozor</span>` : ''}${c.bad ? `, <span class="bad-t">${c.bad}${NB}výpadek</span>` : ''}</span><span class="muted tiny">${c.by === 'auto' ? 'automaticky' : esc(String(c.by).split('@')[0])}</span></li>`).join('')}</ul>` : '<p class="muted small">Zatím žádná uložená kontrola.</p>'}
-          ${(h.history?.changes || []).length ? `<p class="section-title">Změny stavu</p><ol class="timeline">${h.history.changes.slice(0, 8).map(c => `<li class="tl ${c.status === 'ok' ? 'k-done' : 'k-return'}"><div class="t">${when(T(c.checked_at))} · ${esc((sv.find(s => s.service === c.service) || {}).name || c.service)}</div><div class="x"><b>${LEVEL[c.status]}</b></div><p class="muted small">${esc(c.note || '')}</p></li>`).join('')}</ol>` : ''}</section>
+          ${(h.history?.changes || []).length ? `<p class="section-title">Změny stavu</p><ol class="timeline">${h.history.changes.slice(0, 8).map(c => `<li class="tl ${c.status === 'ok' ? 'k-done' : 'k-return'}"><div class="t">${when(T(c.checked_at))} · ${esc((sv.find(s => s.service === c.service) || {}).name || c.service)}</div><div class="x"><b>${LEVEL[c.status]}</b></div><p class="muted small">${esc(c.note || '')}</p></li>`).join('')}</ol>` : ''}</details>
       </div>
     </div>`;
   },
@@ -204,38 +227,43 @@ export default {
       if (isMuted(f)) { delete muted[k]; toast('Ztlumení zrušeno'); } else { muted[k] = f.last_at; toast('Ztlumeno, vrátí se při dalším výskytu'); location.hash = '#/provoz'; }
       saveMuted(); set({});
     },
+    'ops-reload': () => reload('health'),
+    'ops-cases': el => reload('fail:' + el.dataset.arg),
+    'ops-ask-svc': el => { const x = (peek('health')?.services || []).find(y => y.service === el.dataset.arg); if (x) discuss(`V Provozu hlásí služba „${x.name}“ stav „${LEVEL[x.status]}“: ${x.note}. Zjisti příčinu, koho se to týká a co s tím. Nic neopakuj naslepo.`); },
     'ops-ack': async el => {
-      const f = (peek('health')?.failures || []).find(x => fkey(x) === el.dataset.arg); if (!f) return;
+      const key = el.dataset.arg, f = (peek('health')?.failures || []).find(x => fkey(x) === key); if (!f) return;
       const undo = !!teamAck(f);
-      el.disabled = true;
-      try { await data.failureAck(fkey(f), f.last_at, null, undo); reload('ops-acks'); toast(undo ? 'Vráceno mezi otevřené' : 'Vyřešeno pro celý tým, vrátí se při dalším výskytu'); if (!undo) location.hash = '#/provoz'; }
-      catch (e) { el.disabled = false; toast(e.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
+      // Zaplacená objednávka nebo tisk: odkliknutí ji schová všem, i když ji nikdo nedořešil.
+      if (!undo && f.severity === 'bad' && !(await confirm({ title: 'Je to opravdu vyřešené?', ok: 'Ano, je to vyřešené', el: 'potvrdit-vyreseno', body: `<p><b>${esc(f.title)}</b></p><p>Chyba zmizí ze seznamu celému týmu. Sama se nic neopraví: ${esc(explain(f)[1].replace(/^./, c => c.toLowerCase()))}</p>` }))) return;
+      const ok = await akce('ack:' + key, 'ops-acks', () => data.failureAck(key, f.last_at, null, undo));
+      if (!ok) return;
+      toast(undo ? 'Vráceno mezi otevřené' : 'Vyřešeno pro celý tým, vrátí se při dalším výskytu');
+      if (!undo) location.hash = '#/provoz';
     },
     'ops-sync-retry': async el => {
-      if (!(await confirm({ title: 'Zkusit znovu zapsat stav do Shopify?', ok: 'Zkusit znovu', cancel: 'Nechat', el: 'potvrdit-sync', body: '<p>Jen zápis stavu objednávky v Shopify (rozpracováno, předáno nebo odesláno s GLS). Zákazníkovi nic neodejde, nic se netiskne.</p>' }))) return;
-      el.disabled = true;
-      try { await data.syncRetry(Number(el.dataset.arg)); toast('Zařazeno, sync to zkusí do minuty'); reload('health'); for (const f of peek('health')?.failures || []) if (f.source === 'shopify_fulfilment') reload('fail:' + fkey(f)); }
-      catch (e) { el.disabled = false; toast(e.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
+      const id = el.dataset.arg; if (zamceno('sync:' + id)) return;
+      const zdroj = 'fail:' + ((peek('health')?.failures || []).filter(x => x.source === 'shopify_fulfilment').map(fkey).find(k => (peek('fail:' + k) || []).some(x => String(x.id) === id)) || ''), c = (peek(zdroj) || []).find(x => String(x.id) === id);
+      if (!(await confirm({ title: 'Zkusit znovu zapsat stav do Shopify?', ok: 'Zkusit znovu', el: 'potvrdit-sync', body: `<p><b>${esc(c?.order_name || '')}</b></p><p>${c?.action === 'in_progress' ? 'V Shopify se objednávka označí jako rozpracovaná. Zákazníkovi nic neodejde.' : 'V Shopify se objednávka označí jako odeslaná a Shopify pošle zákazníkovi mail s číslem zásilky.'} Do tiskárny nic nejde.</p>` }))) return;
+      if (await akce('sync:' + id, zdroj, () => data.syncRetry(Number(id)))) { toast('Zařazeno, zapíše se do minuty'); reload('health'); }
     },
     'ops-mail': async el => {
-      const [action, id] = String(el.dataset.arg).split(':');
+      const [action, id] = String(el.dataset.arg).split(':'), co = el.dataset.name ? `<p><b>${esc(el.dataset.name)}</b></p>` : ''; if (zamceno('mail:' + id)) return;
       const ok = action === 'confirm_sent'
-        ? await confirm({ title: 'Potvrdit, že mail do KvikTisku dorazil?', ok: 'Potvrdit doručení', cancel: 'Nepotvrzovat', el: 'potvrdit-mail', body: '<p>Jen když KvikTisk potvrdil, že tiskové podklady má (nebo je vidíš v jejich odpovědi).</p><p class="muted small">Položky se označí jako předané do tisku. Nic se znovu neodešle.</p>' })
-        : await confirm({ title: 'Zrušit mail do KvikTisku?', ok: 'Zrušit mail', cancel: 'Nerušit', el: 'zrusit-mail', body: '<p>Mail se už nebude zkoušet odeslat. Položky zůstanou v aktuálním stavu a je potřeba je předat jinak (nebo znovu zařadit z Várky).</p>' });
+        ? await confirm({ title: 'Potvrdit, že mail do KvikTisku dorazil?', ok: 'Potvrdit doručení', el: 'potvrdit-mail', body: co + '<p>Jen když KvikTisk potvrdil, že podklady má. Objednávky z mailu se označí jako předané do tisku a nikdo je už znovu nepošle.</p>' })
+        : await confirm({ title: 'Zrušit mail do KvikTisku?', ok: 'Zrušit mail', tone: 'danger', el: 'zrusit-mail', body: co + '<p>Jen když KvikTisk podklady nemá. Mail se už nezkusí odeslat a objednávky z něj musíte předat do tisku znovu z Výroby.</p>' });
       if (!ok) return;
-      el.disabled = true;
-      try { await data.mailResolve(id, action); toast(action === 'cancel' ? 'Mail zrušen' : 'Potvrzeno jako doručené'); for (const f of peek('health')?.failures || []) if (f.source === 'supplier_mail') reload('fail:' + fkey(f)); reload('health'); }
-      catch (e) { el.disabled = false; toast(e.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
+      const zdroj = 'fail:' + ((peek('health')?.failures || []).filter(x => x.source === 'supplier_mail').map(fkey)[0] || '');
+      if (await akce('mail:' + id, zdroj, () => data.mailResolve(id, action))) { toast(action === 'cancel' ? 'Mail zrušen. Předejte objednávky do tisku znovu z Výroby.' : 'Potvrzeno jako doručené', { ms: 7000 }); reload('health'); }
     },
     'run-checks': async () => {
       if (checking) return;
       checking = true; set({});
       try {
-        const d = await data.health('check');
+        const d = await doCasu(data.health('check'), 60_000);
         reload('health');
         const b = (d.services || []).filter(x => x.status !== 'ok').length;
         toast(b ? `Hotovo: ${b} ${plural(b, 'služba hlásí', 'služby hlásí', 'služeb hlásí')} potíž` : 'Hotovo: všechno běží', { ico: 'pulse' });
-      } catch (e) { toast(e.message || 'Kontrola se nepovedla.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
+      } catch (e) { chybaToast(e, false); }
       finally { checking = false; set({}); }
     },
   },

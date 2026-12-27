@@ -129,20 +129,27 @@ document.addEventListener('keydown', e => {
 }, true);
 
 // The screen re-renders with innerHTML: keep the caret in the editor (as a text offset) across a render.
+// Celý výběr, ne jen kurzor: překreslení na pozadí dřív zrušilo označený text a psaní se připsalo na konec místo přepsání.
+const posun = (ed, uzel, kde) => { const r = document.createRange(); r.selectNodeContents(ed); r.setEnd(uzel, kde); return r.toString().length + r.cloneContents().querySelectorAll('br').length; };
 export function caretGet(ed) {
   const sel = getSelection(); if (!sel.rangeCount || !ed.contains(sel.anchorNode)) return null;
-  const r = sel.getRangeAt(0), pre = r.cloneRange(); pre.selectNodeContents(ed); pre.setEnd(r.endContainer, r.endOffset);
-  return pre.toString().length + (pre.cloneContents().querySelectorAll('br').length);
+  const r = sel.getRangeAt(0), konec = posun(ed, r.endContainer, r.endOffset);
+  return { od: r.collapsed ? konec : posun(ed, r.startContainer, r.startOffset), do: konec };
 }
 export function caretSet(ed, n) {
   if (n == null) return;
-  const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let node, left = n;
-  const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false);
-  while ((node = w.nextNode())) {
-    if (node.nodeType === 1) { if (node.tagName === 'BR') { if (left === 0) { r.setStartBefore(node); r.collapse(true); break; } left--; } continue; }
-    const L = node.nodeValue.length; if (left <= L) { r.setStart(node, left); r.collapse(true); break; } left -= L;
-  }
-  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  const misto = (cil) => {
+    const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let node, left = cil;
+    while ((node = w.nextNode())) {
+      if (node.nodeType === 1) { if (node.tagName === 'BR') { if (left === 0) return [node.parentNode, [...node.parentNode.childNodes].indexOf(node)]; left--; } continue; }
+      const L = node.nodeValue.length; if (left <= L) return [node, left]; left -= L;
+    }
+    return [ed, ed.childNodes.length];
+  };
+  const r = document.createRange(); r.setStart(...misto(n.od)); r.setEnd(...misto(n.do));
+  const sel = getSelection(), ted = sel.rangeCount && ed.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;
+  if (ted && ted.startContainer === r.startContainer && ted.startOffset === r.startOffset && ted.endContainer === r.endContainer && ted.endOffset === r.endOffset) return; // nic se nezměnilo
+  sel.removeAllRanges(); sel.addRange(r);
 }
 
 // Keep the preview in step while typing (the screen itself does not re-render on every key).

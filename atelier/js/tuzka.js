@@ -3,6 +3,7 @@
 import { data, mode } from './data/index.js';
 import { refresh, toast } from './ui.js';
 import { go } from './router.js';
+import { reload } from './remote.js';
 import { STAV } from './live.js';
 import { WRITES } from './config.js';
 
@@ -22,18 +23,27 @@ export function newChat() {
   while (chats.length > 8) { const i = chats.findLastIndex(x => !x.busy && x.id !== curId); if (i < 0) break; chats.splice(i, 1); }
   save(); refresh(); return c;
 }
-export function closeChat(id) { const i = chats.findIndex(c => c.id === id); if (i < 0) return; chats.splice(i, 1); if (!chats.length) chats.push(mk()); if (curId === id) curId = chats[0].id; save(); refresh(); }
+// Zavřený rozhovor jde do konce práce se stránkou vrátit: křížek je malý a vedle názvu, omylem by smazal i neprovedené kroky.
+let closed = null;
+export const lastClosed = () => closed;
+export function closeChat(id) { const i = chats.findIndex(c => c.id === id); if (i < 0) return; const [c] = chats.splice(i, 1); closed = c.log.length || c.draft.trim() ? c : null; if (!chats.length) chats.push(mk()); if (curId === id) curId = chats[Math.min(i, chats.length - 1)].id; save(); refresh(); }
+export function reopenChat() { const c = closed; if (!c) return; closed = null; chats.unshift(c); curId = c.id; while (chats.length > 8) { const i = chats.findLastIndex(x => !x.busy && x.id !== curId); if (i < 0) break; chats.splice(i, 1); } save(); refresh(); }
 // The open conversation, for the screen.
-export const chat = { get log() { return current().log; }, get busy() { return current().busy; }, get draft() { return current().draft; }, set draft(v) { current().draft = v; save(2000); } };
+export const chat = { get log() { return current().log; }, get busy() { return current().busy; }, get od() { return current().od || 0; }, get draft() { return current().draft; }, set draft(v) { current().draft = v; save(2000); } };
 // Open conversations are kept per signed-in person (admin prefs; this browser as a fallback) until they close them.
 const PREF = 'atelier.tuzka.chats', LOCAL = 'nk-tuzka-chats';
 let loaded = false, loading = false, fails = 0, saveT = null, who = '', gen = 0; // gen: bumped on sign-out, late callbacks of an older load are dropped
  // who = signed-in account: the browser copy is per account, never shared
 const slim = c => ({ title: c.title, draft: c.draft || '', log: c.log.filter(m => !m.pending).slice(-60).map(m => ({ role: m.role, text: String(m.text || '').slice(0, 12000),
   ...(m.q ? { q: String(m.q).slice(0, 400) } : {}), ...(m.proposals?.length ? { proposals: m.proposals.map(p => ({ ...p })) } : {}), ...(m.kreativy ? { kreativy: { ...m.kreativy } } : {}) })) });
+// Dotaz bez odpovědi (stránka se zavřela při čekání): řekni to a nabídni zeptat se znovu, místo tichého prázdna.
+function answered(log) {
+  const i = log.findLastIndex(m => m.role === 'user');
+  return i < 0 || log.slice(i + 1).some(m => m.role !== 'looked') ? log : [...log, { role: 'error', text: 'Stránka se zavřela dřív, než Tužka odpověděla.', q: log[i].text }];
+}
 function revive(v) { // a step that was running when the page closed has an unknown outcome: never offer a blind retry without saying so
-  return (v?.chats || []).filter(c => c?.log?.length).slice(0, 8).map(c => ({ ...mk(), title: unent(c.title), draft: String(c.draft || ''),
-    log: c.log.map(m => ({ ...m, text: m.role === 'user' ? unent(m.text) : m.text, proposals: m.proposals?.map(p => p.state === 'busy' ? { ...p, state: 'new', error: 'Stránka se zavřela během provádění. Než to zkusíte znovu, ověřte, jestli se krok neprovedl.' } : p) })) }));
+  return (v?.chats || []).filter(c => c?.log?.length || String(c?.draft || '').trim()).slice(0, 8).map(c => ({ ...mk(), title: unent(c.title), draft: String(c.draft || ''),
+    log: answered((c.log || []).map(m => ({ ...m, text: m.role === 'user' ? unent(m.text) : m.text, proposals: m.proposals?.map(p => p.state === 'busy' ? { ...p, state: 'new', nejiste: true, error: 'Stránka se zavřela během provádění, nevíme, jestli krok prošel. Nejdřív to ověřte.' } : p) }))) }));
 }
 function adopt(v) {
   const got = revive(v); if (!got.length) return false;
@@ -56,9 +66,9 @@ function load() {
 }
 export const restore = load;
 // Sign-out: drop this account's conversations from memory so the next person starts clean (their own load follows).
-export function forget() { gen++; clearTimeout(saveT); saveT = null; clearTimeout(watchT); watchT = null; who = ''; partial = false; loaded = false; loading = false; fails = 0; chats.splice(0, chats.length, mk()); curId = chats[0].id; }
+export function forget() { gen++; closed = null; clearTimeout(saveT); saveT = null; clearTimeout(watchT); watchT = null; who = ''; partial = false; loaded = false; loading = false; fails = 0; chats.splice(0, chats.length, mk()); curId = chats[0].id; }
 setTimeout(load, 1500); // also on other screens, so a running creative batch keeps being watched after a reload
-const snap = () => { const keep = chats.filter(c => c.log.length); return { at: Date.now(), cur: Math.max(0, keep.indexOf(current())), chats: keep.map(slim), ...(partial ? { cut: true } : {}) }; };
+const snap = () => { const keep = chats.filter(c => c.log.length || c.draft.trim()); return { at: Date.now(), cur: Math.max(0, keep.indexOf(current())), chats: keep.map(slim), ...(partial ? { cut: true } : {}) }; };
 const local = v => { if (who) try { localStorage.setItem(LOCAL + ':' + who, JSON.stringify(v)); } catch { /* ignore */ } };
 // Server bere nejvýš 20 480 B na hodnotu: posílá se aktuální konverzace a k ní nejnovější další, co se vejdou. Zprávy se
 // nekrátí; když je velká už sama aktuální, vynechají se její nejstarší zprávy. V prohlížeči zůstává vše celé.
@@ -68,7 +78,7 @@ export function serverCopy(v, max = SERVER_MAX) {
   const pack = m => { const idx = [...m.keys()].sort((a, b) => a - b); return { at: v.at, cur: Math.max(0, idx.indexOf(v.cur)), chats: idx.map(i => m.get(i)), cut: true }; };
   const keep = new Map(); let c = v.chats[v.cur];
   while (c?.log.length && bytes(pack(new Map([[v.cur, c]]))) > max) c = { ...c, log: c.log.slice(1) };
-  if (c?.log.length) keep.set(v.cur, c);
+  if (c?.log.length || c?.draft) keep.set(v.cur, c);
   for (let i = 0; i < v.chats.length; i++) { // chats: nejnovější první
     if (i === v.cur) continue;
     const next = new Map(keep).set(i, v.chats[i]);
@@ -83,7 +93,7 @@ export function mend(v, own) {
   if (!v.cut || !own?.chats?.length) return v;
   const start = (l, c) => l.log.findIndex((_, i) => c.log.slice(0, 3).every((m, k) => { const x = l.log[i + k]; return !x || (x.role === m.role && x.text === m.text); }));
   const used = new Set();
-  const got = v.chats.map(c => { const l = own.chats.find(x => !used.has(x) && start(x, c) >= 0); if (!l) return c; used.add(l); return { ...c, log: [...l.log.slice(0, start(l, c)), ...c.log] }; });
+  const got = v.chats.map(c => { if (!c.log.length) return c; const l = own.chats.find(x => !used.has(x) && start(x, c) >= 0); if (!l) return c; used.add(l); return { ...c, log: [...l.log.slice(0, start(l, c)), ...c.log] }; });
   const { cut, ...rest } = v;
   return { ...rest, chats: [...got, ...own.chats.filter(x => !used.has(x))].slice(0, 8), ...(own.cut ? { cut: true } : {}) };
 }
@@ -119,7 +129,7 @@ async function tick() {
         const r = await data.askServer([{ role: 'user', content: `Jaký je stav várky kreativ ${k.plan}? Když je hotová, skončila chybou nebo se zasekla, začni odpověď slovem KONEC a pak stručně napiš výsledek: počet balíčků, cenu, vyřazené, odkaz na složku a u každého balíčku [mockup](url) · [reakce](url). Když ještě běží, odpověz jen BĚŽÍ.` }]);
         const t = String(r?.text || '').trim(); if (/^KONEC/i.test(t)) text = t.replace(/^KONEC[\s:.-]*/i, '').trim() || 'Várka kreativ je dokončená.';
       }
-    } catch (e) { k.err = e?.message || ''; if (e instanceof TypeError && !k.pres) k.pres = true; } // TypeError = network or CORS: switch to asking Tužka
+    } catch (e) { k.err = e?.message || ''; if ((e instanceof TypeError || e?.code === 'OFFLINE') && !k.pres) k.pres = true; } // OFFLINE = network or CORS: switch to asking Tužka
     if (!text && Date.now() - k.od > LIMIT) text = 'Stav várky kreativ se nepodařilo zjistit ani po 25 minutách' + (k.err ? ` (${k.err})` : '') + '. Zeptejte se Tužky na stav várky ' + k.plan + '.';
     if (text) { k.done = true; c.log.push({ role: 'assistant', text }); save(); refresh(); }
   }
@@ -158,20 +168,42 @@ const TOOLS = [
 export async function send(text, c = current()) {
   load(); text = unent(text).trim();
   if (!text || c.busy) return;
-  c.draft = ''; if (!c.title) c.title = text.slice(0, 40);
+  if (unent(c.draft).trim() === text) c.draft = ''; // nápověda nebo „Probrat“ nesmí smazat, co má člověk rozepsané
+  if (!c.title) c.title = text.slice(0, 40);
   c.log.push({ role: 'user', text }); save();
+  return askNow(c, text);
+}
+// Zeptat se znovu po výpadku: dotaz už v rozhovoru je, jen se znovu pošle. Tužka jen čte, opakování nic nezapíše.
+export function retry(c = current()) {
+  const last = c.log.at(-1); if (c.busy || last?.role !== 'error' || !last.q) return;
+  c.log.pop(); return askNow(c, last.q);
+}
+// Přestat čekat: pozdní odpověď se zahodí, dotaz zůstane.
+export function giveUp(c = current(), text = 'Přestali jste čekat na odpověď.') {
+  if (!c.busy || !c.req) return;
+  const q = c.req.q; c.req = null; c.busy = false; c.log.push({ role: 'error', text, q }); save(); refresh();
+}
+const ASK_MAX = 410e3; // api.js čeká na Tužku nejvýš 400 s, tohle je jen pojistka
+// Kódy výpadku vymýšlí api.js. UNSURE = zápis mohl projít, jen se to nedozvíme; u ostatních se nic nezapsalo.
+export const vypadek = e => ['OFFLINE', 'UNSURE', 'TIMEOUT', 'SERVER_DOWN'].includes(e?.code) || /failed to fetch|networkerror|load failed|network request|fetch failed|connection/i.test(String(e?.message || e || ''));
+async function askNow(c, text) {
   if (!available()) { c.log.push({ role: 'error', text: mode === 'mock' ? 'V ukázkovém režimu Tužka neodpovídá. Rozhovor nad živými daty běží v artifactu Ateliér.' : 'Rozhovor v tomhle režimu zatím není napojený. Běží v artifactu Ateliér.' }); refresh(); return; }
-  c.busy = true; refresh();
+  const me = c.req = { q: text }; c.busy = true; c.od = Date.now(); refresh();
   if (data.askServer) { // signed-in Ateliér: the server runs the tools; we only show what it looked at and what it proposes
+    const end = setTimeout(() => c.req === me && giveUp(c, 'Odpověď nedorazila včas.'), ASK_MAX);
     try {
       const turns = c.log.filter(m => m.role === 'user' || m.role === 'assistant').slice(-16).map(m => ({ role: m.role, content: m.text }));
       const res = await data.askServer(turns);
+      if (c.req !== me) return;
       for (const l of res.looked || []) c.log.push({ role: 'looked', text: l });
       c.log.push({ role: 'assistant', text: (res.text || '').trim() || 'Nemám odpověď. Zkuste to říct jinak.', q: text, proposals: (res.proposals || []).map(p => ({ ...p, state: 'new' })),
         ...(res.kreativy_plan ? { kreativy: { plan: String(res.kreativy_plan), od: Date.now() } } : {}) });
       if (res.kreativy_plan) watch();
-    } catch (e) { c.log.push({ role: 'error', text: e?.message || 'Odpověď se nepovedla.' }); }
-    c.busy = false; save(); refresh(); return;
+    } catch (e) {
+      if (c.req !== me) return;
+      c.log.push({ role: 'error', text: e?.code === 'TIMEOUT' ? 'Odpověď nedorazila včas.' : vypadek(e) ? 'Spojení s Tužkou vypadlo. Dotaz tu zůstal.' : e?.message || 'Odpověď se nepovedla.', q: text });
+    } finally { clearTimeout(end); }
+    c.req = null; c.busy = false; save(); refresh(); return;
   }
   active = c;
   if (!cachedOverview) cachedOverview = await data.overview().catch(() => null);
@@ -185,22 +217,32 @@ export async function send(text, c = current()) {
     const i = c.log.indexOf(out); if (i >= 0) c.log.splice(i, 1); c.log.push(out); // the answer always ends below the "looked" lines
   } catch (e) {
     const i = c.log.indexOf(out); if (i >= 0) c.log.splice(i, 1);
-    c.log.push({ role: 'error', text: 'Odpověď se nepovedla: ' + (e?.message || 'neznámá chyba') });
+    c.log.push({ role: 'error', text: 'Odpověď se nepovedla: ' + (e?.message || 'neznámá chyba'), q: text });
   }
-  c.busy = false; save(); refresh();
+  c.req = null; c.busy = false; save(); refresh();
 }
 // "Probrat" from any screen: open the conversation and ask.
 export function discuss(question) { go('tuzka'); send(question, newChat()); }
 export const reset = () => newChat();
 
 // Run a step Tužka proposed. Only after the person clicks; the RPC re-checks everything server-side.
-export async function execute(msgIdx, k) {
-  const m = current().log[msgIdx], p = m?.proposals?.[k]; if (!p || p.state === 'busy' || p.state === 'done') return;
-  p.state = 'busy'; p.error = ''; save(0); refresh();
+// Bere přímo krok (ne pořadí v rozhovoru): než člověk potvrdí okno, může být otevřený jiný rozhovor.
+const stejny = p => (p.polozka && p.revize != null) || p.koncept || p.mail ? JSON.stringify([p.typ, p.polozka, p.revize, p.koncept, p.mail, p.akce, p.velikost, p.obrazek, p.priloha]) : null;
+const POMALU = 20e3;
+export async function execute(p) {
+  if (!p || p.state === 'busy' || p.state === 'done') return;
+  p.state = 'busy'; p.error = ''; p.nejiste = false; save(0); refresh();
+  const slow = setTimeout(() => { if (p.state === 'busy') { p.dlouho = true; refresh(); } }, POMALU);
   try {
-    if (data.runStep) await data.runStep(p);
-    else throw new Error('Kroky jde provádět jen v přihlášeném Ateliéru.');
-    p.state = 'done';
-  } catch (e) { p.state = 'new'; p.error = e?.message || 'Krok se nepovedl.'; }
-  save(0); refresh();
+    if (!data.runStep) throw new Error('Kroky jde provádět jen v přihlášeném Ateliéru.');
+    const r = await data.runStep(p);
+    p.state = 'done'; p.kdy = Date.now(); p.beze_zmeny = !!r?.beze_zmeny;
+    const k = stejny(p); // stejný návrh z jiné odpovědi už nejde provést podruhé
+    if (k) for (const m of chats.flatMap(c => c.log)) for (const q of m.proposals || []) if (q !== p && q.state === 'new' && stejny(q) === k) { q.state = 'done'; q.beze_zmeny = true; q.error = ''; }
+  } catch (e) {
+    p.state = 'new'; p.nejiste = e?.code ? e.code === 'UNSURE' : vypadek(e);
+    p.error = p.nejiste ? 'Spojení vypadlo, nevíme, jestli krok prošel. Nejdřív to ověřte.' : e?.message || 'Krok se nepovedl.';
+  } finally { clearTimeout(slow); delete p.dlouho; }
+  save(0);
+  for (const k of ['tz-polozky', 'order', 'overview', 'inbox']) reload(k); // ostatní stránky ať neukazují stav před krokem
 }

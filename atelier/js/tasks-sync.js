@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { data } from './data/index.js';
 import { WRITES } from './config.js';
 import { auth } from './auth.js';
-import { toast } from './ui.js';
+import { toast, refresh } from './ui.js';
 import { typing } from './remote.js';
 
 const J = x => JSON.stringify(x);
@@ -16,7 +16,9 @@ const BASE_KEY = 'nk-studio:tasks-synced';
 const saveBase = () => { try { localStorage.setItem(BASE_KEY, base); } catch { /* private mode */ } };
 const lastBase = () => { try { return localStorage.getItem(BASE_KEY); } catch { return null; } };
 let boot = null; // local list as it was before the first server answer: edits made while loading are merged, not dropped
-let base = null, rev = null, busy = false, applying = false, timer = 0, failed = false;
+let base = null, rev = null, busy = false, applying = false, timer = 0, failed = false, offline = false, naposledy = 0;
+// Pro kartu na Dnes: 'nacitam' (ze serveru ještě nic), 'chyba' (nejde načíst), 'neulozeno' (změna je jen v tomhle zařízení), 'ok'.
+export const tasksState = () => (!WRITES || !data.tasksGet ? 'ok' : failed ? 'neulozeno' : base !== null ? 'ok' : offline ? 'chyba' : 'nacitam');
 
 function merge(b, l, s) {
   const bm = new Map(b.map(t => [t.id, J(t)])), lm = new Map(l.map(t => [t.id, t])), sm = new Map(s.map(t => [t.id, t]));
@@ -35,6 +37,8 @@ async function pull() {
   busy = true;
   try {
     const r = await data.tasksGet(), s = clean(r.tasks), local = clean(store.get().tasks);
+    const poprve = base === null; offline = false; naposledy = Date.now();
+    if (poprve) refresh();
     if (base === null) { // page load: server wins; only the very first time in this browser are its local-only tasks added once
       const synced = lastBase(); base = J(s); rev = r.revision;
       let once = false; try { once = !localStorage.getItem(DONE_KEY); localStorage.setItem(DONE_KEY, '1'); } catch { /* private mode */ }
@@ -48,7 +52,7 @@ async function pull() {
     const merged = J(local) === base ? s : merge(JSON.parse(base), local, s);
     base = J(s); rev = r.revision; saveBase(); apply(merged);
     if (J(merged) !== base) later(0);
-  } catch { /* offline / signed out: next round */ } finally { busy = false; }
+  } catch { if (base === null && !offline) { offline = true; refresh(); } /* offline / signed out: next round */ } finally { busy = false; }
 }
 
 async function push() {
@@ -56,11 +60,11 @@ async function push() {
   if (busy) { later(300); return; }
   const local = clean(store.get().tasks); if (J(local) === base) return;
   busy = true;
-  try { const r = await data.tasksSave(local, rev); rev = r.revision; base = J(local); saveBase(); failed = false; }
+  try { const r = await data.tasksSave(local, rev); rev = r.revision; base = J(local); saveBase(); if (failed) { failed = false; refresh(); } }
   catch (e) {
     if (/TASKS_CHANGED/.test(String(e?.code || e?.message))) { busy = false; await pull(); return; }
-    if (!failed) toast('Úkol se nepodařilo uložit pro tým. Zkusím to znovu.', { tone: 'warn', ico: 'alert' });
-    failed = true;
+    if (!failed) toast(/TASKS_INVALID/.test(String(e?.code || e?.message)) ? 'Seznam úkolů je plný. Smažte prosím hotové úkoly, nové se zatím neukládají.' : 'Úkol se nepodařilo uložit pro tým. Zkusím to znovu.', { tone: 'warn', ico: 'alert', ms: 7000 });
+    if (!failed) { failed = true; refresh(); }
   } finally { busy = false; }
 }
 
@@ -68,7 +72,10 @@ export function startTasksSync() {
   if (!WRITES || !data.tasksGet) return;
   boot = J(clean(store.get().tasks));
   store.subscribe(() => { if (!applying && base !== null && J(clean(store.get().tasks)) !== base) later(400); });
-  setInterval(pull, 20_000);
+  // Úkoly jsou vidět jen na Dnes: jinde stačí jednou za 5 minut, neuložená změna se ale zkouší pořád á 20 s.
+  const naDnes = () => /^(#\/(dnes)?)?$/.test(location.hash);
+  setInterval(() => { if (naDnes() || base === null || Date.now() - naposledy > 5 * 60_000 || J(clean(store.get().tasks)) !== base) pull(); }, 20_000);
   addEventListener('visibilitychange', pull);
+  addEventListener('hashchange', () => { if (naDnes()) pull(); });
   const first = setInterval(() => { if (auth.step === 'ok') { clearInterval(first); pull(); } }, 500);
 }

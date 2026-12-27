@@ -97,7 +97,7 @@ const accessHtml = () => !acc.list?.length ? '' : `<section class="ucet-pristupy
     <button type="button" class="btn btn-sm btn-quiet" data-act="ucet-nepustit" data-arg="${esc(r.user_id)}" ${acc.busy ? 'disabled' : ''}>Ne</button></div>`).join('')}</section>`;
 
 // ---------- dialog Účet ----------
-const draft = { foto: undefined, err: '', busy: false };
+const draft = { foto: undefined, jmeno: null, err: '', busy: false };
 const segs = (label, key, opts) => { const L = look(); return `<div class="field"><span class="label">${label}</span><div class="seg" role="group" aria-label="${label}">${opts.map(([v, t]) => `<button type="button" data-act="ucet-look" data-arg="${key}:${v}" aria-pressed="${L[key] === v}">${t}</button>`).join('')}</div></div>`; };
 function dialog() {
   const L = look(), p = profil(), foto = draft.foto !== undefined ? draft.foto : p.foto;
@@ -109,7 +109,7 @@ function dialog() {
         <div class="ucet-foto">${avatar(p.jmeno, foto, 'av-xl')}
           <div class="ucet-foto-akce"><label class="btn btn-sm">${icon('upload', 16)}Nahrát fotku<input type="file" accept="image/*" data-change="ucet-foto" hidden></label>
           ${foto ? '<button type="button" class="btn btn-sm btn-quiet" data-act="ucet-foto-pryc">Odebrat</button>' : ''}</div></div>
-        <div class="field"><label for="ucet-jmeno">Jméno, které uvidí tým</label><input class="input" id="ucet-jmeno" name="jmeno" maxlength="40" value="${esc(p.jmeno)}" autocomplete="nickname"></div>
+        <div class="field"><label for="ucet-jmeno">Jméno, které uvidí tým</label><input class="input" id="ucet-jmeno" name="jmeno" maxlength="40" value="${esc(draft.jmeno ?? p.jmeno)}" autocomplete="nickname"></div>
         <div class="field"><label>Přihlašovací e-mail</label><div class="ucet-mail">${esc(p.email)}</div></div>
         <div class="ucet-row"><button class="btn btn-primary" ${draft.busy ? 'disabled' : ''}>Uložit profil</button></div>
       </form>` : ''}
@@ -157,21 +157,21 @@ async function resolveAccess(id, role) {
 }
 export const act = {
   ...pushAct,
-  'ucet-look': el => { const [k, v] = el.dataset.arg.split(':'); setLook({ [k]: v }); refresh(); },
-  ucet: () => { draft.foto = undefined; draft.err = ''; draft.busy = false; load(true); loadAccess(); set({ modal: { type: 'ucet', html: dialog } }); },
+  'ucet-look': el => { draft.jmeno = document.getElementById('ucet-jmeno')?.value ?? null; /* rozepsané jméno přežije změnu vzhledu */ const [k, v] = el.dataset.arg.split(':'); setLook({ [k]: v }); refresh(); },
+  ucet: () => { draft.foto = undefined; draft.jmeno = null; draft.err = ''; draft.busy = false; load(true); loadAccess(); set({ modal: { type: 'ucet', html: dialog } }); },
   'ucet-pustit': el => resolveAccess(el.dataset.arg, 'editor'),
   'ucet-nepustit': el => resolveAccess(el.dataset.arg, null),
   'ucet-foto': async el => { const f = el.files?.[0]; if (!f) return; try { draft.foto = await shrink(f); draft.err = ''; } catch (e) { draft.err = e.message; } refresh(); },
-  'ucet-foto-pryc': () => { draft.foto = ''; refresh(); },
+  'ucet-foto-pryc': () => { draft.jmeno = document.getElementById('ucet-jmeno')?.value ?? null; draft.foto = ''; refresh(); },
   'ucet-ulozit': async form => {
-    const jmeno = form.jmeno.value.trim(); if (!jmeno) { draft.err = 'Vyplňte jméno.'; return refresh(); }
+    if (draft.busy) return; const jmeno = form.jmeno.value.trim(); draft.jmeno = form.jmeno.value; if (!jmeno) { draft.err = 'Vyplňte jméno.'; return refresh(); }
     draft.busy = true; draft.err = ''; refresh();
-    try { st.p = await data.profileSave(jmeno, draft.foto === undefined ? null : draft.foto); draft.foto = undefined; toast('Profil uložen', { ico: 'check', ms: 2500 }); set({ modal: null }); }
+    try { st.p = await data.profileSave(jmeno, draft.foto === undefined ? null : draft.foto); draft.foto = undefined; draft.jmeno = null; toast('Profil uložen', { ico: 'check', ms: 2500 }); set({ modal: null }); }
     catch (e) { draft.err = /AVATAR/.test(e.message) ? 'Fotka je moc velká.' : e.message; refresh(); }
     finally { draft.busy = false; }
   },
   'ucet-heslo': async form => {
-    const a = form.h1.value, b = form.h2.value;
+    if (draft.busy) return; const a = form.h1.value, b = form.h2.value;
     if (a.length < 12) { draft.err = 'Heslo musí mít aspoň 12 znaků.'; return refresh(); }
     if (a !== b) { draft.err = 'Hesla se neshodují.'; return refresh(); }
     draft.busy = true; draft.err = ''; refresh();

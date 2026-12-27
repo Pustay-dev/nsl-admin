@@ -1,0 +1,53 @@
+/* Vylepšení 27. 12. 2026: tuzka. Načítá se po klid.css. */
+/* ---------- Tužka: krok s přesnými údaji ---------- */
+.tuzka .tz-krok { width: 100%; align-items: stretch; gap: 10px; }
+.tuzka .tz-krok > .btn, .tuzka .tz-krok > .badge { align-self: flex-start; }
+.tuzka .tz-krok > .btn { min-height: 44px; padding-inline: 20px; }
+.tz-krok-t { display: flex; gap: 12px; align-items: flex-start; }
+.tz-krok-t p { margin: 4px 0 0; }
+.tz-krok .grow { min-width: 0; }
+.tz-krok p, .tz-fakta dd { overflow-wrap: anywhere; }
+.tz-krok > p, .tz-krok .tz-rule { margin: 0; }
+.tz-krok summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; text-decoration: underline; }
+.tuzka .tz-krok.is-done { background: var(--mist); }
+.tz-fakta { display: grid; gap: 6px; margin: 0; font-size: var(--fs-14); }
+.tz-fakta > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px; }
+.tz-fakta dt { color: var(--ink-2); font-size: var(--fs-13); }
+.tz-fakta dd { margin: 0; }
+.dialog .tz-fakta { margin: 12px 0; padding: 12px 14px; border-radius: 14px; background: var(--mist); }
+.dialog .tz-mail { padding: 12px 14px; border-radius: 14px; max-height: min(34vh, 320px); }
+.tuzka .msg.tz { width: 100%; }
+.tuzka .tz-ceka { min-height: 44px; font-variant-numeric: tabular-nums; }
+.tuzka .tz-err { align-items: center; flex-wrap: wrap; }
+.tuzka .tz-err p { flex: 1 1 180px; min-width: 0; }
+.tuzka .tz-err .btn { min-height: 44px; }
+.tuzka .tz-chat .tz-x { width: 28px; height: 28px; }
+.tz-vratit { gap: 6px; }
+.tz-hint { align-self: center; }
+@media (pointer: coarse), (max-width: 640px) {
+  .tuzka .tz-hint { visibility: hidden; }
+  .tuzka .tz-chats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .tuzka .tz-chats::-webkit-scrollbar { display: none; }
+  .tuzka .tz-chat, .tuzka .tz-vratit { flex: none; min-height: 44px; }
+  .tuzka .tz-chat .link { min-height: 44px; }
+  .tuzka .tz-chat .tz-x { width: 44px; height: 44px; margin-right: -4px; }
+  .tuzka .tz-empty .chip, .tuzka .composer .btn, .tuzka .tz-learn .btn { min-height: 44px; }
+  .tuzka .tz-ceka .btn { min-height: 44px; }
+}
+.tuzka .tz-chat .link > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 640px) {
+  .tuzka .msg.tz { max-width: 100%; }
+  .tz-fakta > div { grid-template-columns: 76px minmax(0, 1fr); }
+  .dialog .tz-mail { max-height: 26vh; }
+}
+.tuzka .tz-learn > .row { flex-wrap: wrap; row-gap: 4px; }
+.tuzka .tz-learn .osoba { font-size: 12px; }
+.tz-krok-t .link { display: inline-block; padding-block: 8px; margin-block: -8px; }
+@media (pointer: coarse) { .tuzka .tz-learn > .link { min-height: 44px; } }
+@media (max-width: 640px) { .tuzka .tz-n { display: none; } }
+@media (min-width: 1025px) {
+  :root[data-font="l"] .tuzka .tz-card { height: calc(100vh / 1.1 - 230px); min-height: 400px; }
+  :root[data-font="s"] .tuzka .tz-card { height: calc(100vh / .92 - 230px); }
+}
+.tz-mail.vd-text { background-color: var(--bg); }
+.tuzka .tz-krok .tz-mail { --bg: color-mix(in srgb, var(--sheet) 55%, transparent); background-image: none; max-height: none; padding: 12px 14px; border-radius: 12px; }

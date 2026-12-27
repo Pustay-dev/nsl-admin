@@ -39,7 +39,7 @@ function tick() {
   raf = 0; const now = performance.now();
   for (const [key, run] of runs) {
     const els = document.querySelectorAll(`[data-flap="${CSS.escape(key)}"]`);
-    if (now >= run.end) { runs.delete(key); els.forEach(el => { el.classList.remove('is-run'); el.classList.add('is-done'); }); continue; }
+    if (now >= run.end) { runs.delete(key); els.forEach(el => { el.classList.remove('is-run'); el.classList.add('is-done'); el.removeAttribute('aria-label'); if (el.textContent !== run.to) { el.textContent = run.to; el._cells = null; } }); continue; } // po zaseknutí nebo schované kartě nesmí zůstat rozjetá číslice
     const cells = frame(run, now);
     els.forEach(el => { el.classList.add('is-run'); el.setAttribute('aria-label', run.to); paint(el, cells); });
   }

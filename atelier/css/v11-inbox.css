@@ -1,0 +1,64 @@
+/* Verze 11: Zprávy. Jen doplňky k inbox-*.css, selektory drž na .page.inbox (dialogy na jejich třídách). */
+.page.inbox .in-komu { margin: 0; }
+.page.inbox .cust-pvw .cust-th.is-empty { display: block; width: 84px; height: 126px; border-radius: 8px; background: var(--flat-2); } /* místo pro obrázek hned, ať karta neskáče */
+.page.inbox .in-kept { margin: 0; }
+.page.inbox .in-kept .link { min-height: 32px; font: inherit; font-weight: 600; }
+.page.inbox .in-zbytek { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; background: var(--flat-2); }
+.page.inbox .in-zbytek p { margin: 0; }
+.page.inbox .in-zbytek-text { white-space: pre-line; max-height: 120px; overflow: auto; overflow-wrap: anywhere; }
+.page.inbox .in-pozor { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--warn-soft); color: var(--ink); }
+.page.inbox .in-pozor svg { flex: none; margin-top: 2px; color: var(--warn); }
+.page.inbox .in-vic { width: 100%; min-height: 44px; justify-content: center; }
+/* koncept ke starší zprávě, který při odeslání novějšího zanikne, ať nevypadá jako odeslaná odpověď */
+.page.inbox .msg.team.is-ceka .bubble { background: transparent; outline: 1px dashed var(--line-2); outline-offset: -1px; }
+.page.inbox .ib-msg > p svg { display: inline-block; vertical-align: -2px; }
+
+.page.inbox .conv-back { flex: none; width: 44px; height: 44px; }
+.page.inbox .th2 .th-n, .page.inbox .msg-av { font-size: 12px; }
+.page.inbox .cust-g .cust-gn { font-size: 12px; }
+
+/* užší okno a tablet: jméno, e-mail a čísla objednávek na dva řádky místo pěti, akce pod nimi */
+@container page (min-width: 641px) and (max-width: 1250px) {
+  .page.inbox .conv-head { flex-wrap: wrap; row-gap: 8px; padding-bottom: 10px; }
+  .page.inbox .conv-head > .grow { flex: 1 1 60%; min-width: 0; }
+  .page.inbox .conv-acts { flex: 1 1 100%; justify-content: flex-end; flex-direction: row-reverse; margin: 0 0 0 -12px; }
+  .page.inbox .composer-foot .btn-primary { padding: 0 10px; gap: 8px; font-size: 14px; }
+}
+
+/* tablet a jiné dotykové obrazovky: stejné cíle pro prst jako na telefonu */
+@media (pointer: coarse) {
+  .page.inbox .ib-klavesy, .page.inbox .rv-actions kbd { display: none; }
+  .page.inbox .conv-acts .btn, .page.inbox .in-head .btn, .page.inbox .in-tagbtn { min-height: 44px; }
+  .page.inbox .conv-acts .btn-icon, .page.inbox .in-head .btn-icon, .page.inbox .in-tagbtn { min-width: 44px; }
+  .page.inbox .seg button { min-height: 40px; }
+  .page.inbox .in-find .search .input, .page.inbox .sev-pick .select { height: 44px; min-height: 44px; }
+  .page.inbox .cust-quick .chip, .page.inbox .in-tags .chip, .page.inbox .att-list .att-print, .page.inbox .in-zbytek .btn, .page.inbox .in-kept .link { min-height: 40px; }
+  .page.inbox .cust-pvw { width: 124px; }
+  .page.inbox .cust-acts .cust-act { height: 40px; }
+  .page.inbox .rt-bar .rt-btn { min-width: 44px; height: 40px; }
+  .page.inbox .rv-checks .check, .page.inbox .tz-steps .check { min-height: 44px; }
+  .page.inbox .composer-foot .btn { min-height: 44px; }
+}
+
+@media (max-width: 640px) {
+  /* iPhone SE: tlačítko „Hromadná kontrola“ překrývalo nadpis */
+  .page.inbox .in-head .titles { flex: 0 0 auto; }
+  .page.inbox .in-head .actions { flex: 1 1 auto; min-width: 0; justify-content: flex-end; }
+  .page.inbox .in-head [data-el="hromadna-kontrola"] { min-width: 0; min-height: 44px; padding: 0 10px; }
+  .page.inbox .in-head .btn-icon { width: 44px; height: 44px; flex: none; }
+  /* palec: všechno, na co se v konverzaci ťuká, má 44 px */
+  .page.inbox .conv-acts .btn { width: 44px; height: 44px; }
+  .page.inbox .att-list .att-print, .page.inbox .in-zbytek .btn, .page.inbox .in-kept .link { min-height: 44px; }
+  .page.inbox .cust-quick .chip, .page.inbox .in-tags .chip, .page.inbox .seg button { min-height: 44px; }
+  .page.inbox .cust-acts .cust-act { height: 44px; }
+  .page.inbox .rt-bar .rt-btn { min-width: 44px; height: 44px; }
+  .page.inbox .rv-checks .check, .page.inbox .tz-steps .check { min-height: 44px; }
+  .page.inbox .ib-strip .chip { min-height: 44px; }
+  .page.inbox .rv-nav .btn { min-height: 44px; }
+  .page.inbox .composer-foot .btn-primary { padding: 0 10px; gap: 6px; }
+}
+@media (max-width: 480px) { .pt-dialog .seg-full { flex-wrap: wrap; } .pt-dialog .seg-full button { flex: 1 1 100%; min-height: 44px; } }
+@media (max-width: 360px) {
+  .page.inbox .in-head [data-el="hromadna-kontrola"] svg { display: none; }
+  .page.inbox .in-head [data-el="hromadna-kontrola"], .page.inbox .composer-foot .btn-primary { font-size: 14px; }
+}
