@@ -238,9 +238,10 @@ function tzPlan(c) {
   const t = tz(c.key);
   return t.kroky.length ? `<div class="tz-plan" data-el="tuzka-zmeny">
     ${t.kroky.length ? `<ul class="tz-steps">${t.kroky.map((p, i) => `<li><label class="check"><input type="checkbox" data-change="tz-step" data-key="${esc(c.key)}" data-arg="${i}" ${p.on ? 'checked' : ''} ${p.state === 'done' ? 'disabled' : ''}><span class="box">${icon('check', 14)}</span><span><b>${esc(KROK[p.typ] || p.typ)}${p.cislo ? ' · ' + esc(p.cislo) : ''}</b> <span class="muted small">${esc(stepInfo(p)[0] || '')}</span></span>${stepThumb(p)}</label>
-      ${p.state === 'done' ? `<span class="badge ok">${p.typ === 'zmena_adresy' ? 'Zapsáno' : 'Hotovo'}</span>` : p.state === 'busy' ? '<span class="badge info">Provádím…</span>' : p.error ? '<span class="badge bad">Selhalo</span>' : ''}
+      ${p.state === 'done' ? `<span class="badge ok">${p.beze_zmeny ? 'Už bylo hotové' : p.typ === 'zmena_adresy' ? 'Zapsáno' : 'Hotovo'}</span>` : p.state === 'busy' ? '<span class="badge info">Provádím…</span>' : p.error ? '<span class="badge bad">Selhalo</span>' : ''}
       ${p.typ === 'zmena_adresy' ? dopad(p.cislo, { done: p.state === 'done', zbyva: p.state === 'done' ? p.zbyva : undefined }) : ''}
-      ${stepInfo(p).length > 1 || p.error ? `<details><summary class="muted tiny">Detail</summary>${stepInfo(p).slice(1).map(x => `<p class="small">${esc(x)}</p>`).join('')}${p.error ? `<p class="small txt-bad">${esc(p.error)}</p>` : ''}</details>` : ''}</li>`).join('')}</ul>` : ''}</div>` : '';
+      ${p.error ? `<div class="tz-err" role="alert"><p class="small txt-bad">${esc(p.error)}</p><p class="small muted">Pokud už je to vyřešené, krok odškrtněte a odešlete znovu.</p></div>` : ''}
+      ${stepInfo(p).length > 1 ? `<details><summary class="muted tiny">Detail</summary>${stepInfo(p).slice(1).map(x => `<p class="small">${esc(x)}</p>`).join('')}</details>` : ''}</li>`).join('')}</ul>` : ''}</div>` : '';
 }
 // Sits in the composer's bottom row, left of the send button. form="-" keeps Enter in the note from submitting the reply.
 function tzBar(c, liveId, lastId) {
@@ -274,7 +275,7 @@ async function runPlan(key) {
   const t = (ui.f.inTz || {})[key]; if (!t) return true;
   for (const p of t.kroky.filter(x => x.on && x.state !== 'done')) {
     p.state = 'busy'; p.error = ''; set({});
-    try { await data.runStep(p); p.state = 'done';
+    try { const r = await data.runStep(p); p.state = 'done'; p.beze_zmeny = !!r?.beze_zmeny;
       if (p.typ === 'zmena_adresy') { poZmene(p.cislo); if (p.zbyva?.length) toast(`Adresa zapsaná u nás a v Shopify. Zbývá ${zbyvaText(p.zbyva)}.`, { tone: 'warn', ico: 'alert', ms: 10000 }); } }
     catch (e) { p.state = ''; p.error = e?.message || 'Krok se nepovedl.'; if (p.typ === 'zmena_adresy') poZmene(p.cislo); set({}); toast(`${KROK[p.typ] || p.typ}: ${p.error} Mail se neodeslal.`, { tone: 'warn', ico: 'alert', ms: 10000 }); return false; }
   }
@@ -438,7 +439,7 @@ export default {
       } catch (err) { toast(err.message || 'Tužka teď odpověď nepřipravila.', { tone: 'warn', ico: 'alert', ms: 8000 }); }
       finally { t.busy = false; set({}); }
     },
-    'tz-step': el => { const t = tz(el.dataset.key), p = t.kroky[Number(el.dataset.arg)]; if (t.sending) { el.checked = !!p?.on; return; } if (p) p.on = el.checked; },
+    'tz-step': el => { const t = tz(el.dataset.key), p = t.kroky[Number(el.dataset.arg)]; if (t.sending) { el.checked = !!p?.on; return; } if (p) p.on = el.checked; set({}); }, // the send button counts the checked changes
     'in-copy': el => { navigator.clipboard?.writeText(el.dataset.arg).then(() => toast('E-mail zkopírován.', { ico: 'check' }), () => toast(el.dataset.arg, { ico: 'mail' })); },
     'in-gal': el => { const g = (ui.f.inGal ||= {}); g[el.dataset.arg] = !g[el.dataset.arg]; set({}); },
     'in-light': async el => { const p = el.dataset.arg; if (!p) return; const u = await data.signed(p).catch(() => null); if (u) lightbox(u, el.title || 'Portrét'); else toast('Náhled se nepodařilo otevřít.', { tone: 'warn', ico: 'alert' }); },

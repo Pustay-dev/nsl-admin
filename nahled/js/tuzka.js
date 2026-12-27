@@ -198,9 +198,9 @@ export async function execute(msgIdx, k) {
   const m = current().log[msgIdx], p = m?.proposals?.[k]; if (!p || p.state === 'busy' || p.state === 'done') return;
   p.state = 'busy'; p.error = ''; save(0); refresh();
   try {
-    if (data.runStep) await data.runStep(p);
-    else throw new Error('Kroky jde provádět jen v přihlášeném Ateliéru.');
-    p.state = 'done';
+    if (!data.runStep) throw new Error('Kroky jde provádět jen v přihlášeném Ateliéru.');
+    const r = await data.runStep(p);
+    p.state = 'done'; p.beze_zmeny = !!r?.beze_zmeny;
   } catch (e) { p.state = 'new'; p.error = e?.message || 'Krok se nepovedl.'; }
   save(0); refresh();
 }
