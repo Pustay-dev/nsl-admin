@@ -76,6 +76,12 @@ function rozbor(x) {
 }
 export const keKontrole = x => x.status === 'needs_review' || (x.action_required && x.status !== 'cancelled' && !x.delivered_at);
 
+// Pro Práci: co s objednávkou, na které se tisk zastavil. Tlačítka jsou stejná jako v seznamu, první je to doporučené.
+export function kReseni(x) {
+  const a = rozbor(x), znovu = ['tisk-requeue', 'Zkusit znovu'], vratit = ['tisk-drop', 'Vrátit mezi připravené'];
+  return { ...a, deje: st().akce[x.id] || '', kroky: x.status === 'needs_review' ? (x.mge_order_id ? [znovu] : a.druh === 'pred' ? [vratit, znovu] : [znovu, vratit]) : x.status === 'submitted' && x.can_cancel && !x.shipped_at ? [['tisk-cancel', 'Zrušit u tiskárny']] : [] };
+}
+
 // ---------- vlastní okno: tlačítko začne platit až po chvilce, aby dvojklik nebo držený Enter nic neodeslal ----------
 const okno = o => new Promise(ok => { const m = { ...o, od: Date.now(), jo: !o.overit, hotovo: ok }; st().okno = m; set({ modal: { type: 'custom', html: () => oknoHtml(m) } }); });
 const oknoHtml = m => `<div class="layer-back" data-act="modal-cancel"></div>

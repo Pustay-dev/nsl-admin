@@ -154,7 +154,7 @@ function detail(h, id) {
     ${sv.status !== 'ok' ? `<button type="button" class="btn" data-act="ops-ask-svc" data-arg="${esc(id)}">${icon('spark', 18)}Zeptat se Tužky</button>` : ''}
     <div class="mini-stats"><div><span class="mini-v">${lat(sv.latency_ms)}</span><span class="muted small">odezva</span></div><div><span class="mini-v">${ch.length}</span><span class="muted small">${plural(ch.length, 'změna stavu', 'změny stavu', 'změn stavu')} / 30 dní</span></div></div>
     <div><p class="section-title">Posledních 30 dní</p>${bars(h, id)}<div class="uptime-axis muted tiny"><span>před 30 dny</span><span>dnes</span></div></div>
-    <div><p class="section-title">Změny stavu</p>${ch.length ? `<ol class="timeline">${ch.map(c => `<li class="tl ${c.status === 'ok' ? 'k-done' : 'k-return'}"><div class="t">${when(T(c.checked_at))} · ${LEVEL[c.status]}</div><p class="muted small">${esc(c.note || '')}</p></li>`).join('')}</ol>` : '<p class="muted small">Za posledních 30 dní beze změny (historie se sbírá od 8. 12.).</p>'}</div>`;
+    <div><p class="section-title">Změny stavu</p>${ch.length ? `<ol class="timeline">${ch.map(c => `<li class="krok ${c.status === 'ok' ? 'k-done' : 'k-return'}"><div class="t">${when(T(c.checked_at))} · ${LEVEL[c.status]}</div><p class="muted small">${esc(c.note || '')}</p></li>`).join('')}</ol>` : '<p class="muted small">Za posledních 30 dní beze změny (historie se sbírá od 8. 12.).</p>'}</div>`;
   return drawer({ el: 'detail-sluzby', label: sv.name, title: `<div class="row">${icon(ICO[id] || 'pulse', 22)}<h2>${esc(sv.name)}</h2></div>`, body, close: '#/provoz' });
 }
 
@@ -213,7 +213,7 @@ export default {
         ${secretsCard(h)}
         <details class="card ops-fold" data-el="kontroly" ${det('ops-log')}><summary data-k="ops-log"><h2 id="h-log">Historie kontrol</h2><span class="meta">samy každých 15 min</span></summary>
           ${(h.history?.runs || []).length ? `<ul class="checklog">${h.history.runs.slice(0, 10).map(c => `<li><span class="muted small tnum">${when(T(c.at))}</span><span class="grow">${c.ok}${NB}v pořádku${c.warn ? `, <span class="warn-t">${c.warn}${NB}pozor</span>` : ''}${c.bad ? `, <span class="bad-t">${c.bad}${NB}výpadek</span>` : ''}</span><span class="muted tiny">${c.by === 'auto' ? 'automaticky' : esc(String(c.by).split('@')[0])}</span></li>`).join('')}</ul>` : '<p class="muted small">Zatím žádná uložená kontrola.</p>'}
-          ${(h.history?.changes || []).length ? `<p class="section-title">Změny stavu</p><ol class="timeline">${h.history.changes.slice(0, 8).map(c => `<li class="tl ${c.status === 'ok' ? 'k-done' : 'k-return'}"><div class="t">${when(T(c.checked_at))} · ${esc((sv.find(s => s.service === c.service) || {}).name || c.service)}</div><div class="x"><b>${LEVEL[c.status]}</b></div><p class="muted small">${esc(c.note || '')}</p></li>`).join('')}</ol>` : ''}</details>
+          ${(h.history?.changes || []).length ? `<p class="section-title">Změny stavu</p><ol class="timeline">${h.history.changes.slice(0, 8).map(c => `<li class="krok ${c.status === 'ok' ? 'k-done' : 'k-return'}"><div class="t">${when(T(c.checked_at))} · ${esc((sv.find(s => s.service === c.service) || {}).name || c.service)}</div><div class="x"><b>${LEVEL[c.status]}</b></div><p class="muted small">${esc(c.note || '')}</p></li>`).join('')}</ol>` : ''}</details>
       </div>
     </div>`;
   },

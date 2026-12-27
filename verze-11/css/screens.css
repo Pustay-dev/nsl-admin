@@ -427,10 +427,6 @@ td.neg { color: var(--bad); }
 .keys div { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: var(--s-3); min-height: 32px; font-size: var(--fs-14); }
 .keys dt { display: inline-flex; gap: 4px; } .keys dd { margin: 0; color: var(--ink-2); }
 @media (max-width: 560px) { .keys { grid-template-columns: 1fr; } }
-.more-sheet .nav-group { gap: 2px; }
-.more-sheet .nav-item > span { display: inline !important; }
-.more-sheet .nav-count { position: static; margin-left: auto; display: inline-grid !important; } .more-sheet .nav-dot { position: static; margin-left: auto; display: inline-block !important; }
-.more-sheet .nav-item { width: 100%; height: 48px; padding: 0 var(--s-3); justify-content: flex-start; }
 
 /* ---------- live catalogue (Styly) + data layer states ---------- */
 .style-art { display: block; }
@@ -909,14 +905,7 @@ td.neg { color: var(--bad); }
 @container page (max-width: 620px) { .zg { grid-template-rows: 160px auto; grid-template-columns: 44px minmax(0, 1fr); } .a-zisk .zg-seg { margin-left: 0; } .zg-x .odd { display: none; } }
 
 /* Fulfilment (18. 12.): rozbalovací skupina v navigaci + Fulfilment 2.0 */
-.nav-fold-btn { display: flex; align-items: center; gap: var(--s-1); width: 100%; background: none; border: 0; cursor: pointer; text-align: left; font: inherit; font-size: var(--fs-12); font-weight: 500; color: var(--ink-3); padding: 0 var(--s-3) var(--s-1); }
-.nav-fold-btn .i { transition: transform var(--t) var(--ease); }
-.nav-fold.is-open .nav-fold-btn .i { transform: rotate(90deg); }
-.nav-fold-btn:hover { color: var(--ink); }
-.nav-fold-btn[aria-disabled="true"] { cursor: default; }
-.nav-fold-btn .nav-count { margin-left: auto; }
-@media (max-width: 1024px) { .nav-fold-btn { display: none; } }
-@media (min-width: 1025px) { .nav-fold:not(.is-open) .nav-item { display: none; } }
+
 .tisk-cutoff { display: inline-flex; gap: var(--s-1); flex-wrap: wrap; vertical-align: middle; }
 .tisk .gls-tools .btn-primary { margin-left: auto; }
 .tisk-err { color: var(--bad); }

@@ -25,8 +25,7 @@
 .nav-hint { margin: -6px 0 0; }
 .nav-next { display: grid; gap: 12px; padding: 14px 16px; border-radius: 14px; background: var(--mist); }
 .nav-next p { margin: 0; line-height: 1.5; }
-.nav-foot { display: flex; gap: 4px 16px; align-items: center; flex-wrap: wrap; }
-.nav-foot a { display: inline-flex; gap: 6px; align-items: center; min-height: 36px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+
 .nav-why summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; align-items: center; }
 .nav-why p { margin: 4px 0 0; color: var(--ink-2); line-height: 1.55; max-width: 68ch; }
 .nav-lb { position: fixed; top: 50%; transform: translateY(-50%); pointer-events: auto; background: var(--sheet); width: 44px; height: 44px; }
@@ -38,3 +37,5 @@
   .navrhy .page-head .seg button { flex: 1; padding-inline: 4px; }
   .nav-btns .btn { flex: 1 1 auto; justify-content: center; }
 }
+.nav-foot { display: flex; gap: 4px 16px; align-items: center; flex-wrap: wrap; }
+.nav-foot a { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }

@@ -13,7 +13,7 @@
 .ct-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ct-top { display: flex; gap: var(--s-2); align-items: baseline; justify-content: space-between; }
 .ct-last { font-size: var(--fs-13); }
-.ct .nav-count { flex: none; background: var(--lilac-600); color: #fff; }
+
 .chat-none { padding: var(--s-6); text-align: center; }
 .chat-head { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); }
 .chat-head h2 { font-size: var(--fs-20); }
@@ -104,7 +104,7 @@
   .chat-msgs { padding: var(--s-3); }
   .cm { max-width: 84%; }
   .chat-head h2 { font-size: var(--fs-18); }
-  body.chat-conv-open .tabbar, body.chat-conv-open .topbar, body.chat-conv-open .profit-pill { display: none; }
+  body.chat-conv-open .topbar, body.chat-conv-open .profit-pill { display: none; }
 }
 .chat-in textarea { scrollbar-width: none; }
 .chat-in textarea::-webkit-scrollbar { display: none; }

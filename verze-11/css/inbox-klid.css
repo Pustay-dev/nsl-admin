@@ -2,7 +2,6 @@
    Pravidla: oranžová = hlavní akce a nepřečtené, nic jiného. Plochy oddělují odstíny a vzduch, ne rámečky.
    Pohyb jen v reakci na ruku (hover, stisk, odesílání), aby se při překreslení nic nepřehrávalo znovu. */
 .page.inbox { --spring: cubic-bezier(.2, .8, .2, 1); --flat: color-mix(in srgb, var(--ink) 5%, transparent); --flat-2: color-mix(in srgb, var(--ink) 9%, transparent); }
-[data-theme="dark"] .page.inbox { --ink-3: #A0A0A8; } /* malý šedý text: kontrast 6,6 : 1 */
 
 /* hlavička stránky */
 .inbox .in-head h1 { font-size: 30px; }
@@ -23,7 +22,6 @@ body:has(.page.inbox) .profit-pill { display: none; } /* podíl patří do Finan
 .inbox .seg { background: var(--flat); border-radius: 12px; }
 .inbox .seg button { font-weight: 600; }
 .page.inbox .seg button[aria-pressed="true"] { background: var(--sheet); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
-[data-theme="dark"] .page.inbox .seg button[aria-pressed="true"] { background: var(--line-2); box-shadow: none; }
 .inbox .seg-new { display: none; } /* nepřečtené ukazuje tečka u konverzace */
 .in-find { display: flex; align-items: center; gap: 4px; flex: none; }
 .in-find .search { flex: 1 1 auto; }
@@ -157,13 +155,7 @@ body:has(.page.inbox) .profit-pill { display: none; } /* podíl patří do Finan
 @media (prefers-reduced-motion: reduce) { .page.inbox *, .page.inbox *::after { transition: none !important; animation: none !important; } }
 
 /* levé menu: aktivní stránka klidně, bez pruhu; počty bez plné oranžové; tenký posuvník */
-.rail { scrollbar-width: thin; scrollbar-color: transparent transparent; border-right-color: transparent; }
-.rail:hover { scrollbar-color: var(--line-2) transparent; }
-.rail .nav-item[aria-current="page"] { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-.rail .nav-item[aria-current="page"]::before { display: none; }
-.rail .nav-item[aria-current="page"] .nav-count, .rail .nav-count { background: none; box-shadow: none; color: var(--ink-3); }
-.rail .nav-item[aria-current="page"] .nav-count { color: var(--ink); }
-.rail .search-btn { border-color: transparent; background: color-mix(in srgb, var(--ink) 5%, transparent); }
+
 /* pokyn pro Tužku má vlastní řádek, odeslat zůstane celé pod ním */
 .page.inbox .conv-side .composer-foot:has(.tz-bar .input) { flex-wrap: wrap; }
 .page.inbox .conv-side .composer-foot .tz-bar:has(.input) { flex: 1 1 calc(100% - 60px); }
@@ -185,24 +177,15 @@ body:has(.page.inbox) .profit-pill { display: none; } /* podíl patří do Finan
 .inbox .conv-sep { margin-top: -8px; }
 
 /* ---------- levé menu: kulatější, víc vzduchu, méně používané stránky schované pod „Další“ ---------- */
-.rail .nav-item { border-radius: 12px; min-height: 40px; }
-.rail .nav-more .nav-fold-btn { margin-top: 6px; }
-.rail .brand-rail { padding-bottom: 2px; }
 
 /* připomínka z menu + pruh zkušební verze */
-.rail .nav-foot { margin-top: auto; padding-top: 10px; }
-.rail .nav-napad { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; color: var(--ink-3); font: inherit; }
-.rail .nav-napad:hover { color: var(--ink); }
+
 .dialog.napad { width: min(460px, calc(100vw - 32px)); }
 .dialog.napad .napad-text { width: 100%; min-height: 110px; resize: vertical; border-radius: 16px; padding: 12px 14px; font-size: 16px; }
 .nahled-pruh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 14px; padding: 10px 14px; border-radius: 14px; background: color-mix(in srgb, var(--brand, #EA653F) 14%, transparent); color: var(--ink); font-size: 13.5px; }
 .nahled-pruh .link { margin-left: auto; }
-.rail .nav-foot { position: sticky; bottom: 0; background: var(--paper); padding-bottom: 6px; }
 
 /* menu 24. 12.: kompaktní řádky, malé nadpisy skupin */
-.rail { gap: 14px; }
-.rail .nav-item { min-height: 36px; height: 36px; }
-.rail .nav-group > .nav-label:not(.nav-fold-btn) { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); padding: 0 12px 4px; }
 
 /* záložky sloučených stránek (Výroba: Kontrola · Tisk · Zásilky; Ohlasy: Recenze · Videa · Zeď) */
 .page-tabs { display: inline-flex; gap: 2px; padding: 4px; margin: 0 0 16px; border-radius: 14px; background: color-mix(in srgb, var(--ink) 5%, transparent); max-width: 100%; overflow-x: auto; scrollbar-width: none; }

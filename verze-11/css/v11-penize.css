@@ -69,7 +69,7 @@
 }
 @container page (max-width: 340px) { /* telefony pod 360 px: sloupec Zisk se musí vejít bez posouvání */
   .fin-u { display: none; }
-  .finance .fin-table { font-size: var(--fs-13); }
+  .finance .fin-table { font-size: 13px; }
   .finance .fin-table :is(th, td) { padding-inline: 2px; }
 }
 /* Kapitál týmu a graf zisku na telefonu: název výdaje pod částku, dřív se přes sebe překrývaly. */

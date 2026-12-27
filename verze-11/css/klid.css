@@ -2,7 +2,6 @@
    Stejná pravidla jako Inbox: plochy odděluje odstín a vzduch, ne rámeček a stín; oranžová jen hlavní akce;
    pohyb jen pod rukou (stisk, hover). Funkce se nemění, jen vzhled společných prvků. */
 .main, .layer, #layer { --flat: color-mix(in srgb, var(--ink) 5%, transparent); --flat-2: color-mix(in srgb, var(--ink) 9%, transparent); --spring: cubic-bezier(.2, .8, .2, 1); }
-[data-theme="dark"] .main { --ink-3: #A0A0A8; }
 
 /* hlavička stránky: nadpis, jedna věta, tiché vedlejší akce */
 .main .page-head h1 { letter-spacing: -.02em; }
@@ -24,7 +23,6 @@
 .main .seg { background: var(--flat); border-radius: 12px; }
 .main .seg button { font-weight: 600; }
 .main .seg button[aria-pressed="true"] { box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
-[data-theme="dark"] .main .seg button[aria-pressed="true"] { background: var(--line-2); box-shadow: none; }
 .main .chip { transition: background var(--t) var(--ease), color var(--t) var(--ease), transform 220ms var(--spring); }
 .main .chip:not([aria-pressed="true"]) { border-color: transparent; background: var(--flat); }
 .main .chip:not([aria-pressed="true"]):hover { background: var(--flat-2); }

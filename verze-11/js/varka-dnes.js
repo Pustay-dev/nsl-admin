@@ -371,6 +371,16 @@ function mails(o) {
   return `<section class="vd-box" data-el="zprava-zakaznika"><h3>${icon('chat', 16)}Zákazník píše${ms.length > 1 ? ` (${ms.length})` : ''}</h3><div class="vd-text" tabindex="0" data-scroll="vd-m-${esc(o.order)}">${ms.map(m => { const v = mail(m); return `<p class="tiny muted">${esc(tShort(m.at))} · ${m.status === 'answered' ? 'odpovězeno' : '<b class="txt-warn">bez odpovědi</b>'}</p><p>${txt(v.text)}</p>${v.st === 'ok' ? '' : `<p class="small" role="status"><b class="txt-warn">Tohle je jen začátek dopisu.</b> ${v.st === 'err' ? '<button type="button" class="vd-r" data-act="vd-mail">Zkusit znovu</button>' : 'Zbytek se načítá…'}</p>`}`; }).join('')}</div></section>`;
 }
 
+// Tužka, kroky a odkazy k objednávce: stejné v Kontrole i v Práci po jedné.
+const vice = (o, ms = o.mails || [], t = (D.tz[o.order] ||= { note: '', busy: false, kroky: [], text: '' })) => `<div class="vd-more">
+        ${t.text || t.busy ? `<section class="vd-box is-tz" aria-live="polite"><h3>${icon('spark', 16)}Tužka</h3>${t.busy ? '<p class="muted small vd-think">Dívá se na objednávku…</p>' : `<div class="vd-text" tabindex="0" data-scroll="vd-t-${esc(o.order)}-${t.text.length}">${rich(t.text)}</div>`}</section>` : ''}
+        ${t.kroky.length ? `<ul class="vd-steps">${t.kroky.map((p, k) => `<li><div class="grow"><b>${esc(KROK[p.typ] || p.typ)}</b>${p.popis ? `<div class="vd-text small muted" data-scroll="vd-s-${esc(o.order)}-${k}">${rich(p.popis)}</div>` : ''}${p.error ? `<p class="small txt-bad">${esc(p.error)}</p>` : ''}</div>
+          ${p.state === 'done' ? `<span class="vd-pill ok">${p.beze_zmeny ? 'Už bylo hotové' : 'Hotovo'}</span>` : `<button type="button" class="vd-r go" data-act="vd-step" data-arg="${esc(o.order)}:${k}" ${p.state === 'busy' ? 'disabled aria-busy="true"' : ''}>${p.state === 'busy' ? 'Provádím…' : 'Provést'}</button>`}</li>`).join('')}</ul>` : ''}
+        <div class="vd-ask"><textarea class="vd-note" rows="2" data-input="vd-note" data-arg="${esc(o.order)}" data-k="vd-note-${esc(o.order)}" maxlength="600" aria-label="Napište Tužce" placeholder="Napište Tužce, co s objednávkou…">${esc(t.note)}</textarea>
+          <button type="button" class="vd-r" data-act="vd-tz" data-arg="${esc(o.order)}" ${t.busy ? 'disabled aria-busy="true"' : ''}>${icon('spark', 16)}${t.busy ? 'Přemýšlí…' : t.kroky.length || t.text ? 'Zeptat se znovu' : 'Zeptat se Tužky'}</button></div>
+        <nav class="vd-links">${ms.length ? `<a href="#/inbox/${esc(ms[ms.length - 1].id)}">${icon('mail', 16)}Odpovědět zákazníkovi</a>` : ''}
+          <a href="#/objednavky/${esc(String(o.name || '').replace('#', ''))}">${icon('box', 16)}Otevřít objednávku</a></nav></div>`;
+
 function focus(o) {
   D.cur = null;
   if (!o) { const w = (D.d.orders || []).filter(x => !isClean(x) && !inBatch(x)).length;
@@ -400,14 +410,7 @@ function focus(o) {
         ${split(o) ? `<section class="vd-new"><p><b>Původní portréty už odešly.</b> ${count(waiting(o).length, 'zbylý portrét potřebuje', 'zbylé portréty potřebují', 'zbylých portrétů potřebuje')} vlastní objednávku.</p>
           <button type="button" class="vd-r go" data-act="vd-new" data-arg="${esc(o.order)}" ${D.newBusy ? 'disabled aria-busy="true"' : ''}>${icon('plus', 16)}${D.newBusy ? 'Zakládám…' : 'Založit novou objednávku'}</button></section>` : ''}
         ${it ? decision(o, it) : ''}
-        <div class="vd-more">
-        ${t.text || t.busy ? `<section class="vd-box is-tz" aria-live="polite"><h3>${icon('spark', 16)}Tužka</h3>${t.busy ? '<p class="muted small vd-think">Dívá se na objednávku…</p>' : `<div class="vd-text" tabindex="0" data-scroll="vd-t-${esc(o.order)}-${t.text.length}">${rich(t.text)}</div>`}</section>` : ''}
-        ${t.kroky.length ? `<ul class="vd-steps">${t.kroky.map((p, k) => `<li><div class="grow"><b>${esc(KROK[p.typ] || p.typ)}</b>${p.popis ? `<div class="vd-text small muted" data-scroll="vd-s-${esc(o.order)}-${k}">${rich(p.popis)}</div>` : ''}${p.error ? `<p class="small txt-bad">${esc(p.error)}</p>` : ''}</div>
-          ${p.state === 'done' ? `<span class="vd-pill ok">${p.beze_zmeny ? 'Už bylo hotové' : 'Hotovo'}</span>` : `<button type="button" class="vd-r go" data-act="vd-step" data-arg="${esc(o.order)}:${k}" ${p.state === 'busy' ? 'disabled aria-busy="true"' : ''}>${p.state === 'busy' ? 'Provádím…' : 'Provést'}</button>`}</li>`).join('')}</ul>` : ''}
-        <div class="vd-ask"><textarea class="vd-note" rows="2" data-input="vd-note" data-arg="${esc(o.order)}" data-k="vd-note-${esc(o.order)}" maxlength="600" aria-label="Napište Tužce" placeholder="Napište Tužce, co s objednávkou…">${esc(t.note)}</textarea>
-          <button type="button" class="vd-r" data-act="vd-tz" data-arg="${esc(o.order)}" ${t.busy ? 'disabled aria-busy="true"' : ''}>${icon('spark', 16)}${t.busy ? 'Přemýšlí…' : t.kroky.length || t.text ? 'Zeptat se znovu' : 'Zeptat se Tužky'}</button></div>
-        <nav class="vd-links">${ms.length ? `<a href="#/inbox/${esc(ms[ms.length - 1].id)}">${icon('mail', 16)}Odpovědět zákazníkovi</a>` : ''}
-          <a href="#/objednavky/${esc(String(o.name || '').replace('#', ''))}">${icon('box', 16)}Otevřít objednávku</a></nav></div>
+        ${vice(o, ms, t)}
       </div>
     </div></section>`;
 }
@@ -451,12 +454,49 @@ async function zoom(id, step = false) {
 const stale = () => D.st === 'error' ? Date.now() - D.at > 30_000 // refresh failed: keep showing cached data, retry in 30 s
   : D.st === 'ok' && Date.now() - D.at > ((D.d?.sending?.queued || D.d?.sending?.leased) ? 20_000 : 60_000);
 // Idle screen: unchanged data elsewhere means no re-render, so poll on a timer while the batch is on screen and the tab is visible.
-setInterval(() => { if (stale() && document.visibilityState === 'visible' && document.querySelector('.vd-hero')) { D.at = Date.now(); load(); } }, 5_000);
+setInterval(() => { if (stale() && document.visibilityState === 'visible' && document.querySelector('.vd-hero,.ukol,.uk-start')) { D.at = Date.now(); load(); } }, 5_000);
+
+const ozij = () => { if (D.st === 'idle') queueMicrotask(load); else if (stale()) { D.at = Date.now(); queueMicrotask(load); } };
+
+// ---------- jeden portrét jako úkol v Práci (js/screens/prace.js) ----------
+// Stejná data, tlačítka a pojistky jako v Kontrole, jen na celou obrazovku a bez seznamu.
+export function fronta(zive = true) { // objednávky, o kterých jde rozhodnout; pak úpravy, které odejdou samy a nikdo je ještě neviděl
+  if (!available()) return null;
+  if (zive) ozij();
+  return D.d ? [...(D.d.orders || []).filter(decidable), ...wishes()].map(o => ({ order: o.order, name: o.name })) : { nacitam: D.st !== 'error', chyba: D.err };
+}
+export const obnovChyba = () => (D.d && D.st === 'error' ? D.err : '');
+export const otevrena = () => D.open;
+export const stavVarky = () => { const os = D.d?.orders || []; return { auto: autoOn(), samy: os.filter(inBatch).length, chybi: os.filter(o => !isClean(o) && !decidable(o) && !inBatch(o)).length, vydano: D.last }; };
+export const obrazky = (n = 6) => { const os = D.d?.orders || []; return [...os.filter(decidable), ...os.filter(o => !decidable(o))].flatMap(o => waiting(o).slice(0, 1)).slice(0, n + 4).map(i => thumb(i.id)).filter(Boolean).slice(0, n); };
+export function ukol(k, jinak) {
+  const o = find(k); if (!o) return null;
+  if (D.open !== k) { D.open = k; D.pick = null; D.ret = null; }
+  const it = curItem(o); if (!it) return null;
+  if (D.ret && !D.ret.busy && D.ret.id !== it.id) D.ret = null;
+  D.done = false; D.cur = { order: o.order, key: keyOf(it) };
+  const all = need(o), at = all.findIndex(i => i.id === it.id), alt = `Portrét ${o.name}`, s = stage(it, alt), note = chce(it) ? '' : noteOf(it), W = isClean(o) ? [] : why(o);
+  const hint = D.hint === keyOf(it) ? 'Prohlédni si celý portrét a ťukni znovu.' : '';
+  const msg = s.p.st === 'none' ? 'Tiskový soubor ještě není, tohle je náhled zákazníka.' : s.p.st === 'err' ? 'Tiskový soubor se nenačetl, tohle je náhled zákazníka.' : s.p.st === 'load' ? 'Načítám tiskový soubor…' : hint;
+  return { order: o.order, name: o.name, html: `<div class="ram vlevo"><button type="button" class="vd-f-img" data-act="vd-zoom" data-arg="${esc(it.id)}" data-k="vd-img" data-vd-big="${esc(keyOf(it))}" title="Otevřít přes celou obrazovku" aria-label="${esc(alt)}, zvětšit">${s.html}</button>
+      ${msg ? `<p class="uk-msg small" role="status">${msg}${s.p.st === 'err' ? ' <button type="button" class="link" data-act="vd-retry">Zkusit znovu</button>' : ''}</p>` : ''}</div>
+    <div class="vec">${strip()}
+      <div><h2>${isClean(o) ? 'Sedí úprava podle přání?' : all.length > 1 ? `Portrét ${at + 1} z${NB}${all.length}. Pustit do tisku?` : 'Pustit do tisku?'}</h2><p class="slabe">${[esc(o.customer || ''), `<a class="link" href="#/objednavky/${esc(String(o.name || '').replace('#', ''))}">${esc(o.name)}</a>`, esc(size(it)), code(it) ? 'kód ' + esc(code(it)) : ''].filter(Boolean).join(', ')}</p></div>
+      ${all.length > 1 ? `<div class="vd-f-strip">${all.map(i => `<button type="button" class="vd-f-th ${i.id === it.id ? 'is-on' : ''} ${D.seen.has(keyOf(i)) ? 'is-seen' : ''}" data-act="vd-pick" data-order="${esc(o.order)}" data-arg="${esc(i.id)}" data-k="vd-p-${esc(i.id)}" ${i.id === it.id ? 'aria-current="true"' : ''} aria-label="Portrét ${esc(code(i))}">${img(i.id, 'vd-mini')}</button>`).join('')}</div>` : ''}
+      ${D.fail[o.order] ? `<p class="uk-pozor" role="alert">${icon('alert', 20)}<span>${esc(D.fail[o.order])}</span></p>` : ''}
+      ${chce(it) ? '<p class="uk-pozor">Načítám přání zákazníka… <button type="button" class="link" data-act="vd-wish">Zkusit znovu</button></p>' : ''}
+      ${note ? `<div class="prani" data-el="uprava-zakaznika"><small>Zákazník si přál</small><div class="vd-text" tabindex="0" data-scroll="vd-w-${esc(it.id)}">${txt(note)}</div>${s.p.st === 'ok' && thumb(it.id) ? `<button type="button" class="link" data-act="vd-before" data-arg="${esc(it.id)}">Ukázat, jak vypadal předtím</button>` : ''}</div>` : ''}
+      ${mails(o)}
+      ${W.length ? `<ul class="uk-proc" data-el="proc-neodejde" aria-label="Proč neodejde sama">${W.map(x => `<li>${icon('alert', 18)}<span>${esc(x)}</span></li>`).join('')}</ul>` : ''}
+      <p><button type="button" class="link" data-act="pr-jinak" data-k="pr-vic" aria-expanded="${!!jinak}">${jinak ? 'Míň možností' : 'Zeptat se Tužky a další možnosti'}</button></p>
+      ${jinak ? vice(o) : ''}</div>
+    <div class="akce vpravo">${decision(o, it).replace('<kbd>A</kbd>', '<kbd>2</kbd>').replace('<kbd>R</kbd>', '<kbd>1</kbd>')}</div>` };
+}
+export const vraci = () => !!D.ret;
 
 export function render() {
   if (!available()) return '';
-  if (D.st === 'idle') queueMicrotask(load);
-  else if (stale()) { D.at = Date.now(); queueMicrotask(load); }
+  ozij();
   if (!D.d) return D.st === 'error' ? `<section class="vd-hero"><div class="grow muted">${esc(D.err)}</div><button type="button" class="vd-r" data-act="vd-reload">Zkusit znovu</button></section>` : '<section class="vd-hero"><div class="skeleton sk-block"></div></section>';
   const os = D.d.orders || [], clean = os.filter(isClean), ex = os.filter(o => !isClean(o));
   const warn = D.st === 'error' ? `<p class="warn-t small vd-stale">${icon('alert', 14)} Obnova se nepovedla (${esc(D.err)}), ukazuji data z ${kdy(D.okAt || D.at)}. Zkusím to znovu za chvíli.</p>` : '';
@@ -619,7 +659,7 @@ document.addEventListener('touchend', e => { clearTimeout(lp.t); if (lp.fired &&
 document.addEventListener('click', e => { if (lp.fired && e.target.closest?.('.vd-grid')) { lp.fired = false; e.stopPropagation(); e.preventDefault(); } }, true);
 function reveal(always, what = '#vd-focus') { if (!always && !narrow()) return; setTimeout(() => document.querySelector(what)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }), 30); }
 // Vidí člověk aspoň většinu obrazu? Na telefonu ho zespodu kryjí tlačítka a lišta.
-const lista = () => (innerWidth <= 640 ? 56 : 0); // horní lišta je jen na úzkém telefonu, na šířku je menu vlevo
+const lista = () => (innerWidth <= 640 && !document.querySelector('.ukol') ? 56 : 0); // horní lišta je jen na úzkém telefonu, na šířku je menu vlevo
 const okno = () => ({ top: lista(), bar: Math.min(innerHeight, narrow() ? document.querySelector('.vd-acts2')?.getBoundingClientRect().top ?? innerHeight : innerHeight) });
 function inView() {
   const r = document.querySelector('[data-vd-big]')?.getBoundingClientRect(); if (!r) return false;

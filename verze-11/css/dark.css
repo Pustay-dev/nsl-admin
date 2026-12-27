@@ -33,8 +33,7 @@
 }
 
 /* Na akcentu (oranžová) tmavý text, je čitelnější než bílý. */
-[data-theme="dark"] .btn-primary, [data-theme="dark"] .check input:checked + .box, [data-theme="dark"] .nav-item[aria-current="page"] .nav-count,
-[data-theme="dark"] .tab .nav-count, [data-theme="dark"] .fin-kpi.is-accent, [data-theme="dark"] .seg-new, [data-theme="dark"] .vd-send,
+[data-theme="dark"] .btn-primary, [data-theme="dark"] .check input:checked + .box, [data-theme="dark"] .fin-kpi.is-accent, [data-theme="dark"] .seg-new, [data-theme="dark"] .vd-send,
 [data-theme="dark"] .vd-r.go { color: var(--on-accent); }
 [data-theme="dark"] .btn-primary { box-shadow: 0 8px 18px -8px rgb(234 101 63 / .45); }
 [data-theme="dark"] .btn-primary kbd { background: rgb(0 0 0 / .12); border-color: rgb(0 0 0 / .2); color: var(--on-accent); }
