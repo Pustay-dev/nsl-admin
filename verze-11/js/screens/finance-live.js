@@ -43,6 +43,8 @@ function rangeOf(s) {
   return { from, to, label, prev };
 }
 const inRange = (rows, a, b) => rows.filter(x => x.key >= a && x.key <= b);
+// Jakub 29. 12.: kolik zbývá doplatit KvikTisku = všechno, co tiskli (do 17. 12.), podle cen z jejich faktury, minus co už dostali. Celková částka, nezávisí na zvoleném období.
+const zbyvaKt = s => (s.kviktisk?.remaining != null ? `Zbývá doplatit KvikTisku <b>${kc(s.kviktisk.remaining)}</b>` : 'podle ceníku + doprava');
 const T = iso => (iso ? Date.parse(iso) : 0);
 const n = v => Number(v) || 0;
 
@@ -165,7 +167,8 @@ function sources(s, rows) {
       : line(s.vat_rate != null ? null : !s.payments_error, 'Tržby: Shopify platby', `${s.sales_error ? 'Report Shopify zatím nejde, proto počítáme z plateb. ' : ''}${s.payments_error ? 'Stažení plateb selhalo, čísla nemusí být úplná.' : `Staženo ${kdy(s.payments_last_success)}. Vratky zvlášť podle dne vrácení${s.vat_rate ? ', bez DPH' : ''}.`}`)}
     ${s.vat_rate != null ? line(s.fees_error ? false : true, 'Poplatky Shopify Payments', s.fees_error ? 'Poplatky se nepodařilo načíst, zisk je proto nadsazený.' : 'Odečtené podle dne transakce (ve sloupci Ostatní)' + (s.service_vat_rate ? `, připočítaná DPH ${pct(s.service_vat_rate * 100)}.` : '.')) : ''}
     ${line(miss ? false : manual ? null : true, 'Reklama: Meta', `${s.meta_synced_at ? 'Data z API naposledy ' + ago(T(s.meta_synced_at)) + '.' : 'API zatím nic nedodalo.'}${manual ? ` ${count(manual, 'den', 'dny', 'dní')} z${NB}ručního zápisu.` : ''}${miss ? ` <b class="bad-t">${count(miss, 'den', 'dny', 'dní')} bez útraty</b>, zisk je proto nadsazený.` : ''} ${s.service_vat_rate ? `Připočítaná DPH ${pct(s.service_vat_rate * 100)}, Meta ji v útratě neukazuje. ` : ''}TikTok zatím není napojený.`)}
-    ${line(noPrice ? false : true, 'Tisk a doprava: ceník KvikTisku', `${noPrice ? `<b class="bad-t">${count(noPrice, 'kus nemá', 'kusy nemají', 'kusů nemá')} v ceníku cenu</b>, zisk je proto nadsazený. ` : ''}Odhad podle ceníku × kusy + doprava ${kc(n(s.settings?.delivery_czk))} na objednávku. Faktury se zatím nepárují. DPH nepřičítáme, ceny KvikTisku bereme jako konečné.`)}
+    ${line(noPrice ? false : true, 'Tisk a doprava: ceník KvikTisku', `${noPrice ? `<b class="bad-t">${count(noPrice, 'kus nemá', 'kusy nemají', 'kusů nemá')} v ceníku cenu</b>, zisk je proto nadsazený. ` : ''}Odhad podle ceníku × kusy + doprava ${kc(n(s.settings?.delivery_czk))} na objednávku, KvikTisk i${NB}MGE. Faktury se zatím nepárují. DPH nepřičítáme, ceny KvikTisku bereme jako konečné.`)}
+    ${s.kviktisk?.remaining != null ? line(!s.kviktisk.unpriced, 'Zbývá doplatit KvikTisku', `${num(s.kviktisk.orders)} objednávek a ${num(s.kviktisk.pieces)} obrazů z${NB}KvikTisku podle cen z${NB}jejich faktury i s${NB}dopravou: ${kc(s.kviktisk.total)}. Odečteno: ${(s.kviktisk.payments || []).map(p => `${esc(p.what)} ${kc(n(p.amount))}`).join(', ')}. Zbývá <b>${kc(s.kviktisk.remaining)}</b>. Objednávky z${NB}MGE tu nejsou.`) : ''}
     ${line(null, 'AI: OpenAI', `Odhad ${String(n(s.settings?.cost_per_generation_usd)).replace('.', ',')}${NB}$ za generaci × kurz ${String(n(s.settings?.usd_czk)).replace('.', ',')}, ne skutečná faktura.${s.service_vat_rate ? ` Připočítaná DPH ${pct(s.service_vat_rate * 100)}.` : ''}`)}
     ${s.sk_vat_rate ? line(true, 'DPH ze slovenských tržeb', `Zákazník ji zaplatil v ceně, proto ji ze zisku odečítáme: ${pct(s.sk_vat_rate * 100)}, z ceny 1${NB}000${NB}Kč je to ${kc(1000 * s.sk_vat_rate / (1 + s.sk_vat_rate))}. Podle země doručení, po vratkách.`) : ''}
     ${line(null, 'Firemní výdaje', 'Odečítají se ze zisku v den platby. Server sám nic nepřidává: předplatná (Shopify, Supabase, Claude…), daně a právo tu jsou jen, když je někdo zapíše.')}
@@ -218,7 +221,7 @@ export default {
         ${tile('fin-vratky', 'Vratky', minus(t.refunds), t.pending ? `<span class="warn-t">dalších ${kc(t.pending)} Shopify teprve vrací</span>` : `podle dne vrácení${t.sales ? ` · ${pct((t.refunds / t.sales) * 100)} z tržeb` : ''}`, '', delta('refunds', -1))}
         ${tile('fin-reklama', 'Reklama', pending && rows.length === 1 ? 'zatím není' : miss === rows.length ? 'chybí' : kc(t.ads), miss ? `<span class="warn-t">${count(miss, 'den', 'dny', 'dní')} chybí</span>` : pending ? `za dnešek zatím nepřišla` : per(t.ads) + (sDph(s) ? ', ' + sDph(s) : ''), '', delta('ads', -1))}
         ${tile('fin-ai', 'AI generování', kc(t.ai), `${per(t.ai)} · odhad${sDph(s) ? ' ' + sDph(s) : ''}`, '', delta('ai', -1))}
-        ${tile('fin-vyroba', 'Tisk a doprava', kc(t.prod), t.noPrice ? `<span class="warn-t">${count(t.noPrice, 'kus', 'kusy', 'kusů')} bez ceny v ceníku</span>` : 'ceník KvikTisku + doprava', '', delta('prod', -1))}
+        ${tile('fin-vyroba', 'Tisk a doprava', kc(t.prod), t.noPrice ? `<span class="warn-t">${count(t.noPrice, 'kus', 'kusy', 'kusů')} bez ceny v ceníku</span><br>${zbyvaKt(s)}` : zbyvaKt(s), '', delta('prod', -1))}
         ${tile('fin-dph', 'DPH ze Slovenska', kc(t.vatSk), t.salesSk ? `${s.sk_vat_rate ? pct(s.sk_vat_rate * 100) + ' v ceně, ' : ''}slovenské tržby ${kc(t.salesSk)}` : 'žádné slovenské tržby', '', delta('vatSk', -1))}
         ${tile('fin-vydaje', 'Firemní výdaje', kc(t.company), t.company ? 'daně, právo, předplatná…' : 'v tomhle období žádné', '', delta('company', -1))}
         ${tile('fin-marze', 'Zisk po nákladech', signed(t.margin), `${t.sales ? `${pct(mPct)} z tržeb${s.vat_rate ? ' bez DPH' : ''}` : 'bez tržeb'}${t.other ? ` · poplatky a ostatní ${kc(t.other)}` : ''}`, 'is-accent', delta('margin'))}
