@@ -353,15 +353,19 @@ tr.flash td { animation: flash 1.6s var(--ease); }
 }
 
 /* ================= Finance ================= */
-.fin-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--gap); }
+.fin-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
 .fin-kpi { padding: var(--s-5); }
 .fin-kpi .kpi-value { margin-top: var(--s-2); font-size: clamp(22px, 2vw, 28px); }
 .fin-kpi .kpi-sub { white-space: normal; }
 .fin-kpi.is-accent { background: var(--lilac-600); color: #fff; }
 .fin-kpi.is-accent .kpi-label, .fin-kpi.is-accent .kpi-sub { color: rgb(255 255 255 / .82); }
 /* narrower: 3×2, on a phone 2×3 (sales and refunds side by side on top) */
-@container page (max-width: 1240px) { .fin-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@container page (max-width: 560px) { .fin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container page (max-width: 760px) { .fin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fin-exp .cap-entries { padding: 0; margin-top: var(--s-3); }
+@container page (max-width: 560px) {
+  .fin-exp .cap-entry { flex-wrap: wrap; } .fin-exp .cap-entry > .grow { flex: 1 0 calc(100% - 60px); overflow-wrap: anywhere; } .fin-exp .cap-entry > b { margin-left: 52px; }
+  .fin-exp .cap-tools { margin-left: auto; } .fin-exp :is(.cap-tools, .cap-form, .cap-add) .btn, .fin-exp .btn.cap-add { min-height: 44px; min-width: 44px; }
+}
 /* phone: day, orders, sales and refunds fit without scrolling the table */
 @container page (max-width: 560px) { .finance .table { font-size: var(--fs-13); } .finance .table :is(th, td) { padding-inline: 5px; } .finance .table .is-today .badge { display: none; } .finance .card-head { flex-wrap: wrap; } .finance .card-head .meta { white-space: normal; margin-left: 0; } }
 .chart { position: relative; padding: var(--s-2) 0 0 52px; }

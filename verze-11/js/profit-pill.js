@@ -21,7 +21,7 @@ export function profitPill() {
   const share = pay?.status === 'ok' && pay.data?.share != null ? Number(pay.data.share) : profit / MEMBERS;
   const miss = rows.some(x => x.adsMissing);
   const db = pay?.status === 'ok' && pay.data?.tax != null, pre = db ? Number(pay.data.profit || 0) : profit, tax = db ? Number(pay.data.tax || 0) : 0;
-  const tip = `Čtvrtina zisku od ${dateShort(Date.parse(r.data.from + 'T12:00:00'))} (zisk ${kc(pre)}${exp ? ' − naše výdaje ' + kc(exp) : ''}${tax ? ` − DPH ${Math.round(Number(pay.data.tax_rate || 0) * 100)} % ze zisku ${kc(tax)}` : ''}, děleno ${MEMBERS}).${miss ? ' Chybí část útraty za reklamu, skutečně je méně.' : ''} Obnovuje se po 5 minutách, na stránce Peníze po minutě.`;
+  const tip = `Čtvrtina zisku od ${dateShort(Date.parse(r.data.from + 'T12:00:00'))} (zisk ${kc(pre)}${exp ? ' − firemní výdaje ' + kc(exp) : ''}${tax ? ` − DPH ${Math.round(Number(pay.data.tax_rate || 0) * 100)} % ze zisku ${kc(tax)}` : ''}, děleno ${MEMBERS}).${miss ? ' Chybí část útraty za reklamu, skutečně je méně.' : ''} Obnovuje se po 5 minutách, na stránce Peníze po minutě.`;
   return `<a class="profit-pill ${share < 0 ? 'is-neg' : ''}" href="#/finance" data-el="profit-tracker" title="${esc(tip)}" aria-label="${esc('Podíl na člena: ' + kc(share) + '. ' + tip)}">
     <span class="pp-label">Podíl na člena</span><span class="pp-value tnum">${flap('pill-share', kc(share))}${miss ? `<sup>${NB}*</sup>` : ''}</span></a>`;
 }

@@ -1,6 +1,6 @@
 // Kapitál týmu (Dnes, vedle focusu): výdaje, které členové zaplatili ze svého. Jednotlivé záznamy (datum, částka, název),
 // součet za člena, seznam se dá u každého člena rozbalit. Každý přidává, upravuje a maže jen své záznamy, vidí všichni.
-// Mimo výpočet zisku. Data: RPC admin_capital_entries / admin_capital_entry_save / admin_capital_entry_void (guarded).
+// Výdaje (kind expense) snižují zisk v den platby (Jakub 29. 12.), kapitál do zisku nevstupuje. Data: RPC admin_capital_entries / admin_capital_entry_save / admin_capital_entry_void (guarded).
 import { ui, set, toast, confirm } from '../ui.js';
 import { esc, kc, pct, dayKey, dateShort, NB } from '../format.js';
 import { icon } from '../icons.js';
@@ -36,7 +36,7 @@ function entryForm(r, x, company = false) { // x = záznam k úpravě, jinak nov
   return `<form class="cap-form" data-submit="cap-save" data-el="kapital-formular"${x ? ` data-id="${esc(x.id)}"` : ''}${company ? ' data-company="1"' : ''}>
       ${r.has_name || company ? '' : `<input class="input cap-full" name="name" data-k="cap-name" maxlength="40" placeholder="Vaše jméno" aria-label="Vaše jméno" value="${val('name', '')}" required>`}
       ${company ? '' : `<select class="input cap-full" name="kind" data-k="cap-kind" aria-label="Druh záznamu">${['capital', 'expense'].map(k => `<option value="${k}" ${val('kind', d.kind || kindOf(x)) === k ? 'selected' : ''}>${k === 'capital' ? 'Kapitál (vložené peníze)' : 'Výdaj firmy (zaplaceno ze svého)'}</option>`).join('')}</select>`}
-      <input class="input cap-full" name="title" data-k="cap-title" maxlength="120" placeholder="Za co (např. Meta reklama)" aria-label="Název výdaje" value="${val('title', x?.title || '')}" required>
+      <input class="input cap-full" name="title" data-k="cap-title" maxlength="120" placeholder="${company ? 'Za co (např. účetní, právník)' : 'Za co (např. Meta reklama)'}" aria-label="Název výdaje" value="${val('title', x?.title || '')}" required>
       <input class="input tnum" name="amount" data-k="cap-amount" inputmode="decimal" placeholder="Částka Kč" aria-label="Částka (Kč)" value="${val('amount', x ? String(x.amount).replace('.', ',') : '')}" required>
       <input class="input" type="date" name="date" data-k="cap-date" aria-label="Datum" value="${val('date', x?.date || today)}" max="${today}" required>
       <div class="row cap-full"><button class="btn btn-primary btn-sm" ${saving ? 'disabled aria-busy="true"' : ''}>${icon('check', 16)}${x ? 'Uložit změnu' : 'Přidat záznam'}</button>
@@ -86,6 +86,25 @@ export function capitalCard() {
   </section>`;
 }
 
+// Firemní výdaje na stránce Peníze (Jakub 29. 12.): tytéž záznamy jako výdaje v Kapitálu týmu, jen pohromadě a s jedním tlačítkem.
+export function expensesCard() {
+  if (!data.capitalEntries) return '';
+  const r = use('capital', () => data.capitalEntries()), d = r.data, ed = ui.f.capEdit;
+  const card = (meta, body) => `<section class="card fin-exp" aria-labelledby="h-exp" data-el="firemni-vydaje"><div class="card-head"><h2 id="h-exp">Firemní výdaje</h2><span class="meta">${meta}</span></div>${body}</section>`;
+  if (r.status === 'loading') return card('načítám…', '');
+  if (r.status === 'error' || !d) return card('', '<p class="muted small">Výdaje se nepodařilo načíst. Zkusíme to znovu za chvíli.</p>');
+  const list = (d.members || []).flatMap(m => (m.entries || []).filter(x => kindOf(x) === 'expense').map(x => ({ x, m }))).sort((a, b) => (a.x.date < b.x.date ? 1 : a.x.date > b.x.date ? -1 : 0));
+  const row = ({ x, m }) => (ed === x.id ? `<li class="cap-entry">${entryForm(d, x, !!m.company)}</li>` : `<li class="cap-entry">
+      <span class="muted tiny tnum cap-date">${dateShort(Date.parse(x.date + 'T12:00:00'))}</span>
+      <span class="grow small">${esc(x.title)}${m.company ? '' : ` <span class="muted tiny">ze svého, ${esc(m.name)}</span>`}</span><b class="tnum small">${kc(x.amount)}</b>
+      ${(m.mine || m.company) && WRITES ? `<span class="cap-tools"><button type="button" class="btn btn-sm btn-quiet" data-act="cap-edit" data-arg="${esc(x.id)}" data-k="exp-ed-${esc(x.id)}" aria-label="Upravit výdaj ${esc(x.title)}">Upravit</button>
+        <button type="button" class="btn btn-icon btn-sm btn-quiet" data-act="cap-void" data-arg="${esc(x.id)}" data-name="${esc(x.title)}" data-amount="${esc(kc(x.amount))}" aria-label="Smazat výdaj ${esc(x.title)}" title="Smazat">${icon('trash', 14)}</button></span>` : ''}
+    </li>`);
+  return card(`celkem <b>${kc(list.reduce((a, { x }) => a + Number(x.amount || 0), 0))}</b>`, `<p class="muted small">Odečítají se ze zisku v den platby. Pište celou částku i s DPH.</p>
+    ${list.length ? `<ul class="cap-entries">${list.map(row).join('')}</ul>` : ''}
+    ${WRITES ? (ed === 'firma' ? entryForm(d, null, true) : `<button type="button" class="btn btn-sm btn-soft cap-add" data-act="cap-new-co" data-k="exp-new">${icon('plus', 16)}Přidat výdaj</button>`) : ''}`);
+}
+
 export const capitalAct = {
   'cap-toggle': el => { const o = open(), k = el.dataset.arg; o[k] = !o[k]; set({}); },
   'cap-new': () => { ui.f.capEdit = 'new'; ui.f.capDraft = {}; set({}); setTimeout(() => document.querySelector('.cap-form [name=name], .cap-form [name=title]')?.focus(), 30); },
@@ -98,7 +117,7 @@ export const capitalAct = {
     saving = true;
     try { await (data.teamEntryVoid || data.capitalEntryVoid)(el.dataset.arg); toast('Záznam smazán', { ico: 'trash' }); }
     catch (e) { toast(why(e), { tone: 'warn', ico: 'alert', ms: 9000 }); }
-    finally { saving = false; reload('capital'); reload('payouts'); }
+    finally { saving = false; reload('capital'); reload('payouts'); reload('finance'); }
   },
   'cap-retry': () => { reload('capital'); toast('Načítám znovu…', { ico: 'refresh', ms: 1800 }); },
   'cap-save': async form => {
@@ -116,6 +135,6 @@ export const capitalAct = {
       ui.f.capEdit = undefined; ui.f.capDraft = {}; toast((id ? 'Záznam upraven' : 'Záznam přidán') + NB + '(' + kc(amount) + ')');
     } catch (e) {
       toast(why(e), { tone: 'warn', ico: 'alert', ms: 9000 }); // rozepsané zůstává ve formuláři
-    } finally { saving = false; reload('capital'); reload('payouts'); }
+    } finally { saving = false; reload('capital'); reload('payouts'); reload('finance'); }
   },
 };

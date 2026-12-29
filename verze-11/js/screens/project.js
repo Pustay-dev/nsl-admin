@@ -26,7 +26,7 @@ export function projectCard() {
   if (fin.status !== 'ok' || !fin.data) return `<section class="card a-project" aria-labelledby="h-proj" data-el="projekt">${head(fin.status === 'error' ? 'nepodařilo se načíst' : 'načítám…')}</section>`;
   const rows = rowsOf(fin.data, 0), sum = k => rows.reduce((a, x) => a + x[k], 0);
   const cap = data.capitalEntries ? use('capital', () => data.capitalEntries()) : null;
-  if (cap && !cap.data && cap.status !== 'error') return `<section class="card a-project" aria-labelledby="h-proj" data-el="projekt">${head('načítám…')}</section>`; // bez našich výdajů by zisk chvíli svítil vyšší, než je
+  if (cap && !cap.data && cap.status !== 'error') return `<section class="card a-project" aria-labelledby="h-proj" data-el="projekt">${head('načítám…')}</section>`; // bez firemních výdajů by zisk chvíli svítil vyšší, než je
   const bezTymu = !!cap && !cap.data, team = cap?.data ? (cap.data?.members || []).reduce((a, m) => a + Number(m.expense || 0), 0) : 0;
   const revenue = sum('sales'), parts = [
     { k: 'refunds', label: 'Vratky', v: sum('refunds') },
@@ -34,19 +34,19 @@ export function projectCard() {
     { k: 'prod', label: 'Tisk a doprava', v: sum('prod') },
     { k: 'ai', label: 'AI', v: sum('ai') },
     { k: 'other', label: 'Poplatky a ostatní', v: sum('other') },
-    { k: 'team', label: 'Naše výdaje', v: team },
+    { k: 'team', label: 'Firemní výdaje', v: team },
   ];
-  // DPH (Jakub 12. 12.) = sazba × zisk po všech nákladech i našich výdajích, nikdy záporná. Stejně jako private.team_share().
-  const rate = Number(fin.data.vat_profit_rate || 0), pre = revenue - parts.reduce((a, p) => a + p.v, 0);
-  parts.push({ k: 'vat', label: 'DPH', v: Math.round(rate * Math.max(pre, 0) * 100) / 100 });
+  // DPH = slovenská DPH (Jakub 29. 12.) + případná sazba × zisk po všech nákladech i firemních výdajích, nikdy záporná. Stejně jako private.team_share().
+  const rate = Number(fin.data.vat_profit_rate || 0), vatSk = sum('vatSk'), pre = revenue - vatSk - parts.reduce((a, p) => a + p.v, 0);
+  parts.push({ k: 'vat', label: 'DPH', v: Math.round((vatSk + rate * Math.max(pre, 0)) * 100) / 100 });
   const shown = parts.filter(p => p.v > 0);
   const profit = revenue - shown.reduce((a, p) => a + p.v, 0), w = v => revenue > 0 ? Math.max(0, Math.min(100, (v / revenue) * 100)).toFixed(2) : 0;
   return `<section class="card a-project" aria-labelledby="h-proj" data-el="projekt">
     ${head(`tržby <b>${flap('pj-revenue', kc(revenue))}</b>`)}
-    <span class="progress proj-bar" role="img" aria-label="${esc(shown.map(p => p.label + ' ' + kc(p.v)).join(', ') + ', ' + (bezTymu ? 'zisk ' : 'zisk po našich výdajích ') + kc(profit))}">${shown.map(p => `<span class="pj-${p.k}" data-css="width:${w(p.v)}%"></span>`).join('')}<span class="pj-profit" data-css="width:${w(Math.max(profit, 0))}%"></span></span>
+    <span class="progress proj-bar" role="img" aria-label="${esc(shown.map(p => p.label + ' ' + kc(p.v)).join(', ') + ', ' + (bezTymu ? 'zisk ' : 'zisk po firemních výdajích ') + kc(profit))}">${shown.map(p => `<span class="pj-${p.k}" data-css="width:${w(p.v)}%"></span>`).join('')}<span class="pj-profit" data-css="width:${w(Math.max(profit, 0))}%"></span></span>
     <ul class="proj-legend">${shown.map(p => `<li><i class="cap-dot pj-${p.k}"></i>${p.label}<b class="tnum">${flap('pj-' + p.k, kc(p.v))}</b><span class="muted tiny tnum">${pct(revenue ? (p.v / revenue) * 100 : 0)}</span></li>`).join('')}
-      <li class="proj-profit"><i class="cap-dot pj-profit"></i>${bezTymu ? 'Zisk' : 'Zisk po našich výdajích'}<b class="tnum">${flap('pj-profit', kc(profit))}</b><span class="muted tiny tnum">${pct(revenue ? (profit / revenue) * 100 : 0)}</span></li></ul>
-    ${bezTymu ? `<p class="small os-stare">${icon('alert', 16)}<span>Naše výdaje se nepodařilo načíst, zisk je proto ukázaný vyšší, než opravdu je.</span></p>` : ''}
+      <li class="proj-profit"><i class="cap-dot pj-profit"></i>${bezTymu ? 'Zisk' : 'Zisk po firemních výdajích'}<b class="tnum">${flap('pj-profit', kc(profit))}</b><span class="muted tiny tnum">${pct(revenue ? (profit / revenue) * 100 : 0)}</span></li></ul>
+    ${bezTymu ? `<p class="small os-stare">${icon('alert', 16)}<span>Firemní výdaje se nepodařilo načíst, zisk je proto ukázaný vyšší, než opravdu je.</span></p>` : ''}
   </section>`;
 }
 
