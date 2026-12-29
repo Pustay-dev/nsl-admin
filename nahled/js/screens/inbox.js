@@ -294,6 +294,9 @@ function conversation(id, all) {
   // A message that did not load must not be answered blindly: no composer and no bulk "answered" until all are here.
   const missing = res.filter(r => !r.data).length, complete = !missing;
   const last = ms[ms.length - 1], allDrafts = ms.flatMap(m => m.koncepty || []);
+  // Zpráva mimo načtený seznam (odkaz z upozornění nebo starší než posledních 400): údaje o zákazníkovi vezmi ze zprávy samé.
+  // Bez `last` karta zákazníka spadla a s ní celé vykreslení stránky (28. 12.).
+  if (!c.last) Object.assign(c, { last, od: last.od || '', email: (last.email || '').toLowerCase() || null, objednavky: [...new Set(ms.map(m => m.objednavka).filter(Boolean))] });
   const pending = allDrafts.some(k => ['pending', 'needs_review', 'failed'].includes(k.stav));
   const liveMsg = WRITES && complete ? [...ms].reverse().find(m => (m.koncepty || []).some(k => k.stav === 'pending' && k.id)) : null;
   const live = liveMsg ? liveMsg.koncepty.find(k => k.stav === 'pending' && k.id) : null;

@@ -23,6 +23,7 @@ export function track(screen) {
 
 // Jak dlouho člověk čekal, než stránka ukázala data (zmizely šedé zástupné bloky). Jednou na návštěvu stránky.
 let wait = null;
+document.addEventListener('visibilitychange', () => { if (document.hidden) wait = null; }); // schovaná karta se nevykresluje, naměřila by se doba na pozadí (28. 12.: 52 s)
 export function settled(screen) {
   if (!wait || wait.screen !== screen || !data.usageTiming) return;
   requestAnimationFrame(() => {
