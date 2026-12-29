@@ -1,6 +1,6 @@
 // Dnes: graf denního zisku (Jakub 18. 12.). Jedna linka, výchozí od 1. 11., najetím/dotykem detail dne.
-// Zisk dne = stejný jako sloupec Zisk ve Financích (rowsOf.margin): tržby − vratky toho dne − reklama − AI − tisk a doprava − poplatky a ostatní − DPH.
-// Výdaje z Kapitálu týmu nejsou po dnech, proto v grafu nejsou (jsou v Kapitálu projektu).
+// Zisk dne = stejný jako sloupec Zisk ve Financích (rowsOf.margin): tržby − vratky toho dne − reklama − AI − tisk a doprava − poplatky a ostatní − DPH − firemní výdaje.
+// Firemní výdaje jsou v den platby (Jakub 29. 12.), den s velkou platbou proto může být hluboko v minusu.
 import { ui, set } from '../ui.js';
 import { esc, kc, weekday, dateShort, NB } from '../format.js';
 import { data } from '../data/index.js';

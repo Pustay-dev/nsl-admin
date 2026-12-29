@@ -32,11 +32,11 @@ export function projectCard() {
     { k: 'prod', label: 'Tisk a doprava', v: sum('prod') },
     { k: 'ai', label: 'AI', v: sum('ai') },
     { k: 'other', label: 'Poplatky a ostatní', v: sum('other') },
-    { k: 'team', label: 'Naše výdaje', v: team },
+    { k: 'team', label: 'Firemní výdaje', v: team },
   ];
-  // DPH (Jakub 12. 12.) = sazba × zisk po všech nákladech i našich výdajích, nikdy záporná. Stejně jako private.team_share().
-  const rate = Number(fin.data.vat_profit_rate || 0), pre = revenue - parts.reduce((a, p) => a + p.v, 0);
-  parts.push({ k: 'vat', label: 'DPH', v: Math.round(rate * Math.max(pre, 0) * 100) / 100 });
+  // DPH = slovenská DPH (Jakub 29. 12.) + případná sazba × zisk po všech nákladech i firemních výdajích, nikdy záporná. Stejně jako private.team_share().
+  const rate = Number(fin.data.vat_profit_rate || 0), vatSk = sum('vatSk'), pre = revenue - vatSk - parts.reduce((a, p) => a + p.v, 0);
+  parts.push({ k: 'vat', label: 'DPH', v: Math.round((vatSk + rate * Math.max(pre, 0)) * 100) / 100 });
   const shown = parts.filter(p => p.v > 0);
   const profit = revenue - shown.reduce((a, p) => a + p.v, 0), w = v => revenue > 0 ? Math.max(0, Math.min(100, (v / revenue) * 100)).toFixed(2) : 0;
   return `<section class="card a-project" aria-labelledby="h-proj" data-el="projekt">
