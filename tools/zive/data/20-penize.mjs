@@ -7,11 +7,12 @@ export const den = (k, n) => { const d = new Date(k + 'T12:00:00Z'); d.setUTCDat
 const ZACATEK = '2026-10-12', pred = min => new Date(Date.now() - min * 6e4).toISOString();
 
 // Běžný den: tržby 10 000 − reklama 2 000 − AI 100 − tisk 3 000 − poplatky 200 = 4 700, daň 10 % = 470, zisk 4 230 Kč.
-const VZOR = { orders: 6, sales: 10000, refunds: 0, refunds_pending: 0, ads: 2000, ads_source: 'meta', generation: 100, printing: 3000, fees: 200, subscriptions: 0, other: 0, missing_print: 0 };
+const VZOR = { orders: 6, sales: 10000, refunds: 0, refunds_pending: 0, ads: 2000, ads_source: 'meta', generation: 100, printing: 3000, fees: 200, subscriptions: 0, other: 0, missing_print: 0, vat_sk: 0, sales_sk: 0, company: 0 };
 const ZVLASTNI = { // kolik dní zpět: co je jinak
   0: { orders: 2, sales: 3000, ads: null, ads_source: null, generation: 40, printing: 800, fees: 60 },            // dnes, reklama ještě není: 3 000 − 40 − 800 − 60 = 2 100 (daň server nepočítá)
   1: { refunds: 500.5 },                                                                                            // 4 700 − 500,50 = 4 199,50, daň 419,95, zisk 3 779,55
   3: { ads: null, ads_source: null },                                                                               // chybí útrata: 10 000 − 100 − 3 000 − 200 = 6 700 (nadsazené)
+  4: { sales_sk: 2420, vat_sk: 420, company: 1000 },                                                                // slovenská DPH a firemní výdaj: 4 700 − 420 − 1 000 = 3 280, daň 328, zisk 2 952, DPH celkem 748
   5: { missing_print: 2, printing: 2400 },                                                                          // dva kusy bez ceny: 5 300, daň 530, zisk 4 770
   6: { refunds_pending: 1200 },                                                                                     // Shopify teprve vrací, zisk beze změny 4 230
   9: { ads: 12000 },                                                                                                // ztrátový den: −5 300, daň −530, zisk −4 770
@@ -19,22 +20,22 @@ const ZVLASTNI = { // kolik dní zpět: co je jinak
   20: { orders: 0, sales: 0, fees: 0, printing: 0 },                                                                // den bez prodeje: −2 100, daň −210, zisk −1 890
 };
 // Ručně sečteno (tržby, vratky, reklama, AI, tisk, poplatky, daň, zisk, objednávky):
-//  7 dní  = dnes + 1 + 3 + 5 + 6 + dva běžné: tržby 3 000 + 6×10 000; reklama 5×2 000; tisk 800 + 2 400 + 5×3 000; daň 419,95 + 530 + 3×470; zisk 2 100 + 3 779,55 + 6 700 + 4 770 + 3×4 230
+//  7 dní  = dnes + 1 + 3 + 4 + 5 + 6 + běžný (2): tržby 3 000 + 6×10 000; reklama 5×2 000; tisk 800 + 2 400 + 5×3 000; DPH 419,95 + 530 + 748 + 2×470; zisk 2 100 + 3 779,55 + 6 700 + 4 770 + 2 952 + 2×4 230
 //  14 dní = 7 dní + 9 (ztráta) + 12 (ruční zápis) + pět běžných
 //  30 dní = 14 dní + 20 (bez prodeje) + patnáct běžných
 export const RUCNE = {
-  d7: { orders: 38, sales: 63000, refunds: 500.5, ads: 10000, ai: 640, prod: 18200, other: 1260, vat: 2359.95, margin: 30039.55 },
-  d14: { orders: 80, sales: 133000, refunds: 500.5, ads: 33500, ai: 1340, prod: 39200, other: 2660, vat: 4699.95, margin: 51099.55 },
-  d30: { orders: 170, sales: 283000, refunds: 500.5, ads: 65500, ai: 2940, prod: 84200, other: 5660, vat: 11539.95, margin: 112659.55 },
+  d7: { orders: 38, sales: 63000, refunds: 500.5, ads: 10000, ai: 640, prod: 18200, other: 1260, vat: 2637.95, company: 1000, margin: 28761.55 },
+  d14: { orders: 80, sales: 133000, refunds: 500.5, ads: 33500, ai: 1340, prod: 39200, other: 2660, vat: 4977.95, company: 1000, margin: 49821.55 },
+  d30: { orders: 170, sales: 283000, refunds: 500.5, ads: 65500, ai: 2940, prod: 84200, other: 5660, vat: 11817.95, company: 1000, margin: 111381.55 },
 };
 export function finance() {
   const t = dnes(), days = [];
   for (let d = ZACATEK; d <= t; d = den(d, 1)) {
     const zpet = Math.round((Date.parse(t) - Date.parse(d)) / 864e5), x = { ...VZOR, ...ZVLASTNI[zpet] }, revenue = x.sales - x.refunds;
-    const pre = x.ads == null ? null : revenue - x.ads - x.generation - x.printing - x.fees, vat = pre == null ? 0 : Math.round(pre * 10) / 100;
-    days.push({ day: d, ...x, revenue, unresolved_refunds: 0, missing_payment: 0, revenue_source: 'shopify_report', vat, profit: pre == null ? null : pre - vat });
+    const pre = x.ads == null ? null : revenue - x.ads - x.generation - x.printing - x.fees - x.vat_sk - x.company, dan = pre == null ? 0 : Math.round(pre * 10) / 100, vat = x.vat_sk + dan;
+    days.push({ day: d, ...x, revenue, unresolved_refunds: 0, missing_payment: 0, revenue_source: 'shopify_report', vat, profit: pre == null ? null : pre - dan });
   }
-  return { days, from: ZACATEK, today: t, vat_rate: 0.21, vat_profit_rate: 0.1, revenue_source: 'shopify_report', sales_last_success: pred(12), sales_error: null, fees_error: null, meta_synced_at: pred(95), meta_ads_from: '2026-10-20', payments_last_success: pred(12), payments_error: null,
+  return { days, from: ZACATEK, today: t, vat_rate: 0.21, vat_profit_rate: 0.1, service_vat_rate: 0.21, sk_vat_rate: 0.21, revenue_source: 'shopify_report', sales_last_success: pred(12), sales_error: null, fees_error: null, meta_synced_at: pred(95), meta_ads_from: '2026-10-20', payments_last_success: pred(12), payments_error: null,
     missing_print_cost: 2, settings: { ads_start_date: '2026-10-12', delivery_czk: 120, cost_per_generation_usd: 0.17, usd_czk: 21.5 } };
 }
 

@@ -5,7 +5,7 @@ import { RUCNE, dnes, den, finance } from '../data/20-penize.mjs';
 const text = (p, sel) => p.locator(sel).first().innerText().then(t => t.replace(/\u00a0/g, ' ').replace(/−/g, '-'));
 const cislo = t => Number((String(t).replace(/[\u00a0\s]/g, '').replace(/−/g, '-').match(/-?\d+(,\d+)?/) || ['NaN'])[0].replace(',', '.'));
 const kc = v => Math.sign(v) * Math.round(Math.abs(v)); // jak ho ukáže obrazovka
-const NAZVY = ['orders', 'sales', 'refunds', 'ads', 'ai', 'prod', 'other', 'vat', 'margin'];
+const NAZVY = ['orders', 'sales', 'refunds', 'ads', 'ai', 'prod', 'other', 'vat', 'company', 'margin'];
 async function csv(p) {
   const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-act="csv"]')]);
   const [h, ...r] = readFileSync(await d.path(), 'utf8').replace(/^\uFEFF/, '').split('\n').map(x => x.split(';'));
@@ -15,7 +15,7 @@ const secti = (rows, k) => Math.round(rows.reduce((a, r) => a + Number((r[k] || 
 async function sedi({ page: p }, R, dni, { ok, eq }) {
   const pat = await p.locator('.fin-table tfoot td').allInnerTexts();
   NAZVY.forEach((k, i) => eq(cislo(pat[i + 1]), kc(k === 'refunds' ? -R[k] : R[k]), `řádek Celkem, ${k}`));
-  for (const [el, k] of [['fin-trzby', 'sales'], ['fin-vratky', 'refunds'], ['fin-reklama', 'ads'], ['fin-ai', 'ai'], ['fin-vyroba', 'prod'], ['fin-marze', 'margin']]) eq(cislo(await text(p, `[data-el="${el}"] .kpi-value`)), kc(k === 'refunds' ? -R[k] : R[k]), `karta ${k}`);
+  for (const [el, k] of [['fin-trzby', 'sales'], ['fin-vratky', 'refunds'], ['fin-reklama', 'ads'], ['fin-ai', 'ai'], ['fin-vyroba', 'prod'], ['fin-vydaje', 'company'], ['fin-marze', 'margin']]) eq(cislo(await text(p, `[data-el="${el}"] .kpi-value`)), kc(k === 'refunds' ? -R[k] : R[k]), `karta ${k}`);
   // řádky tabulky: každý je zaokrouhlený, proto smí součet ujet nejvýš o půl koruny na den
   const radky = await p.locator('.fin-table tbody tr').evaluateAll(rs => rs.map(r => [...r.cells].map(c => c.innerText)));
   NAZVY.forEach((k, i) => { const s = radky.reduce((a, r) => a + (cislo(r[i + 1]) || 0), 0), ma = k === 'refunds' ? -R[k] : R[k]; ok(Math.abs(s - ma) <= dni / 2, `sloupec ${k}: řádky dají ${s}, má být ${ma}`); });
@@ -23,7 +23,7 @@ async function sedi({ page: p }, R, dni, { ok, eq }) {
   const tipy = await p.locator('.fin-chart .col').evaluateAll(c => c.map(x => x.dataset.tip.replace(/−/g, '-'))); eq(tipy.length, dni, 'sloupců v grafu');
   for (const [k, re] of [['sales', /Tržby (.+?) Kč/], ['margin', /Zisk (.+?) Kč/], ['prod', /Tisk a doprava (.+?) Kč/]]) { const s = tipy.reduce((a, t) => a + cislo(t.replace(/\u00a0/g, ' ').match(re)[1]), 0); ok(Math.abs(s - R[k]) <= dni / 2, `graf ${k}: ${s}, má být ${R[k]}`); }
   const c = await csv(p); eq(c.rows.length, dni, 'řádků v CSV');
-  for (const [col, k] of [['objednavky', 'orders'], ['trzby', 'sales'], ['reklama', 'ads'], ['ai', 'ai'], ['tisk_doprava', 'prod'], ['ostatni', 'other'], ['dph', 'vat'], ['zisk', 'margin']]) eq(secti(c.rows, col), R[k], `CSV ${col}`);
+  for (const [col, k] of [['objednavky', 'orders'], ['trzby', 'sales'], ['reklama', 'ads'], ['ai', 'ai'], ['tisk_doprava', 'prod'], ['ostatni', 'other'], ['dph', 'vat'], ['firemni_vydaje', 'company'], ['zisk', 'margin']]) eq(secti(c.rows, col), R[k], `CSV ${col}`);
   eq(secti(c.rows, 'vratky'), -R.refunds, 'CSV vratky'); return c;
 }
 const obdobi = (p, k) => p.click(`[data-act="fin-preset"][data-arg="${k}"]`).then(() => p.waitForTimeout(150));
@@ -43,7 +43,7 @@ export const testy = {
     eq(await p.inputValue('[data-change="fin-from"]'), '2026-10-12', 'datum před začátkem prodeje se má srovnat na první den s čísly');
   },
   'celé období: složené starší dny drží součet a jdou rozbalit': async ({ open, ok, eq }) => {
-    const t = await open({ device: 'iPhone SE', route: 'finance' }), p = t.page, dni = finance().days.length, zisk = finance().days.reduce((a, d) => a + d.revenue - (d.ads || 0) - d.generation - d.printing - d.fees - d.vat, 0);
+    const t = await open({ device: 'iPhone SE', route: 'finance' }), p = t.page, dni = finance().days.length, zisk = finance().days.reduce((a, d) => a + d.revenue - (d.ads || 0) - d.generation - d.printing - d.fees - d.vat - d.company, 0);
     const soucet = async () => (await p.locator('.fin-table tbody tr td:last-child').allInnerTexts()).reduce((a, x) => a + cislo(x), 0);
     ok(await p.locator('.fin-rest').count(), 'chybí řádek se staršími dny'); ok(Math.abs(await soucet() - zisk) < dni / 2, 'součet se složenými dny nesedí');
     const tydny = await p.locator('.fin-chart .col').evaluateAll(c => c.map(x => x.dataset.tip.match(/Zisk (.+?)\sKč/)[1])); ok(tydny.length <= 45 && Math.abs(tydny.reduce((a, x) => a + cislo(x), 0) - zisk) < dni / 2, 'graf po týdnech má jiný zisk než tabulka');
@@ -94,7 +94,25 @@ export const testy = {
   'nejlepší den není ten, kterému chybí cena tisku nebo reklama; Kapitál říká, jaký zisk ukazuje': async ({ open, ok }) => {
     const t = await open({ route: 'dnes' }), p = t.page; await p.waitForSelector('[data-act="zisk-range"][data-arg="d30"]', { timeout: 8000 }); await p.click('[data-act="zisk-range"][data-arg="d30"]'); await p.waitForTimeout(200);
     const s = await text(p, '[data-el="graf-zisku"] .meta'); ok(/nejlepší den .* 4 680 Kč/.test(s), s); // 4 770 má dva kusy bez ceny, 6 700 nemá reklamu
-    ok(/Zisk po našich výdajích/.test(await text(p, '.proj-profit')), 'Kapitál: ' + await text(p, '.proj-profit'));
+    ok(/Zisk po firemních výdajích/.test(await text(p, '.proj-profit')), 'Kapitál: ' + await text(p, '.proj-profit'));
+  },
+  'DPH a firemní výdaj: den jde přepočítat a karty říkají, co je s DPH': async ({ open, ok, eq }) => {
+    const t = await open({ device: 'iPhone SE', route: 'finance' }), p = t.page; await obdobi(p, 'd7');
+    await p.locator('.fin-table tbody tr').nth(4).locator('td').last().click(); await p.waitForTimeout(100);
+    const v = (await p.locator('.fin-det .fin-receipt dd').allInnerTexts()).map(cislo), r = await text(p, '.fin-det .fin-receipt');
+    eq(v.at(-1), 2952, 'zisk dne'); eq(Math.round(v.slice(0, -1).reduce((a, x) => a + x, 0) * 100) / 100, 2952, 'položky dohromady');
+    ok(/DPH ze Slovenska/.test(r) && /DPH ze zisku/.test(r) && /Firemní výdaje/.test(r) && /Meta, s DPH 21 %/.test(r), r);
+    ok(/slovenské tržby 2 420 Kč/.test(await text(p, '[data-el="fin-dph"]')) && /s DPH 21 %/.test(await text(p, '[data-el="fin-ai"]')), 'karty');
+  },
+  'firemní výdaj z Peněz: dvojklik zapíše jednou jako výdaj Firmy a zisk se načte znovu': async ({ open, ok, eq }) => {
+    for (const device of ['iPhone SE', undefined]) {
+      const t = await open({ device, route: 'finance', delay: { admin_team_entry_save: 300 } }), p = t.page, kolik = n => t.calls.filter(c => c.name === n).length;
+      await p.waitForSelector('[data-el="firemni-vydaje"] .cap-entry'); ok(/celkem 8 690,?5?0? ?Kč|celkem 8 691 Kč/.test(await text(p, '[data-el="firemni-vydaje"] .meta')), 'součet: ' + await text(p, '[data-el="firemni-vydaje"] .meta'));
+      const pred = kolik('admin_finance_summary_v3'); await p.click('[data-el="firemni-vydaje"] [data-act="cap-new-co"]'); await p.fill('.cap-form [name=title]', 'Účetní'); await p.fill('.cap-form [name=amount]', '1 210');
+      await p.evaluate(() => { const f = document.querySelector('.cap-form'); f.requestSubmit(); f.requestSubmit(); }); await p.waitForFunction(() => !document.querySelector('.cap-form'), null, { timeout: 8000 }); await p.waitForTimeout(700);
+      const z = t.calls.filter(c => c.name === 'admin_team_entry_save'); eq(z.length, 1, 'zápisů'); ok(kolik('admin_finance_summary_v3') > pred, 'zisk se nenačetl znovu'); ok(/Účetní/.test(await text(p, '[data-el="firemni-vydaje"]')), 'výdaj není v seznamu');
+      ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'stránka přetéká do strany');
+    }
   },
   'odkaz ze serveru v kalendáři vede jen na https': async ({ open, eq, ok }) => {
     const { rpc } = await import('../data/20-penize.mjs'); let i = 0;
