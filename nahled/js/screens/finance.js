@@ -22,12 +22,12 @@ export function chart(rows, today = store.todayKey()) {
   return `<div class="chart" role="img" aria-label="Tržby a náklady po dnech" data-el="graf-financi">
     <div class="chart-grid" aria-hidden="true">${[1, .75, .5, .25].map(f => `<span data-css="bottom:${f * 100}%"><em>${String(max * f / 1000).replace('.', ',')}${NB}tis.</em></span>`).join('')}</div>
     <div class="chart-cols" data-css="--n:${rows.length}">${rows.map((r, i) => {
-      const cost = r.ads + r.ai + r.prod + back(r), tip = `${weekday(r.t)} ${dateShort(r.t)}${r.key === today ? ' (zatím)' : ''}\nTržby ${kc(salesOf(r))} · ${r.orders} obj.${back(r) ? `\nVratky ${kc(-back(r))}` : ''}\nReklama ${kc(r.ads)}\nAI ${kc(r.ai)}\nVýroba a doprava ${kc(r.prod)}\nMarže ${kc(r.margin)}`;
+      const cost = r.ads + r.ai + r.prod + back(r), tip = `${weekday(r.t)} ${dateShort(r.t)}${r.key === today ? ' (zatím)' : ''}\nTržby ${kc(salesOf(r))} · ${r.orders} obj.${back(r) ? `\nVratky ${kc(-back(r))}` : ''}\nReklama ${kc(r.ads)}\nAI ${kc(r.ai)}\nVýroba, poplatky, DPH a výdaje ${kc(r.prod)}\nMarže ${kc(r.margin)}`;
       return `<div class="col ${r.key === today ? 'is-today' : ''}" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(tip.replace(/\n/g, ', '))}">
         <span class="bar rev" data-css="height:${(salesOf(r) / max) * 100}%"></span>
         <span class="bar cost" data-css="height:${(cost / max) * 100}%"><i class="prod" data-css="flex:${r.prod}"></i><i class="ai" data-css="flex:${r.ai}"></i><i class="ads" data-css="flex:${r.ads}"></i>${back(r) ? `<i class="back" data-css="flex:${back(r)}"></i>` : ''}</span>
         <span class="x">${i % step === 0 || i === rows.length - 1 ? (r.key === today ? 'dnes' : new Date(r.t).getDate() + '.') : ''}</span></div>`; }).join('')}</div>
-    <div class="legend"><span><i class="sw rev"></i>Tržby</span><span><i class="sw ads"></i>Reklama</span><span><i class="sw ai"></i>AI</span><span><i class="sw prod"></i>Výroba a doprava</span>${hasBack ? '<span><i class="sw back"></i>Vratky</span>' : ''}</div>
+    <div class="legend"><span><i class="sw rev"></i>Tržby</span><span><i class="sw ads"></i>Reklama</span><span><i class="sw ai"></i>AI</span><span><i class="sw prod"></i>Výroba, poplatky, DPH a výdaje</span>${hasBack ? '<span><i class="sw back"></i>Vratky</span>' : ''}</div>
   </div>`;
 }
 
