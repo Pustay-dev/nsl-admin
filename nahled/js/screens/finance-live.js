@@ -41,6 +41,11 @@ function rangeOf(s) {
   const label = st.preset === 'all' ? `celou dobu od ${dateShort(Date.parse(start + 'T12:00:00'))}` : from === to ? (from === t ? 'dnešek' : dateShort(Date.parse(from + 'T12:00:00'))) : `${dateShort(Date.parse(from + 'T12:00:00'))} – ${dateShort(Date.parse(to + 'T12:00:00'))}`;
   return { from, to, label, prev };
 }
+// Hodnoty v polích Od/Do: u vlastního rozsahu přesně to, co uživatel zadal. Prohozené pořadí (Od > Do) řeší jen rangeOf pro čísla,
+// jinak by rozepsané datum přepsalo druhé pole.
+const fieldsOf = rg => (rangeState().preset === 'custom' ? { from: rangeState().from, to: rangeState().to } : rg);
+// Při psaní roku chodí z Chromu 0002, 0020, 0202: ty se neberou.
+const setDate = (key, value) => { if (value >= '2000') { const f = fieldsOf(rangeOf(summary().data)); ui.f.finRange = { preset: 'custom', from: f.from, to: f.to, [key]: value }; set({}); } };
 const inRange = (rows, a, b) => rows.filter(x => x.key >= a && x.key <= b);
 // Jakub 29. 12.: kolik zbývá doplatit KvikTisku = všechno, co tiskli (do 17. 12.), podle cen z jejich faktury, minus co už dostali. Celková částka, nezávisí na zvoleném období.
 const zbyvaKt = s => [s.kviktisk?.remaining != null ? `Zbývá doplatit KvikTisku <b>${kc(s.kviktisk.remaining)}</b>` : '', s.mge?.total != null ? `MGE podle jejich ceníku <b>${kc(s.mge.total)}</b>` : ''].filter(Boolean).join('<br>') || 'podle ceníku + doprava';
@@ -97,11 +102,11 @@ function sources(s, rows) {
 export default {
   title: () => 'Peníze',
   render() {
-    const r = summary(), st = rangeState(), rg = rangeOf(r.data);
+    const r = summary(), st = rangeState(), rg = rangeOf(r.data), fld = fieldsOf(rg);
     const head = lede => `<header class="page-head"><div class="titles"><h1>Peníze</h1><p class="lede">${lede}</p></div>
       <div class="actions fin-period" data-el="filtr-obdobi-finance"><div class="seg" role="group" aria-label="Období">${QUICK.map(k => `<button type="button" aria-pressed="${st.preset === k}" data-act="fin-preset" data-arg="${k}">${PRESETS[k][0]}</button>`).join('')}</div>
         <select class="input fin-more" data-change="fin-more" aria-label="Další období"><option value="">${MORE.includes(st.preset) ? '' : 'Další…'}</option>${MORE.map(k => `<option value="${k}" ${st.preset === k ? 'selected' : ''}>${PRESETS[k][0]}</option>`).join('')}</select>
-        <span class="fin-dates"><input class="input" type="date" data-change="fin-from" aria-label="Od" value="${esc(rg.from)}" max="${esc(todayKey())}"><span class="muted">–</span><input class="input" type="date" data-change="fin-to" aria-label="Do" value="${esc(rg.to)}" max="${esc(todayKey())}"></span>
+        <span class="fin-dates"><input class="input" type="date" data-change="fin-from" aria-label="Od" value="${esc(fld.from)}" max="${esc(todayKey())}"><span class="muted">–</span><input class="input" type="date" data-change="fin-to" aria-label="Do" value="${esc(fld.to)}" max="${esc(todayKey())}"></span>
         <button type="button" class="btn btn-primary fin-csv" data-act="csv" data-el="stahnout-csv" aria-label="Stáhnout CSV" ${r.status === 'ok' ? '' : 'disabled'}>${icon('download', 18)}<span class="m-hide">Stáhnout CSV</span></button></div></header>`;
     if (r.status === 'loading') return `<div class="page finance">${head('Načítám živá čísla…')}</div>`;
     if (r.status === 'error') return `<div class="page finance">${head(esc(r.error?.message || 'Finance se nepodařilo načíst.'))}</div>`;
@@ -141,8 +146,8 @@ export default {
     ...Object.fromEntries(['cap-new-co', 'cap-edit', 'cap-cancel', 'cap-void', 'cap-save'].map(k => [k, el => capitalAct[k](el)])), // až při ťuknutí: capital.js a tenhle soubor se načítají navzájem
     'fin-preset': el => { ui.f.finRange = { preset: el.dataset.arg }; set({}); },
     'fin-more': el => { if (el.value) { ui.f.finRange = { preset: el.value }; set({}); } },
-    'fin-from': el => { const rg = rangeOf(summary().data); if (el.value) { ui.f.finRange = { preset: 'custom', from: el.value, to: rg.to }; set({}); } },
-    'fin-to': el => { const rg = rangeOf(summary().data); if (el.value) { ui.f.finRange = { preset: 'custom', from: rg.from, to: el.value }; set({}); } },
+    'fin-from': el => setDate('from', el.value),
+    'fin-to': el => setDate('to', el.value),
     csv: () => {
       const s = summary().data; if (!s) return;
       const rg = rangeOf(s), rows = inRange(rowsOf(s, 0), rg.from, rg.to);
