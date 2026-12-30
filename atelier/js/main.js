@@ -215,6 +215,30 @@ const app = document.getElementById('app'), layer = document.getElementById('lay
 let lastLayerKey = '', lastBaseKey = '', returnFocus = null, lastRoute = '';
 const SCROLLS = {}; // inner scroll positions survive a panel hidden under a picture or re-rendered
 
+// Rozepsané datum (Peníze): Chrome hlásí change po každé platné číslici a nové innerHTML by pole zničilo (fokus pryč,
+// kalendář se zavře). Vymění se proto všechno okolo, živé pole a jeho rodiče zůstanou na místě. false = nejde to.
+function patchAround(root, html, live) {
+  const tpl = document.createElement('template'); tpl.innerHTML = html;
+  const found = [...tpl.content.querySelectorAll('input[type=date][data-change]')].filter(x => x.dataset.change === live.dataset.change);
+  if (found.length !== 1) return false;
+  const pairs = [], was = live.getAttribute('value');
+  let o = live, n = found[0];
+  for (; o !== root && n !== tpl.content; o = o.parentNode, n = n.parentNode) { if (o.nodeName !== n.nodeName) return false; pairs.push([o, n]); }
+  if (o !== root || n !== tpl.content) return false;
+  for (const [o, n] of pairs) {
+    const p = o.parentNode;
+    while (o.previousSibling) o.previousSibling.remove();
+    while (o.nextSibling) o.nextSibling.remove();
+    while (n.previousSibling) p.insertBefore(n.previousSibling, p.firstChild);
+    while (n.nextSibling) p.appendChild(n.nextSibling);
+    for (const { name } of [...o.attributes]) if (!n.hasAttribute(name)) o.removeAttribute(name);
+    for (const { name, value } of n.attributes) if (o.getAttribute(name) !== value) o.setAttribute(name, value);
+  }
+  const now = live.getAttribute('value'); // hodnotu v poli přepsat, jen když ji změnila aplikace
+  if (now !== was && live.value !== now) live.value = now;
+  return true;
+}
+
 function render() {
   if (auth.step !== 'ok') { // api mode, not signed in yet
     const a = document.activeElement, fk = a?.dataset?.k, val = a && 'value' in a ? a.value : null;
@@ -242,7 +266,11 @@ function render() {
   // při přechodu na jinou obrazovku se dál začíná nahoře.
   const keepY = !appSame && r.id === lastRoute ? window.scrollY : 0;
   if (keepY) app.style.minHeight = app.offsetHeight + 'px';
-  if (!appSame) { app.innerHTML = appHtml; app._html = appHtml; }
+  if (!appSame) {
+    const dateLive = r.id === lastRoute && a && app.contains(a) && a.matches('input[type=date][data-change]');
+    if (!(dateLive && patchAround(app, appHtml, a))) app.innerHTML = appHtml;
+    app._html = appHtml;
+  }
   const m = ui.modal;
   const base = !m || m.over ? (r.o && r.id !== 'objednavky' ? orderDetail(r.o, '#/' + r.path) : scr.layer?.(ctx) || '') : '';
   const baseKey = base ? 'd:' + r.id + '/' + r.params.join('/') + (r.o ? '?o=' + r.o : '') : '';
@@ -334,7 +362,11 @@ document.addEventListener('click', e => {
   if (el.tagName === 'A' && !el.dataset.act) return;
   if (dispatch(el.dataset.act, el, e)) e.preventDefault();
 });
-document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el) dispatch(el.dataset.change, el, e); });
+document.addEventListener('change', e => {
+  const el = e.target.closest('[data-change]'); if (!el) return;
+  // U data Chrome hlásí change uprostřed přeskoku na další část (fokus chvíli nikde): překreslit až po něm.
+  if (el.matches('input[type=date]')) setTimeout(() => dispatch(el.dataset.change, el, e)); else dispatch(el.dataset.change, el, e);
+});
 document.addEventListener('input', e => {
   const el = e.target.closest('[data-input]'); if (!el) return;
   if (el.dataset.input === 'pal-q') { ui.modal.q = el.value; ui.modal.sel = 0; schedule(); return; }

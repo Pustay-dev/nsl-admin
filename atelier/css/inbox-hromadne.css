@@ -24,6 +24,7 @@
 .inbox .conv .tz-plan { margin-top: 0; padding: 8px 12px; gap: 4px; }
 .inbox .conv .tz-steps li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .inbox .conv .tz-steps details { flex-basis: 100%; }
+.inbox .conv .tz-steps .tz-err { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
 .inbox .conv .tz-bar .input { min-width: 140px; }
 .inbox .conv .att-pick .btn { padding-left: 0; }
 .subj-row .input-sm { height: 36px; padding-top: 6px; padding-bottom: 6px; }

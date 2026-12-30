@@ -188,7 +188,7 @@ function focus(o) {
         ${m ? `<section class="vd-box"><h3>${icon('chat', 16)}Zákazník píše</h3><div class="vd-text" tabindex="0" data-scroll="vd-m-${esc(o.order)}">${rich(mail(m))}</div></section>` : ''}
         ${t.text || t.busy ? `<section class="vd-box is-tz" aria-live="polite"><h3>${icon('spark', 16)}Tužka</h3>${t.busy ? '<p class="muted small vd-think">Dívá se na objednávku…</p>' : `<div class="vd-text" tabindex="0" data-scroll="vd-t-${esc(o.order)}-${t.text.length}">${rich(t.text)}</div>`}</section>` : ''}
         ${t.kroky.length ? `<ul class="vd-steps">${t.kroky.map((p, k) => `<li><div class="grow"><b>${esc(KROK[p.typ] || p.typ)}</b>${p.popis ? `<div class="vd-text small muted" data-scroll="vd-s-${esc(o.order)}-${k}">${rich(p.popis)}</div>` : ''}${p.error ? `<p class="small txt-bad">${esc(p.error)}</p>` : ''}</div>
-          ${p.state === 'done' ? '<span class="vd-pill ok">Hotovo</span>' : `<button type="button" class="vd-r go" data-act="vd-step" data-arg="${esc(o.order)}:${k}" ${p.state === 'busy' ? 'disabled aria-busy="true"' : ''}>${p.state === 'busy' ? 'Provádím…' : 'Provést'}</button>`}</li>`).join('')}</ul>` : ''}
+          ${p.state === 'done' ? `<span class="vd-pill ok">${p.beze_zmeny ? 'Už bylo hotové' : 'Hotovo'}</span>` : `<button type="button" class="vd-r go" data-act="vd-step" data-arg="${esc(o.order)}:${k}" ${p.state === 'busy' ? 'disabled aria-busy="true"' : ''}>${p.state === 'busy' ? 'Provádím…' : 'Provést'}</button>`}</li>`).join('')}</ul>` : ''}
         <div class="vd-ask"><textarea class="vd-note" rows="2" data-input="vd-note" data-arg="${esc(o.order)}" data-k="vd-note-${esc(o.order)}" maxlength="600" aria-label="Napište Tužce" placeholder="Napište Tužce, co s objednávkou…">${esc(t.note)}</textarea>
           <button type="button" class="vd-r ${split(o) || canAdd(o) || t.kroky.some(p => p.state !== 'done') ? '' : 'go'}" data-act="vd-tz" data-arg="${esc(o.order)}" ${t.busy ? 'disabled aria-busy="true"' : ''}>${icon('spark', 16)}${t.busy ? 'Přemýšlí…' : t.kroky.length || t.text ? 'Zeptat se znovu' : 'Zeptat se Tužky'}</button></div>
         <nav class="vd-links">${m ? `<a href="#/inbox/${esc(m.id)}">${icon('mail', 16)}Odpovědět zákazníkovi</a>` : ''}
@@ -246,7 +246,7 @@ export function render() {
 }
 
 // Nová objednávka je založená: ukázat ji místo původní.
-async function followed(r) { D.open = r?.order || null; D.pick = null; toast(`Založeno jako ${r?.name || 'nová objednávka'}. Do tisku ji pošlete z várky.`, { ico: 'check', ms: 8000 }); await load(); }
+async function followed(r) { if (r?.beze_zmeny) { toast('Tahle objednávka už je založená, nic se nezměnilo.', { tone: 'warn', ico: 'alert', ms: 8000 }); await load(); return; } D.open = r?.order || null; D.pick = null; toast(`Založeno jako ${r?.name || 'nová objednávka'}. Do tisku ji pošlete z várky.`, { ico: 'check', ms: 8000 }); await load(); }
 
 export const act = {
   'vd-reload': () => load(),
@@ -293,7 +293,7 @@ export const act = {
     const [k, n] = el.dataset.arg.split(':'), p = D.tz[k]?.kroky[Number(n)]; if (!p || p.state) return;
     if (!(await confirm({ title: `${KROK[p.typ] || p.typ}?`, ok: 'Provést', el: 'potvrdit-krok', body: p.popis ? `<p>${esc(p.popis)}</p>` : '' }))) return;
     p.state = 'busy'; p.error = ''; set({});
-    try { const r = await data.runStep(p); p.state = 'done'; if (p.typ === 'nova_objednavka') await followed(r); else { toast('Hotovo', { ico: 'check' }); D.th = {}; load(); } }
+    try { const r = await data.runStep(p); p.state = 'done'; p.beze_zmeny = !!r?.beze_zmeny; if (p.typ === 'nova_objednavka') await followed(r); else { toast('Hotovo', { ico: 'check' }); D.th = {}; load(); } }
     catch (e) { p.state = ''; p.error = e.message || 'Nepovedlo se.'; }
     set({});
   },

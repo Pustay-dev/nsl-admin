@@ -319,7 +319,10 @@ export async function runStep(p) {
   const f = STEP[p?.typ]; if (!f) throw new Error('Neznámý krok.');
   const [name, args] = f(p);
   try { return await rpc(name, args); }
-  catch (e) { if (/PGRST202|Could not find the function/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }
+  catch (e) {
+    // Created earlier (elsewhere) and only one portrait asked for: nothing left to do, the mail may go. With more the call is atomic, so the others were not created.
+    if (p.typ === 'nova_objednavka' && e.code === 'FOLLOWUP_ALREADY_EXISTS' && (p.portrety || []).length + (p.nove || []).length === 1) return { ok: true, beze_zmeny: true };
+    if (/PGRST202|Could not find the function/.test(String(e?.message))) throw new ApiError('NOT_DEPLOYED_RPC'); throw e; }
   finally { itemsP = null; }
 }
 

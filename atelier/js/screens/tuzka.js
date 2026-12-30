@@ -53,7 +53,8 @@ function answer(m, i) {
     ${(m.proposals || []).map((p, k) => `<div class="step" data-el="navrh-kroku"><p><b>${esc(KROK[p.typ] || p.typ)}${p.cislo ? ' · ' + esc(p.cislo) : ''}</b><br>${rich(p.popis || '')}</p>
       ${p.typ === 'support_approve' ? `<details><summary class="muted small">Text odpovědi</summary><p class="small">${esc(p.text).replace(/\n/g, '<br>')}</p></details>` : ''}${p.duvod ? `<p class="small">${p.typ === 'poslat_zpet' ? 'Komentář' : 'Důvod'}: ${esc(p.duvod)}</p>` : ''}${p.typ === 'naucit' ? `<p class="small tz-rule">„${esc(p.text)}“</p>` : ''}
       ${p.typ === 'zmena_adresy' ? dopad(p.cislo, { done: p.state === 'done', zbyva: p.zbyva }) : ''}
-      ${p.state === 'done' ? `<span class="badge ok">${p.typ === 'zmena_adresy' ? 'Zapsáno' : 'Provedeno'}</span>` : WRITES ? `<button type="button" class="btn btn-sm btn-primary" data-act="tz-run" data-arg="${i}:${k}" ${p.state === 'busy' ? 'disabled' : ''}>${icon('check', 16)}Provést</button>` : ''}
+      ${p.beze_zmeny && p.typ === 'nova_objednavka' ? '<p class="small muted">Tahle objednávka už je založená, nic se nezměnilo.</p>' : ''}
+      ${p.state === 'done' ? `<span class="badge ok">${p.beze_zmeny ? 'Už bylo hotové' : p.typ === 'zmena_adresy' ? 'Zapsáno' : 'Provedeno'}</span>` : WRITES ? `<button type="button" class="btn btn-sm btn-primary" data-act="tz-run" data-arg="${i}:${k}" ${p.state === 'busy' ? 'disabled' : ''}>${icon('check', 16)}Provést</button>` : ''}
       ${p.error ? `<p class="small txt-bad">${esc(p.error)}</p>` : ''}</div>`).join('')}
     <div class="msg-meta">Tužka${m.pending ? ' píše…' : ''}</div></li>`;
 }
