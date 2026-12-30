@@ -42,7 +42,7 @@ function rangeOf(s) {
 }
 const inRange = (rows, a, b) => rows.filter(x => x.key >= a && x.key <= b);
 // Jakub 29. 12.: kolik zbývá doplatit KvikTisku = všechno, co tiskli (do 17. 12.), podle cen z jejich faktury, minus co už dostali. Celková částka, nezávisí na zvoleném období.
-const zbyvaKt = s => (s.kviktisk?.remaining != null ? `Zbývá doplatit KvikTisku <b>${kc(s.kviktisk.remaining)}</b>` : 'podle ceníku + doprava');
+const zbyvaKt = s => [s.kviktisk?.remaining != null ? `Zbývá doplatit KvikTisku <b>${kc(s.kviktisk.remaining)}</b>` : '', s.mge?.total != null ? `MGE podle jejich ceníku <b>${kc(s.mge.total)}</b>` : ''].filter(Boolean).join('<br>') || 'podle ceníku + doprava';
 const T = iso => (iso ? Date.parse(iso) : 0);
 const n = v => Number(v) || 0;
 
@@ -82,8 +82,9 @@ function sources(s, rows) {
       : line(s.vat_rate != null ? null : !s.payments_error, 'Tržby: Shopify platby', `${s.sales_error ? 'Report Shopify zatím nejde (' + esc(s.sales_error) + '), proto platby. ' : ''}${s.payments_error ? 'Synchronizace hlásí chybu: ' + esc(s.payments_error) : `Poslední synchronizace ${ago(T(s.payments_last_success))}. Vratky zvlášť podle dne vrácení${s.vat_rate ? ', bez DPH' : ''}.`}`)}
     ${s.vat_rate != null ? line(s.fees_error ? false : true, 'Poplatky Shopify Payments', s.fees_error ? 'Poplatky se nepodařilo načíst (' + esc(s.fees_error) + '), zisk je nadsazený.' : 'Odečtené podle dne transakce (ve sloupci Ostatní).') : ''}
     ${line(miss ? false : manual ? null : true, 'Reklama: Meta', `${s.meta_synced_at ? 'Data z API naposledy ' + ago(T(s.meta_synced_at)) + '.' : 'API zatím nic nedodalo.'}${manual ? ` ${count(manual, 'den', 'dny', 'dní')} z${NB}ručního zápisu.` : ''}${miss ? ` <b class="bad-t">${count(miss, 'den', 'dny', 'dní')} bez útraty</b>, zisk je proto nadsazený.` : ''} TikTok zatím není napojený.`)}
-    ${line(true, 'Tisk a doprava: ceník KvikTisku', `Odhad podle ceníku × kusy + doprava ${kc(n(s.settings?.delivery_czk))} na objednávku, KvikTisk i${NB}MGE. Faktury se zatím nepárují.`)}
+    ${line(true, 'Tisk a doprava: ceník KvikTisku a MGE', `Odhad podle ceníku × kusy + doprava. Objednávky do 17. 12. (KvikTisk) cenami KvikTisku, novější cenami MGE. Faktury se zatím nepárují.`)}
     ${s.kviktisk?.remaining != null ? line(!s.kviktisk.unpriced, 'Zbývá doplatit KvikTisku', `${num(s.kviktisk.orders)} objednávek a ${num(s.kviktisk.pieces)} obrazů z${NB}KvikTisku podle cen z${NB}jejich faktury i s${NB}dopravou: ${kc(s.kviktisk.total)}. Odečteno: ${(s.kviktisk.payments || []).map(p => `${esc(p.what)} ${kc(n(p.amount))}`).join(', ')}. Zbývá <b>${kc(s.kviktisk.remaining)}</b>. Objednávky z${NB}MGE tu nejsou.`) : ''}
+    ${s.mge?.total != null ? line(!s.mge.unpriced, 'Ceník MGE', `S${NB}DPH: ${[['20x30', 'Mini 20×30'], ['60x40', 'Klasik 40×60'], ['60x80', 'Prémiový 60×80']].map(([k, l]) => `${l} ${kc(n(s.mge.print?.[k]))}`).join(', ')}, doprava ${kc(n(s.mge.delivery))} na objednávku. Odesláno do tisku: ${num(s.mge.orders)} objednávek, ${num(s.mge.pieces)} obrazů, celkem <b>${kc(s.mge.total)}</b>. Kolik je z${NB}toho zaplaceno, tu zatím není.`) : ''}
     ${line(null, 'AI: OpenAI', `Odhad ${String(n(s.settings?.cost_per_generation_usd)).replace('.', ',')}${NB}$ za generaci × kurz ${String(n(s.settings?.usd_czk)).replace('.', ',')}, ne skutečná faktura.`)}
     ${line(null, 'Předplatná', 'Zatím chybí (Shopify, Supabase, server, Claude…). Kniha „kdo co zaplatil“ do zisku nevstupuje.')}
   </ul></section>`;
