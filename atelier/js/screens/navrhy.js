@@ -36,7 +36,7 @@ function decide(p) {
   if (!canDecide()) return '<p class="muted small">Rozhoduje vlastník.</p>';
   const yes = (p.options || []).filter(o => o.id !== 'ne'); // „Zatím ne“ je tlačítko Odložit
   const opts = yes.length ? yes : [{ id: '', label: 'Schválit a nasadit', text: '' }];
-  return `<div class="nav-opts">${opts.map(o => `<button type="button" class="nav-opt${o.recommended ? ' is-rec' : ''}" data-act="nav-set" data-arg="${id}" data-status="approved" data-choice="${esc(o.id)}" ${busy}>
+  return `${p.reask ? `<p class="nav-warn">${icon('alert', 18)}<span><b>Návrh se po vašem schválení změnil.</b> Podívejte se na něj a schvalte ho prosím znovu.</span></p>` : ''}<div class="nav-opts">${opts.map(o => `<button type="button" class="nav-opt${o.recommended ? ' is-rec' : ''}" data-act="nav-set" data-arg="${id}" data-status="approved" data-choice="${esc(o.id)}" ${busy}>
       <span class="nav-opt-t"><b>${esc(o.label)}</b>${o.recommended ? '<span class="badge lilac">Doporučeno</span>' : ''}</span>${o.text ? `<span class="small">${esc(o.text)}</span>` : ''}${icon('chevR', 18)}</button>`).join('')}</div>
     <div class="nav-btns"><button type="button" class="btn" data-act="nav-set" data-arg="${id}" data-status="later" ${busy}>${icon('clock', 16)}Odložit</button>
       <button type="button" class="btn btn-quiet" data-act="nav-set" data-arg="${id}" data-status="rejected" ${busy}>${icon('x', 16)}Zamítnout</button></div>
