@@ -45,7 +45,8 @@ Každý návrh změny tématu, který čeká na Jakuba, patří sem s fotkami (t
 1. Klíč na nahrání (30 min): SQL `insert into private.web_proposal_tokens (uses_left) values (5) returning token`.
 2. Každá fotka: `curl -X POST https://nfurbsycuufhfgfnaiej.supabase.co/functions/v1/web-proposal-upload -H "x-upload-token: KLÍČ" --data-binary @foto.webp` → `{path}`. Jeden snímek = jedno zařízení, žádné koláže ani fotky zákazníků.
 3. SQL `insert into private.web_proposals (title, summary, reason, warning, due_on, images, options, preview_url, thread_url)`; `images` = `[{path,label,w,h}]`, `options` = `[{id,label,text,recommended}]`.
-4. Výběr v adminu (`status='approved'`, `choice`) NENÍ pokyn k nasazení, ten píše Jakub ve vlákně. Po nasazení: `status='live', live_at=now()`.
+4. Schválit v adminu = Jakubův souhlas s nasazením té změny na živý web (Jakub 2. 1. 2027 kartou „Odteď vždy“). Platí jen pro popsanou změnu webu, ne pro platby, maily, tisk ani generování. Proto: `title`, `summary` a `options` musí přesně říkat, co se na webu změní; do `deploy_plan` napiš soubory, cestu k opravě a jak ověřit; volba „ne“ se neuvádí (je tam Odložit). Nepiš „odpověď patří do vlákna“.
+5. Nasazuje naplánovaný úkol (9:08, 13:08, 17:08, 21:08) přes `private.web_proposal_claim()` (každý souhlas jednou, po změně návrhu neplatí) a `private.web_proposal_finish(id, ok, poznámka)`. Souhlas nikdy nezapisuj za Jakuba. Nasadil jsi změnu po Jakubově odpovědi ve vlákně? Hned nastav `status='live', live_at=now()`, ať se nenasadí podruhé.
 
 ## Čím co ověřit
 - Vzhled a klikání: lokální server + Playwright nad ukázkovými daty (viz výše). Vždy první.

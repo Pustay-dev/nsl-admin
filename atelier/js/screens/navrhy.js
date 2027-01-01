@@ -1,6 +1,7 @@
 // Návrhy webu (Jakub 22. 12.: "nová sekce s návrhy na změny v tématu, kde vždy budou přiložené fotky, jednoduché a intuitivní").
 // Návrh zakládá Claude (private.web_proposals + fotky v bucketu web-proposals, postup v CLAUDE.md). Tady: podívat se a vybrat.
-// Výběr NIC nenasazuje, jen zapíše rozhodnutí (jen vlastník). Na živý web jde změna až po pokynu ve vlákně.
+// Schválit = souhlas s nasazením na živý web (Jakub 2. 1. 2027: „Odteď vždy“). Smí jen vlastník s druhým ověřením, souhlas se zapíše
+// do private.web_proposal_consents a naplánovaný úkol Clauda změnu nasadí (RUNS). Do převzetí jde vzít zpět. Web odsud nikdo přímo nemění.
 import { ui, set, toast } from '../ui.js';
 import { esc, ago, count } from '../format.js';
 import { icon } from '../icons.js';
@@ -10,12 +11,13 @@ import { DATA, WRITES } from '../config.js';
 import { auth } from '../auth.js';
 
 const st = () => (ui.f.nav ||= { tab: 'new', busy: {} });
-const TABS = [['new', 'K rozhodnutí', ['new']], ['approved', 'Vybrané', ['approved']], ['done', 'Ostatní', ['live', 'later', 'rejected']]];
-const BADGE = { live: ['ok', 'Na webu'], later: ['neutral', 'Odloženo'], rejected: ['neutral', 'Zamítnuto'], approved: ['warn', 'Vybráno, zatím není na webu'] };
+const TABS = [['new', 'K rozhodnutí', ['new']], ['approved', 'Schválené', ['approved']], ['done', 'Ostatní', ['live', 'later', 'rejected']]];
+const BADGE = { live: ['ok', 'Na webu'], later: ['neutral', 'Odloženo'], rejected: ['neutral', 'Zamítnuto'], approved: ['warn', 'Schváleno, zatím není na webu'] };
 const canDecide = () => DATA === 'mock' || (WRITES && auth.who?.role === 'owner');
 const rows = () => use('web-proposals', () => data.webProposals()).data?.rows || [];
 const day = d => new Date(d + 'T12:00:00').toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' });
-const order = p => `Nasaď návrh „${p.title}“` + (choice(p) ? `, varianta „${choice(p).label}“.` : '.');
+const RUNS = [9, 13, 17, 21]; // hodiny v Praze, kdy Claude schválené změny nasazuje (úkol „Nasadit schválené návrhy webu“)
+const nextRun = () => { const h = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Europe/Prague' }).format(new Date())) % 24, x = RUNS.find(r => r > h); return x ? `dnes po ${x}. hodině` : `zítra po ${RUNS[0]}. hodině`; };
 const choice = p => (p.options || []).find(o => o.id === p.choice);
 
 const shots = p => (p.images || []).length ? `<div class="nav-shots" role="group" aria-label="Fotky návrhu" tabindex="0">${p.images.map((x, i) => `<button type="button" class="nav-shot" data-act="nav-zoom" data-arg="${esc(p.id)}" data-i="${i}" aria-label="${esc('Zvětšit: ' + (x.label || 'fotka ' + (i + 1)))}">
@@ -25,18 +27,20 @@ const shots = p => (p.images || []).length ? `<div class="nav-shots" role="group
 function decide(p) {
   const busy = st().busy[p.id] ? 'disabled' : '', id = esc(p.id);
   if (p.status === 'approved') {
-    return `<div class="nav-next"><p><b>${esc(choice(p)?.label || 'Schváleno')}</b><br><span class="small">Na web se to dostane, až to potvrdíte ve vlákně. Zpráva je připravená, stačí ji vložit.</span></p>
-      <div class="nav-btns">${p.thread_url ? `<button type="button" class="btn btn-primary" data-act="nav-send" data-arg="${id}">${icon('link', 18)}Zkopírovat zprávu a otevřít vlákno</button>` : ''}
-      ${canDecide() ? `<button type="button" class="btn btn-quiet" data-act="nav-set" data-arg="${id}" data-status="new" ${busy}>${icon('undo', 16)}Změnit výběr</button>` : ''}</div></div>`;
+    const back = l => canDecide() ? `<div class="nav-btns"><button type="button" class="btn" data-act="nav-set" data-arg="${id}" data-status="new" ${busy}>${icon('undo', 16)}${l}</button></div>` : '';
+    if (p.work_note) return `<div class="nav-next"><p><b>Na web se to nedostalo</b><br><span class="small">${esc(p.work_note)}</span></p>${back('Vrátit k rozhodnutí')}</div>`;
+    if (p.taken_at) return '<div class="nav-next"><p><b>Claude to právě nasazuje na web</b><br><span class="small">Výsledek se ukáže tady.</span></p></div>';
+    return `<div class="nav-next"><p><b>${esc(choice(p)?.label || 'Schváleno')}</b><br><span class="small">Na web to Claude nasadí ${nextRun()}. Do té doby to jde vzít zpět.</span></p>${back('Vzít zpět')}</div>`;
   }
   if (p.status !== 'new') return canDecide() && p.status !== 'live' ? `<div class="nav-btns"><button type="button" class="btn btn-quiet" data-act="nav-set" data-arg="${id}" data-status="new" ${busy}>${icon('undo', 16)}Vrátit k rozhodnutí</button></div>` : '';
   if (!canDecide()) return '<p class="muted small">Rozhoduje vlastník.</p>';
-  const opts = p.options?.length ? p.options : [{ id: '', label: 'Schválit', text: '' }];
+  const yes = (p.options || []).filter(o => o.id !== 'ne'); // „Zatím ne“ je tlačítko Odložit
+  const opts = yes.length ? yes : [{ id: '', label: 'Schválit a nasadit', text: '' }];
   return `<div class="nav-opts">${opts.map(o => `<button type="button" class="nav-opt${o.recommended ? ' is-rec' : ''}" data-act="nav-set" data-arg="${id}" data-status="approved" data-choice="${esc(o.id)}" ${busy}>
       <span class="nav-opt-t"><b>${esc(o.label)}</b>${o.recommended ? '<span class="badge lilac">Doporučeno</span>' : ''}</span>${o.text ? `<span class="small">${esc(o.text)}</span>` : ''}${icon('chevR', 18)}</button>`).join('')}</div>
     <div class="nav-btns"><button type="button" class="btn" data-act="nav-set" data-arg="${id}" data-status="later" ${busy}>${icon('clock', 16)}Odložit</button>
       <button type="button" class="btn btn-quiet" data-act="nav-set" data-arg="${id}" data-status="rejected" ${busy}>${icon('x', 16)}Zamítnout</button></div>
-    <p class="small muted nav-hint">Výběr se jen uloží. Na web nic nejde, dokud to nepotvrdíte ve vlákně.</p>`;
+    <p class="small muted nav-hint">Klepnutím schvalujete nasazení na živý web. Claude ho udělá ${nextRun()}.</p>`;
 }
 
 function card(p) {
@@ -51,6 +55,7 @@ function card(p) {
     <footer class="nav-foot small muted">${lab ? `<span class="badge ${tone}">${lab}</span>` : ''}<span>Přidáno ${esc(ago(Date.parse(p.created_at)))}</span>
       ${p.preview_url ? `<a href="${esc(p.preview_url)}" target="_blank" rel="noopener">${icon('eye', 14)}Vyzkoušet na webu</a>` : ''}
       ${p.thread_url ? `<a href="${esc(p.thread_url)}" target="_blank" rel="noopener">${icon('chat', 14)}Napsat připomínku</a>` : ''}</footer>
+    ${p.status === 'live' && p.work_note ? `<p class="small muted">${esc(p.work_note)}</p>` : ''}
     ${p.reason ? `<details class="nav-why"><summary>Proč to navrhujeme</summary><p>${esc(p.reason)}</p></details>` : ''}
   </article>`;
 }
@@ -93,16 +98,10 @@ export default {
       f.busy[id] = true; set({});
       try {
         await data.webProposalDecide(id, status, el.dataset.choice || null);
-        toast({ approved: 'Vybráno. Zbývá potvrdit ve vlákně', later: 'Odloženo, najdete to v Ostatních', rejected: 'Zamítnuto, najdete to v Ostatních', new: 'Vráceno k rozhodnutí' }[status]);
+        toast({ approved: 'Schváleno, Claude to nasadí', later: 'Odloženo, najdete to v Ostatních', rejected: 'Zamítnuto, najdete to v Ostatních', new: 'Vráceno k rozhodnutí' }[status]);
         f.tab = status === 'approved' ? 'approved' : 'new'; // po výběru je hned vidět další krok
       } catch (e) { toast(e?.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 9000 }); }
       delete f.busy[id]; reload('web-proposals');
-    },
-    'nav-send': el => {
-      const p = rows().find(x => x.id === el.dataset.arg); if (!p?.thread_url) return;
-      const copied = navigator.clipboard?.writeText(order(p)) || Promise.reject();
-      copied.then(() => toast('Zpráva zkopírována, vložte ji do vlákna'), () => toast('Napište do vlákna: ' + order(p), { ms: 12000 }));
-      window.open(p.thread_url, '_blank', 'noopener');
     },
   },
 };
