@@ -97,7 +97,7 @@ export default {
       const f = st(), id = el.dataset.arg, status = el.dataset.status; if (f.busy[id]) return;
       f.busy[id] = true; set({});
       try {
-        await data.webProposalDecide(id, status, el.dataset.choice || null);
+        await data.webProposalDecide(id, status, el.dataset.choice || null, rows().find(x => x.id === id)?.seen);
         toast({ approved: 'Schváleno, Claude to nasadí', later: 'Odloženo, najdete to v Ostatních', rejected: 'Zamítnuto, najdete to v Ostatních', new: 'Vráceno k rozhodnutí' }[status]);
         f.tab = status === 'approved' ? 'approved' : 'new'; // po výběru je hned vidět další krok
       } catch (e) { toast(e?.message || 'Nepovedlo se.', { tone: 'warn', ico: 'alert', ms: 9000 }); }

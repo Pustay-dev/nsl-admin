@@ -821,7 +821,8 @@ export async function webProposals() {
   const rows = await Promise.all((d?.rows || []).map(async p => ({ ...p, images: await Promise.all((p.images || []).map(async x => ({ ...x, url: await signed(x.path, 'web-proposals').catch(() => null) }))) })));
   return { ...d, rows };
 }
-export const webProposalDecide = (id, status, choice) => rpc('admin_web_proposal_decide', { p_id: id, p_status: status, p_choice: choice });
+// Schválit jde jen verzi, kterou má vlastník na obrazovce (seen = otisk návrhu z admin_web_proposals).
+export const webProposalDecide = (id, status, choice, seen) => status === 'approved' ? rpc('admin_web_proposal_approve', { p_id: id, p_choice: choice, p_seen: seen || '' }) : rpc('admin_web_proposal_decide', { p_id: id, p_status: status, p_choice: choice });
 
 // Požadavky na vývoj adminu (24. 12.): fronta v databázi, práci a nasazení řídí Edge admin-vyvoj. Jen vlastník.
 const DEV_ERR = { DEV_EMPTY: 'Napište aspoň pár slov.', DEV_TOO_LONG: 'Je to moc dlouhé, zkraťte to.', DEV_BAD_STATE: 'Stav se mezitím změnil. Obnovte stránku.', DEV_NOT_FOUND: 'Požadavek neexistuje.', DEV_NOTE_REQUIRED: 'Napište, co má být jinak.', SIGN_IN: 'Přihlaste se znovu.' };

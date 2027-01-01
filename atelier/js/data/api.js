@@ -821,7 +821,8 @@ export async function webProposals() {
   const rows = await Promise.all((d?.rows || []).map(async p => ({ ...p, images: await Promise.all((p.images || []).map(async x => ({ ...x, url: await signed(x.path, 'web-proposals').catch(() => null) }))) })));
   return { ...d, rows };
 }
-export const webProposalDecide = (id, status, choice) => rpc('admin_web_proposal_decide', { p_id: id, p_status: status, p_choice: choice });
+// Schválit jde jen verzi, kterou má vlastník na obrazovce (seen = otisk návrhu z admin_web_proposals).
+export const webProposalDecide = (id, status, choice, seen) => status === 'approved' ? rpc('admin_web_proposal_approve', { p_id: id, p_choice: choice, p_seen: seen || '' }) : rpc('admin_web_proposal_decide', { p_id: id, p_status: status, p_choice: choice });
 
 // Kalendář provozu (Jakub 23. 12.): jediná evidence, kdy jede tiskárna a dopravci. Čte ji i Tužka.
 export const provozKalendar = () => rpc('admin_provoz_kalendar');
