@@ -302,7 +302,7 @@ function conversation(id, all) {
   const live = liveMsg ? liveMsg.koncepty.find(k => k.stav === 'pending' && k.id) : null;
   // A draft Tužka wrote in the background brings its plan along: show it as if she had just proposed it here.
   if (live?.tuzka) { const t = tz(c.key); if (t.from !== live.id && !t.busy) { t.from = live.id; t.shrnuti = live.tuzka.shrnuti || ''; t.kroky = (live.tuzka.kroky || []).map(p => ({ ...p, on: true, state: '' })); } }
-  const e = live ? (ed()[live.id] ||= (k => ({ subject: k?.subject ?? brandSubject(live.predmet || liveMsg.predmet, liveMsg.objednavka || c.objednavky[0]), body: k?.body ?? (live.text || ''), restored: !!k, actions: [], files: [...(live.soubory_odpovedi || [])] }))(kept(live.id))) : null;
+  const e = live ? (ed()[live.id] ||= (k => ({ subject: k?.subject ?? (liveMsg.smer === 'out' && live.predmet ? live.predmet : brandSubject(live.predmet || liveMsg.predmet, liveMsg.objednavka || c.objednavky[0])), body: k?.body ?? (live.text || ''), restored: !!k, actions: [], files: [...(live.soubory_odpovedi || [])] }))(kept(live.id))) : null;
   const openIds = c.open.map(m => m.id), others = live ? openIds.filter(x => x !== liveMsg.id && (c.msgs.find(m => m.id === x)?.stav !== 'drafting')) : [];
   const subjects = new Set(), note = noteBox(c, ms);
   let lastDay = '';
