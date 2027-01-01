@@ -22,12 +22,16 @@ export function konv(c) {
   if (!known.length) return null;
   return c.open.length ? known.reduce((a, m) => (m.zavaznost <= a.zavaznost ? m : a)) : known[known.length - 1];
 }
-export const poradi = c => konv(c)?.zavaznost || 3; // neroztříděná nová zpráva patří doprostřed, ne na konec
+// Otevřená zpráva bez stupně déle než 20 minut = třídění nefunguje. Bere se jako vážná, ať ji člověk přečte.
+const nezatrideno = c => c.open.some(m => !m.zavaznost && Date.now() - new Date(m.kdy).getTime() > 20 * 60e3);
+export const poradi = c => Math.min(konv(c)?.zavaznost || 3, nezatrideno(c) ? 2 : 5);
 
-export const stitek = c => { const m = konv(c); return m ? `<span class="th-p p${m.zavaznost}" title="${esc(P[m.zavaznost][0] + (m.zavaznostProc ? ': ' + m.zavaznostProc : ''))}">P${m.zavaznost}</span>` : ''; };
+const neznamy = '<span class="th-p p2" title="Zprávu se nepodařilo zařadit, přečtěte ji prosím">P?</span>';
+export const stitek = c => { const m = konv(c); return nezatrideno(c) && !(m?.zavaznost <= 2) ? neznamy : m ? `<span class="th-p p${m.zavaznost}" title="${esc(P[m.zavaznost][0] + (m.zavaznostProc ? ': ' + m.zavaznostProc : ''))}">P${m.zavaznost}</span>` : ''; };
 
 export function radek(c) {
-  const m = konv(c); if (!m) return '';
+  const m = konv(c);
+  if (!m) return nezatrideno(c) ? `<div class="conv-sev" data-el="zavaznost"><span class="sev-pick p2">Závažnost neznámá</span><span class="small muted">Zprávu se nepodařilo zařadit, <b>přečtěte ji prosím</b></span></div>` : '';
   const ids = (c.open.length ? c.open : [m]).map(x => x.id).join(','), lze = WRITES && data.supportSeverity;
   return `<div class="conv-sev" data-el="zavaznost">${lze
     ? `<label class="sev-pick p${m.zavaznost}"><span class="sr">Závažnost</span><select class="select" data-change="in-sev" data-arg="${esc(ids)}" data-k="in-sev-${esc(c.key)}">${Object.entries(P).map(([k, [l]]) => `<option value="${k}" ${Number(k) === m.zavaznost ? 'selected' : ''}>P${k} ${l}</option>`).join('')}</select></label>`
