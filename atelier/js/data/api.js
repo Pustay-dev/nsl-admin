@@ -245,14 +245,14 @@ export async function inbox() {
   // An approved reply that is being sent counts as answered right away; if sending fails, the draft turns
   // failed/needs_review and the message is back among the open ones (Jakub 8. 12.).
   const sending = x => x.status === 'awaiting_approval' && ['approved', 'sending'].includes(x.draft_status);
-  return (r?.rows || []).filter(x => x.src === 'support').map(x => ({ id: x.id, kdy: x.at, predmet: x.subject, uryvek: x.snippet, stav: sending(x) ? 'answered' : x.status, odesila: sending(x), objednavka: x.order_name, email: (x.email || '').toLowerCase() || null, session: x.session_id || null,
+  return (r?.rows || []).filter(x => x.src === 'support').map(x => ({ id: x.id, smer: x.direction, kdy: x.at, predmet: x.subject, uryvek: x.snippet, stav: sending(x) ? 'answered' : x.status, odesila: sending(x), objednavka: x.order_name, email: (x.email || '').toLowerCase() || null, session: x.session_id || null,
     od: x.name || (x.email || '').split('@')[0], tema: x.topic || null, nalada: x.mood || null, reference: !!x.reference, citace: x.quote || null, svoleni: x.consent || null, zavaznost: x.severity || null, zavaznostProc: x.severity_reason || null, zavaznostKdo: x.severity_by || null, resi: x.handler || null, resiProc: x.handler_why || null, koncept: x.draft_status ? { stav: x.draft_status, kategorie: null, jistota: null, auto: false, akce: x.actions ? Array(x.actions).fill('akce') : [] } : null }));
 }
 export async function message(id) {
   const r = await rpc('admin_support_get', { p_id: id }), m = r.message, d = r.draft;
   // Files already saved on the draft (e.g. an earlier send attempt failed after saving them): the composer starts with them.
   const saved = d && Array.isArray(d.attachments) ? await Promise.all(d.attachments.filter(x => x?.path).map(async x => ({ path: x.path, filename: x.filename || x.path.split('/').pop(), mime: x.mime || '', url: await signed(x.path, 'support-attachments').catch(() => '') }))) : [];
-  return { id: m.id, predmet: m.subject, kdy: m.received_at, stav: m.status, objednavka: m.shopify_order_name, od: m.from_name || (m.from_email || '').split('@')[0], email: m.from_email, sparovano: m.match_kind,
+  return { id: m.id, smer: m.direction, predmet: m.subject, kdy: m.received_at, stav: m.status, objednavka: m.shopify_order_name, od: m.from_name || (m.from_email || '').split('@')[0], email: m.from_email, sparovano: m.match_kind,
     text_zakaznika: m.body_text, prilohy: await supportFiles(m.id).catch(() => []),
     koncepty: d ? [{ id: d.id, stav: d.status, kategorie: d.category, jistota: d.confidence, uvaha: d.reasoning, tuzka: d.tuzka || null, predmet: d.subject, text: d.body_text, upraveno_clovekem: d.edited, auto: d.auto, prilohy_odpovedi: saved.length, soubory_odpovedi: saved,
       vytvoreno: d.created_at, odeslano: d.sent_at, schvalil: (d.approved_by || '').split('@')[0],

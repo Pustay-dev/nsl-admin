@@ -42,7 +42,7 @@ export function render(all) {
   const why = d && k ? blockers(k, d) : ['Koncept chybí'];
   const left = `<section class="card ib-msg" data-el="zprava-zakaznika"><div class="row"><span class="grow"><b>${esc(r.data.od || '')}</b> <span class="muted small">${esc(r.data.email || '')}</span></span>${r.data.objednavka ? `<a class="btn btn-sm" href="#/inbox?o=${esc(String(r.data.objednavka).replace(/\D/g, ''))}">${icon('box', 16)}${esc(r.data.objednavka)}</a>` : ''}</div>
       <p class="muted tiny">${tShort(r.data.kdy)} · ${esc(r.data.predmet || '')}</p>
-      <div class="ib-text">${esc(r.data.text_zakaznika || '').replace(/\n/g, '<br>')}</div>
+      ${r.data.smer === 'out' ? '<p class="muted small">Interní záznam, zákazník nepsal. Mail začínáme my.</p>' : ''}<div class="ib-text">${esc(r.data.text_zakaznika || '').replace(/\n/g, '<br>')}</div>
       ${r.data.prilohy?.length ? `<p class="muted small">${icon('link', 14)} ${count(r.data.prilohy.length, 'příloha', 'přílohy', 'příloh')}, otevřete v konverzaci</p>` : ''}</section>`;
   const right = `<section class="card ib-draft" data-el="koncept"><div class="row"><span class="grow"><b>Odpověď od Tužky</b> <span class="muted small">${esc(KAT[d?.kategorie] || '')}${d?.jistota != null ? ` · jistota ${Math.round(d.jistota * 100)}${NB}%` : ''}</span></span></div>
       ${d?.tuzka?.shrnuti ? `<p class="note">${icon('spark', 16)}<span>${esc(d.tuzka.shrnuti)}</span></p>` : ''}

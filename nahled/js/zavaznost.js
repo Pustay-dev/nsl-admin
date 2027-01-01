@@ -22,8 +22,8 @@ export function konv(c) {
   if (!known.length) return null;
   return c.open.length ? known.reduce((a, m) => (m.zavaznost <= a.zavaznost ? m : a)) : known[known.length - 1];
 }
-// Otevřená zpráva bez stupně déle než 20 minut = třídění nefunguje. Bere se jako vážná, ať ji člověk přečte.
-const nezatrideno = c => c.open.some(m => !m.zavaznost && Date.now() - new Date(m.kdy).getTime() > 20 * 60e3);
+// Náš vlastní návrh (smer 'out') se netřídí. Otevřená zpráva bez stupně déle než 20 minut = třídění nefunguje. Bere se jako vážná, ať ji člověk přečte.
+const nezatrideno = c => c.open.some(m => m.smer !== 'out' && !m.zavaznost && Date.now() - new Date(m.kdy).getTime() > 20 * 60e3);
 export const poradi = c => Math.min(konv(c)?.zavaznost || 3, nezatrideno(c) ? 2 : 5);
 
 const neznamy = '<span class="th-p p2" title="Zprávu se nepodařilo zařadit, přečtěte ji prosím">P?</span>';
