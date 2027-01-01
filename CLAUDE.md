@@ -25,6 +25,11 @@ DO_NOT_TRACK=1 IMPECCABLE_NO_UPDATE_CHECK=1 npx -y impeccable detect --json atel
 Rozložení měř, nehádej: levá hrana `.page`, horní hrana `h1` a mezery mezi bloky musí být na všech stránkách stejné (1920, 1366, 1024 px).
 Snímky v `/tmp/audit/<zařízení>/<obrazovka>.png`, nálezy v `report.md` (přetečení šířky, malá tlačítka, malé písmo, emoji, blikání, chyby konzole). Podívej se na snímky, ne jen na report. Druhý argument omezí obrazovky: `... /tmp/audit tisk,inbox`.
 Volání serveru (`fetch`, RPC) ukázková data neotestují: spusť samotnou funkci z `api.js` s náhradním `sb`/`fetch` nebo ji ověř naživo v logu. Chybu nikdy nepolykej potichu, ukaž hlášku.
+Testovací tým (projde admin jako Jakub, Vojta a Tonda, 13 cílů, počítač i telefon; vše mimo localhost blokuje):
+```sh
+node tools/testovaci-tym.mjs /tmp/tym nahled   # nebo atelier; report.md, konec 1 = někdo nedošel k cíli
+```
+Nová stránka nebo cíl = přidat řádek do `CESTY`. Před sloučením nebo odebráním v menu spustit před i po, nesmí přibýt NE.
 Lokálně běží ukázková data (`?data=mock`), živá data jen na admin.pustay.cz s přihlášením a MFA.
 
 ## Nasazení

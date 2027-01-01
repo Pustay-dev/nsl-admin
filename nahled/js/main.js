@@ -56,6 +56,8 @@ const HOME = { id: 'dnes', label: 'Dnes', icon: 'sun', key: 'd' };
 // Menu podle skutečného používání (23. 12., měřeno z volání serveru za 2 dny): nahoře jen stránky, které tým otevírá denně.
 // Zbytek je pod „Další“ (sbalené). Pořadí hlídá denní úloha z tabulky private.admin_usage.
 // Menu 24. 12. (Jakub): krátké české názvy, pořadí podle práce (zpráva → kontrola → tisk → zásilka), skupiny vždy otevřené, jen málo používané pod „Další“.
+// Menu 1. 1. 2027 (Jakub: admin jednodušší, věci sloučit): 16 položek → 10. Co se používá spolu, je jedna položka se záložkami
+// (Objednávky a Zákazníci, Výroba s kalendářem, Ohlasy s Mini zdarma, Web a provoz). Žádná stránka nezmizela, adresy platí dál.
 const NAV = [
   { group: 'Denně', items: [
     { id: 'inbox', label: 'Zprávy', icon: 'mail', key: 'i', count: () => (LIVE ? liveInbox() : store.unreadCount()) },
@@ -63,31 +65,35 @@ const NAV = [
       { id: 'varka', label: 'Kontrola', icon: 'check', key: 'v', count: () => (LIVE ? (peek('overview')?.vyroba?.awaiting_qc || 0) : data.items ? 0 : store.batchQueue().length) },
       { id: 'tisk', label: 'Tisk', icon: 'printer', key: 'u', count: () => (LIVE ? (peek('mge-overview')?.counts?.needs_review || 0) : 0) },
       { id: 'gls', label: 'Zásilky', icon: 'truck', key: 'l' },
+      { id: 'kalendar', label: 'Kalendář', icon: 'calendar', key: 'j' },
     ] },
-    { id: 'objednavky', label: 'Objednávky', icon: 'box', key: 'o' },
-    { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' }, // z Další sem 26. 12.: za 24 h 14 otevření, víc jen Zprávy
+    { id: 'objednavky', label: 'Objednávky', icon: 'box', tabs: [
+      { id: 'objednavky', label: 'Objednávky', icon: 'box', key: 'o' },
+      { id: 'zakaznici', label: 'Zákazníci', icon: 'people', key: 'z' },
+    ] },
     { id: 'zed', label: 'Zeď', icon: 'grid', key: 'w' }, // vlastní položka (Jakub 25. 12.: „ztratila se nám wall“, byla schovaná v Další → Ohlasy)
   ] },
   { group: 'Tým', items: [
     { id: 'chat', label: 'Chat', icon: 'chat', key: 'c' },
     { id: 'tuzka', label: 'Tužka', icon: 'pencil', key: 't' },
-    { id: 'navrhy', label: 'Návrhy webu', icon: 'image', key: 'n', count: () => (LIVE && data.webProposals ? use('web-proposals', () => data.webProposals()).data?.pending || 0 : 0) },
-    { id: 'pozadavky', label: 'Požadavky', icon: 'spark', key: 'e', get hidden() { return !isOwner(); }, count: devWaiting },
+    { id: 'navrhy', label: 'Návrhy', icon: 'image', tabs: [
+      { id: 'navrhy', label: 'Návrhy webu', icon: 'image', key: 'n', count: () => (LIVE && data.webProposals ? use('web-proposals', () => data.webProposals()).data?.pending || 0 : 0) },
+      { id: 'pozadavky', label: 'Požadavky', icon: 'spark', key: 'e', get hidden() { return !isOwner(); }, count: devWaiting },
+    ] },
   ] },
   { group: 'Firma', items: [
     { id: 'finance', label: 'Peníze', icon: 'coins', key: 'f' },
-    { id: 'kalendar', label: 'Kalendář', icon: 'calendar', key: 'j' },
-  ] },
-  { group: 'Další', fold: true, closed: true, cls: 'nav-more', items: [
     { id: 'zpetna-vazba', label: 'Ohlasy', icon: 'star', tabs: [
       { id: 'zpetna-vazba', label: 'Recenze', icon: 'star', key: 'r', count: () => (LIVE ? peek('feedback')?.counts?.pending || 0 : 0) },
       { id: 'videa', label: 'Videa', icon: 'play', key: 'q', count: () => (LIVE ? peek('qr-videos')?.counts?.pending || 0 : 0) },
+      { id: 'mini', label: 'Mini zdarma', icon: 'heart', key: 'm' },
     ] },
-    { id: 'mini', label: 'Mini zdarma', icon: 'heart', key: 'm' },
-    { id: 'provoz', label: 'Provoz', icon: 'pulse', key: 'p', dot: () => (data.health ? healthBad() : !LIVE && store.get().services.some(s => s.status !== 'ok')) },
-    { id: 'styly', label: 'Styly', icon: 'palette', key: 's' },
-    { id: 'kukatko', label: 'Kukátko', icon: 'search', key: 'k' },
-    { id: 'zalohy', label: 'Zálohy webu', icon: 'undo', key: 'b' },
+    { id: 'provoz', label: 'Web a provoz', icon: 'pulse', tabs: [
+      { id: 'provoz', label: 'Provoz', icon: 'pulse', key: 'p', dot: () => (data.health ? healthBad() : !LIVE && store.get().services.some(s => s.status !== 'ok')) },
+      { id: 'styly', label: 'Styly', icon: 'palette', key: 's' },
+      { id: 'kukatko', label: 'Kukátko', icon: 'search', key: 'k' },
+      { id: 'zalohy', label: 'Zálohy webu', icon: 'undo', key: 'b' },
+    ] },
   ] },
 ];
 const foldKey = g => 'atelier.nav.' + g.group;
@@ -100,16 +106,16 @@ const navGroup = (g, cur) => {
   return `<div class="nav-group nav-fold${g.cls ? ' ' + g.cls : ''}${open ? ' is-open' : ''}"><button type="button" class="nav-label nav-fold-btn" data-act="nav-fold" data-arg="${esc(g.group)}" aria-expanded="${open}" ${inside ? 'aria-disabled="true" title="Otevřená sekce je uvnitř"' : ''}>${icon('chevR', 14)}<span>${g.group}</span>${!open && sum ? `<span class="nav-count">${sum}</span>` : ''}</button>${g.items.map(n => navItem(n, cur)).join('')}</div>`;
 };
 // Sloučené stránky (24. 12.): jedna položka menu, nahoře na stránce záložky. Adresy stránek zůstávají stejné.
-const flat = n => n.tabs || [n];
-const tabsOf = id => NAV.flatMap(g => g.items).find(n => n.tabs?.some(t => t.id === id))?.tabs || null;
-const tabStrip = id => { const ts = tabsOf(id); return ts ? `<nav class="page-tabs" aria-label="Části stránky" data-el="zalozky">${ts.map(t => { const c = t.count?.() || 0; return `<a href="#/${t.id}" ${t.id === id ? 'aria-current="page"' : ''}>${icon(t.icon, 16)}<span>${esc(t.label)}</span>${c ? `<b>${c}</b>` : ''}</a>`; }).join('')}</nav>` : ''; };
+const flat = n => n.tabs?.filter(t => !t.hidden) || [n];
+const tabsOf = id => NAV.flatMap(g => g.items).find(n => n.tabs?.some(t => t.id === id))?.tabs.filter(t => !t.hidden) || null;
+const tabStrip = id => { const ts = tabsOf(id); return ts?.length > 1 ? `<nav class="page-tabs${ts.length > 3 ? ' is-4' : ''}" aria-label="Části stránky" data-el="zalozky">${ts.map(t => { const c = t.count?.() || 0; return `<a href="#/${t.id}" ${t.id === id ? 'aria-current="page"' : ''}>${icon(t.icon, 16)}<span>${esc(t.label)}</span>${c ? `<b>${c}</b>` : ''}</a>`; }).join('')}</nav>` : ''; };
 const ALL = [HOME, ...NAV.flatMap(g => g.items.flatMap(flat))]; // HOME is not in the menu (logo opens it), but stays a screen + g d shortcut
 
 const route = () => routeOf(SCREENS);
 
 const navItem = (n, cur) => {
   if (n.hidden) return '';
-  const c = n.tabs ? n.tabs.reduce((x, t) => x + (t.count?.() || 0), 0) : n.count?.() || 0, dot = n.dot?.(), on = cur === n.id || !!n.tabs?.some(t => t.id === cur);
+  const c = n.tabs ? n.tabs.reduce((x, t) => x + (t.count?.() || 0), 0) : n.count?.() || 0, dot = n.dot?.() || n.tabs?.some(t => t.dot?.()), on = cur === n.id || !!n.tabs?.some(t => t.id === cur);
   return `<a class="nav-item" href="#/${n.id}" data-el="nav-${n.id}" title="${esc(n.label)}" ${on ? 'aria-current="page"' : ''}>${icon(n.icon)}<span>${esc(n.label)}</span>${c ? `<span class="nav-count" aria-label="${c} čeká">${c}</span>` : dot ? '<span class="nav-dot" aria-label="Pozor"></span>' : ''}</a>`;
 };
 
@@ -157,8 +163,8 @@ function commands() {
     { g: 'Akce', label: 'Zkontrolovat všechny služby', ico: 'refresh', run: () => { go('provoz'); SCREENS.provoz.act['run-checks'](); } },
     { g: 'Akce', label: 'Stáhnout finance jako CSV', ico: 'download', run: () => { go('finance'); SCREENS.finance.act.csv(); } },
     { g: 'Akce', label: 'Klávesové zkratky', ico: 'keyboard', hint: '?', run: () => set({ modal: { type: 'help' } }) },
-    { g: 'Akce', label: 'Obnovit ukázková data', ico: 'refresh', run: () => { store.resetDemo(); toast('Ukázková data obnovena', { ico: 'refresh' }); go('dnes'); } },
   );
+  if (!LIVE) cmd.push({ g: 'Akce', label: 'Obnovit ukázková data', ico: 'refresh', run: () => { store.resetDemo(); toast('Ukázková data obnovena', { ico: 'refresh' }); go('dnes'); } });
   if (LIVE) {
     (peek('orders') || []).forEach(o => cmd.push({ g: 'Objednávky', label: (o.cislo || '#' + o.id) + (o.jmeno ? ' · ' + o.jmeno : ''), sub: [o.emaily, o.telefon].filter(Boolean).join(' '), ico: 'box', hint: '', run: () => openOrder(o.id) }));
     (peek('inbox') || []).forEach(m => cmd.push({ g: 'Zprávy', label: (m.predmet || '(bez předmětu)') + ' · ' + (m.od || ''), ico: 'chat', hint: '', run: () => go('inbox/' + m.id) }));
