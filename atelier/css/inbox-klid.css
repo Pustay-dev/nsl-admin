@@ -212,6 +212,7 @@ body:has(.page.inbox) .profit-pill { display: none; } /* podíl patří do Finan
 .page-tabs a[aria-current="page"] { background: color-mix(in srgb, var(--ink) 13%, var(--sheet)); color: var(--ink); }
 .page-tabs a b { font-size: 12px; font-weight: 700; color: var(--ink-3); }
 @media (max-width: 640px) { .page-tabs { display: flex; margin: 0 0 12px; } .page-tabs a { flex: 1; justify-content: center; padding: 0 8px; min-height: 44px; } }
+@media (max-width: 640px) { .page-tabs.is-4 a { flex: 1 1 auto; padding: 0 6px; } .page-tabs.is-4 svg { display: none; } }
 @media (prefers-reduced-motion: reduce) { .page-tabs a { transition: none; } }
 
 /* závažnost P1–P5: barvu mají jen P1 a P2, zbytek je klidný text */
