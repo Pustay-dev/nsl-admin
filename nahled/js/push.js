@@ -17,6 +17,9 @@ const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k)
 
 // ---------- stav ----------
 const st = { notify: { chat: true, inbox: false, self: false, muted: [] }, threads: null, devices: 0, key: null, busy: false, err: '', install: null, loaded: false };
+// Odložení na 7 dní. Návod „přidat na plochu“ má vlastní klíč, aby neumlčel nabídku upozornění v aplikaci z plochy.
+const laterKey = s => (s === 'ios-install' ? LS_LATER + '.plocha' : LS_LATER);
+const snooze = () => { const s = state(); if (ui.modal?.type === 'push' && s !== 'on') ls(laterKey(s), String(Date.now())); };
 /** on | off | denied | ios-install | unsupported */
 export function state() {
   if (isIOS && !isStandalone() && !hasPush()) return 'ios-install';
@@ -93,7 +96,7 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); st.install = 
 addEventListener('appinstalled', () => { st.install = null; set({}); });
 export async function install() { const e = st.install; if (!e) return; st.install = null; e.prompt(); try { await e.userChoice; } catch { /* */ } set({}); }
 
-// ---------- průvodce (jednou po přihlášení, „Teď ne“ = zeptá se za 7 dní) ----------
+// ---------- průvodce (jednou po přihlášení, „Teď ne“, „Rozumím“ i křížek = zeptá se za 7 dní) ----------
 let asked = false;
 export function maybeAsk() {
   if (asked || ui.modal || auth.step !== 'ok') return;
@@ -101,7 +104,7 @@ export function maybeAsk() {
   if (q.has('nopush') || (mode !== 'api' && !q.has('push')) || navigator.webdriver && !q.has('push')) return; // ukázková data a automatické testy: neotravovat
   const s = state();
   if (s !== 'off' && s !== 'ios-install') return;
-  if (!q.has('push') && Date.now() - Number(ls(LS_LATER) || 0) < 7 * 864e5) return;
+  if (!q.has('push') && Date.now() - Number(ls(laterKey(s)) || 0) < 7 * 864e5) return;
   asked = true;
   setTimeout(() => { if (!ui.modal && auth.step === 'ok') open('auto'); }, 1800);
 }
@@ -187,8 +190,8 @@ export function accountSection() {
 export const act = {
   'push-on': async () => { const ok = await enable(); if (ok && ui.modal?.type === 'push') set({ modal: { ...ui.modal } }); },
   'push-off': () => disable(),
-  'push-later': () => { if (ui.modal?.type === 'push' && state() !== 'on') ls(LS_LATER, String(Date.now())); set({ modal: null }); },
-  'push-ok': () => { set({ modal: null }); },
+  'push-later': () => { snooze(); set({ modal: null }); },
+  'push-ok': () => { snooze(); set({ modal: null }); },
   'push-open': () => open(),
   'push-install': () => install(),
   'push-mute': el => toggleMute(el.dataset.arg),
