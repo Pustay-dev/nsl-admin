@@ -75,6 +75,7 @@ function flush() {
   data.eventsLog(batch, device(), PREVIEW).catch(() => {});
 }
 // Kde chyba vznikla: jen soubor:řádek nebo název chyby (TypeError), nikdy text hlášky (může v něm být osobní údaj).
+// cizi.TypeError = skript bez souboru (rozšíření nebo prohlížeč, ne admin), slib.TypeError = nezachycený příslib bez místa (třeba výpadek sítě).
 const at = (file, line) => { const f = String(file || '').split(/[?#]/)[0].split('/').pop(); return f ? f + ':' + (line || 0) : ''; };
 const fromStack = r => { const m = String(r?.stack || '').replace(String(r?.message || ''), '').match(/\/([\w.-]+\.m?js)(?:\?[^\s:)]*)?:(\d+):\d+/); return m ? at(m[1], m[2]) : ''; };
 const errName = r => (r && typeof r === 'object' && r.name) || 'js';
@@ -90,8 +91,8 @@ if (WRITES && data.eventsLog) {
     if (t.closest('a,button,input,select,textarea,label,summary,[data-act],[role=button],[contenteditable]')) { push('click', name, firstClick ? undefined : now - navAt); firstClick = true; return; }
     if (getComputedStyle(t).cursor === 'pointer') push('dead', name); // vypadá klikatelně, ale nic nedělá
   }, { capture: true, passive: true });
-  addEventListener('error', e => push('error', at(e.filename, e.lineno) || errName(e.error)));
-  addEventListener('unhandledrejection', e => push('error', (String(e.reason?.code || e.reason?.message || '').match(/[A-Z][A-Z0-9_]{5,}/) || [fromStack(e.reason) || errName(e.reason)])[0]));
+  addEventListener('error', e => push('error', at(e.filename, e.lineno) || 'cizi.' + errName(e.error)));
+  addEventListener('unhandledrejection', e => push('error', (String(e.reason?.code || e.reason?.message || '').match(/[A-Z][A-Z0-9_]{5,}/) || [fromStack(e.reason) || 'slib.' + errName(e.reason)])[0]));
   setInterval(flush, 20000);
   addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 }
