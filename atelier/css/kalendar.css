@@ -24,8 +24,14 @@
 .kal-r { display: flex; gap: var(--s-3); align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
 .kal-r-main { flex: 1; min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
 .kal-r-h { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
-.kal-r a { text-decoration: underline; text-underline-offset: 3px; }
+/* dotyková výška 33 px, záporný okraj drží řádkování beze změny */
+.kal-r a { display: inline-block; padding: 7px 0; margin: -7px 0; text-decoration: underline; text-underline-offset: 3px; }
 .kal-r .btn { flex: none; width: 44px; height: 44px; }
+.kal-unk summary { display: flex; gap: 8px; align-items: center; min-height: 44px; list-style: none; cursor: pointer; font-weight: 600; }
+.kal-unk summary::-webkit-details-marker { display: none; }
+.kal-unk summary .i { flex: none; transition: transform var(--t) var(--ease); }
+.kal-unk details[open] > summary .i { transform: rotate(90deg); }
+.kal-unk .kal-card { margin-top: var(--s-4); padding: var(--s-4) 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }
 .kal-ok { display: inline-flex; gap: 4px; align-items: center; color: var(--ok); font-size: var(--fs-13); }
 .kal-dlg { max-height: calc(100dvh - 24px); overflow-y: auto; }
 .kal-dlg .check { min-height: 44px; }

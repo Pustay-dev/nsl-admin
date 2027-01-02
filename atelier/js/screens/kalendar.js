@@ -53,6 +53,14 @@ function service([kdo, zeme, name, ico], d) {
       ${canEdit() ? `<button type="button" class="btn btn-sm kal-add" data-act="kal-new" data-arg="${key(kdo, zeme)}" data-k="kal-new-${key(kdo, zeme)}">${icon('plus', 16)}Přidat dny</button>` : ''}</header>
     ${strip(name, days)}<ul class="kal-rows">${rows.map(row).join('')}</ul></section>`;
 }
+// Dopravci, o kterých nic nevíme, nezabírají každý vlastní kartu: jsou spolu sbalení na konci (MGE má kartu vždy).
+const unknown = ([kdo, zeme], d) => kdo !== 'MGE' && d.dny.every(x => x.kdo !== kdo || x.zeme !== zeme || x.stav === 'nevime')
+  && !d.radky.some(x => x.kdo === kdo && x.zeme === zeme && x.datum_od && (!x.datum_do || x.datum_do >= d.dnes));
+function cards(d) {
+  const rest = KDO.filter(k => unknown(k, d));
+  return KDO.filter(k => !rest.includes(k)).map(k => service(k, d)).join('') + (rest.length ? `<section class="card kal-unk" data-el="provoz-nevime"><details${ui.f.kalUnk ? ' open' : ''}>
+    <summary data-act="kal-unk" data-k="kal-unk">${icon('chevR', 16)}<span>Zatím nevíme: ${rest.map(k => esc(k[2])).join(', ')}</span></summary>${rest.map(k => service(k, d)).join('')}</details></section>` : '');
+}
 
 function render() {
   const head = lede => `<header class="page-head"><div class="titles"><h1>Kalendář</h1><p class="lede">${lede}</p></div>
@@ -64,7 +72,7 @@ function render() {
   return `<div class="page kal">${head('Kdy jede tiskárna a dopravci. Podle toho Tužka píše o termínech.')}
     <section class="card kal-top" data-el="dnes-zitra">${KDO.slice(0, 4).map(k => nowCard(k, of(k))).join('')}</section>
     <p class="kal-leg small muted">${[['jede', 'jede'], ['nejede', 'nejede'], ['omezene', 'omezeně, nedoručuje'], ['nevime', 'nevíme'], ['jede is-un', 'čárkovaně = neověřeno']].map(([c, l]) => `<span><i class="kal-key ${c}"></i>${l}</span>`).join('')}</p>
-    <div class="kal-list">${KDO.map(k => service(k, d)).join('')}</div></div>`;
+    <div class="kal-list">${cards(d)}</div></div>`;
 }
 
 function formHtml() {
@@ -93,6 +101,7 @@ export default {
   render,
   act: {
     'kal-reload': () => reload('provoz-kalendar'),
+    'kal-unk': () => { ui.f.kalUnk = !ui.f.kalUnk; set({}); }, // stav drží ui: překreslení po uložení by <details> zavřelo
     'kal-new': el => set({ modal: { type: 'custom', html: formHtml, key: el.dataset.arg, row: null } }),
     'kal-edit': el => { const r = load().data?.radky.find(x => x.id === Number(el.dataset.arg)); if (r) set({ modal: { type: 'custom', html: formHtml, key: key(r.kdo, r.zeme), row: r } }); },
     'kal-save': async f => {
