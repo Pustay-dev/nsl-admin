@@ -15,6 +15,7 @@ const menu = id => ['menu', id];
 const CESTY = [
   { kdo: 'Jakub', cil: 'Co dnes hoří', kroky: [], konec: '[data-act="hori-row"]' },
   { kdo: 'Jakub', cil: 'Najít objednávku podle čísla', kroky: [menu('objednavky'), ['napsat', '[data-k="orders-q"]', '1263'], ['klik', '[data-k="ol-9001263"]']], konec: '[data-layer]' },
+  { kdo: 'Jakub', cil: 'Zvětšit fotku návrhu webu', kroky: [menu('navrhy'), ['klik', '[data-act="nav-zoom"]']], konec: '[data-el="nahled"]' },
   { kdo: 'Jakub', cil: 'Rozhodnout návrh webu', kroky: [menu('navrhy'), ['klik', '[data-act="nav-set"][data-status="approved"]']], konec: '.nav-next >> text=/nasadí/', bez: 'text=/otevřít vlákno/i' },
   { kdo: 'Jakub', cil: 'Kdy jede tiskárna', kroky: [menu('kalendar')], konec: '[data-act="kal-edit"]' },
   { kdo: 'Jakub', cil: 'Kolik čeká ve výrobě', kroky: [menu('tisk')], konec: '#main h1' },
@@ -27,7 +28,7 @@ const CESTY = [
   { kdo: 'Tonda', cil: 'Tržby za 7 dní', kroky: [menu('finance'), ['klik', '[data-act="days"]']], konec: 'text=/Kč/' },
   { kdo: 'Tonda', cil: 'Recenze pro reklamu', kroky: [menu('zpetna-vazba')], konec: '#main h1' },
 ];
-// Nejde projít nad ukázkovými daty (stránka je má jen naživo): Zeď, odeslání odpovědi, úprava portrétu, odeslání do tisku. V reportu to neuvádět jako hotové.
+// Nejde projít nad ukázkovými daty (stránka je má jen naživo): Zeď, odeslání odpovědi, úprava portrétu, odeslání do tisku, prohlížení portrétu z objednávky (ukázková data nemají obrázky). V reportu to neuvádět jako hotové.
 const ZARIZENI = { pocitac: { viewport: { width: 1440, height: 900 } }, telefon: { ...devices['iPhone 13'], defaultBrowserType: undefined } };
 
 const browser = await chromium.launch();

@@ -31,7 +31,11 @@ const PRESETS = {
 };
 const QUICK = ['today', 'yesterday', 'd7', 'd30', 'month', 'all'];
 const MORE = ['d14', 'week', 'lastweek', 'lastmonth'];
-const rangeState = () => (ui.f.finRange ??= { preset: 'all' });
+// Naposledy zvolené období se pamatuje v zařízení (jen předvolby; vlastní Od–Do uloženou volbu nemění).
+const RANGE_KEY = 'atelier.fin.range';
+const read = () => { try { const v = localStorage.getItem(RANGE_KEY); return v && Object.hasOwn(PRESETS, v) ? v : 'all'; } catch { return 'all'; } };
+const choose = preset => { ui.f.finRange = { preset }; try { localStorage.setItem(RANGE_KEY, preset); } catch { /* blocked */ } set({}); };
+const rangeState = () => (ui.f.finRange ??= { preset: read() });
 // { from, to, label, prev: [from, to] | null } for the summary s (from/to null = since the start).
 function rangeOf(s) {
   const st = rangeState(), t = todayKey(), start = s?.from || '2026-10-12';
@@ -144,8 +148,8 @@ export default {
   },
   act: {
     ...Object.fromEntries(['cap-new-co', 'cap-edit', 'cap-cancel', 'cap-void', 'cap-save'].map(k => [k, el => capitalAct[k](el)])), // až při ťuknutí: capital.js a tenhle soubor se načítají navzájem
-    'fin-preset': el => { ui.f.finRange = { preset: el.dataset.arg }; set({}); },
-    'fin-more': el => { if (el.value) { ui.f.finRange = { preset: el.value }; set({}); } },
+    'fin-preset': el => choose(el.dataset.arg),
+    'fin-more': el => { if (el.value) choose(el.value); },
     'fin-from': el => setDate('from', el.value),
     'fin-to': el => setDate('to', el.value),
     csv: () => {
