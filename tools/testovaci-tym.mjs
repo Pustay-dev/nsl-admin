@@ -16,6 +16,7 @@ const CESTY = [
   { kdo: 'Jakub', cil: 'Co dnes hoří', kroky: [], konec: '[data-act="hori-row"]' },
   { kdo: 'Jakub', cil: 'Najít objednávku podle čísla', kroky: [menu('objednavky'), ['napsat', '[data-k="orders-q"]', '1263'], ['klik', '[data-k="ol-9001263"]']], konec: '[data-layer]' },
   { kdo: 'Jakub', cil: 'Rozhodnout návrh webu', kroky: [menu('navrhy'), ['klik', '[data-act="nav-set"][data-status="approved"]']], konec: '.nav-next >> text=/nasadí/', bez: 'text=/otevřít vlákno/i' },
+  { kdo: 'Jakub', cil: 'Schválit nápad na nový text', kroky: [menu('pokusy'), ['klik', '[data-act="pok-ano"]']], konec: 'text=/Schváleno/' },
   { kdo: 'Jakub', cil: 'Kdy jede tiskárna', kroky: [menu('kalendar')], konec: '[data-act="kal-edit"]' },
   { kdo: 'Jakub', cil: 'Kolik čeká ve výrobě', kroky: [menu('tisk')], konec: '#main h1' },
   { kdo: 'Vojta', cil: 'Otevřít nejvážnější zprávu', kroky: [menu('inbox'), ['klik', '[data-el="zprava"]']], konec: '[data-act="in-unread"]' },
