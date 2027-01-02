@@ -828,3 +828,9 @@ export const webProposalDecide = (id, status, choice, seen) => status === 'appro
 export const provozKalendar = () => rpc('admin_provoz_kalendar');
 export const provozSave = p => rpc('admin_provoz_save', { p });
 export const provozRemove = id => rpc('admin_provoz_remove', { p_id: id });
+
+// Pokusy (Jakub 2. 1. 2027): web zkouší texty a nechává tu, která prodává. Rozhoduje databáze, tady schválení a vypínač.
+export const pokusy = () => rpc('admin_pokusy');
+export const pokusRozhodni = (id, ano) => rpc('admin_pokus_rozhodni', { p_id: id, p_ano: ano });
+export const pokusVrat = misto => rpc('admin_pokus_vrat', { p_misto: misto });
+export const pokusyNastav = (zapnuto, schvaluju) => rpc('admin_pokusy_nastav', { p_zapnuto: zapnuto, p_schvaluju: schvaluju });

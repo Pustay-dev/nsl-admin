@@ -27,6 +27,7 @@ import chat from './screens/chat.js';
 import mini from './screens/mini.js';
 import videaQr from './screens/videa-qr.js';
 import zalohy from './screens/zalohy.js';
+import pokusy from './screens/pokusy.js';
 import navrhy from './screens/navrhy.js';
 import kalendar from './screens/kalendar.js';
 import { maybeAsk as pushAsk, initPush } from './push.js';
@@ -46,7 +47,7 @@ import './pull.js'; // spodní panely na telefonu jako v iOS
 import { load as loadCountries, flags as countryFlags } from './zeme.js';
 import { settled as usageSettled, track as trackUse, button as napadBtn, act as usageAct, PREVIEW } from './usage.js';
 
-const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat, mini, videa: videaQr, zalohy, navrhy, kalendar };
+const SCREENS = { dnes, varka: data.items ? varkaLive : varka, objednavky, inbox, zakaznici: data.sessions ? zakazniciLive : zakaznici, finance: data.finance ? financeLive : finance, provoz: data.health ? provozLive : provoz, styly, tuzka, zed, 'zpetna-vazba': zpetnaVazba, kukatko, gls, tisk, chat, mini, videa: videaQr, zalohy, pokusy, navrhy, kalendar };
 // In live modes the counts come from the live overview; sample counts would lie.
 const liveInbox = () => { const n = waitingCount(); if (n != null) return n; const p = peek('overview')?.podpora; return p ? (p.awaiting_approval || 0) + (p.needs_review || 0) + (p.new || 0) : 0; };
 // Fulfilment (Jakub 18. 12.): sekce výroby a odbavení v jedné rozbalovací skupině, nově s Fulfilment 2.0 (tisk přes API).
@@ -87,8 +88,9 @@ const NAV = [
     { id: 'provoz', label: 'Web a provoz', icon: 'pulse', tabs: [
       { id: 'provoz', label: 'Provoz', icon: 'pulse', key: 'p', dot: () => (data.health ? healthBad() : !LIVE && store.get().services.some(s => s.status !== 'ok')) },
       { id: 'styly', label: 'Styly', icon: 'palette', key: 's' },
+      { id: 'pokusy', label: 'Pokusy', icon: 'spark', key: 'e', count: () => (LIVE ? peek('pokusy')?.navrhy?.length || 0 : 0) },
       { id: 'kukatko', label: 'Kukátko', icon: 'search', key: 'k' },
-      { id: 'zalohy', label: 'Zálohy webu', icon: 'undo', key: 'b' },
+      { id: 'zalohy', label: 'Zálohy', icon: 'undo', key: 'b' },
     ] },
   ] },
 ];

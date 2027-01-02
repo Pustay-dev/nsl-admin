@@ -1,0 +1,49 @@
+/* Pokusy (screens/pokusy.js) */
+.pok em { font-style: normal; color: var(--lilac-600); }
+.pok h2 { font-size: var(--fs-17); font-weight: 700; margin: 0; }
+.pok-sloupce { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: var(--gap); align-items: start; }
+.pok-hlavni, .pok-vedle { display: grid; gap: var(--gap); min-width: 0; }
+.pok-navrh { display: grid; gap: var(--s-3); }
+.pok-zmena { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-2) var(--s-4); align-items: baseline; margin: 0; }
+.pok-zmena dt { color: var(--ink-3); font-size: var(--fs-14); }
+.pok-zmena dd { margin: 0; font-size: var(--fs-17); }
+.pok-zmena .pok-nove { font-family: var(--font-display); font-size: var(--fs-24); font-weight: 800; letter-spacing: -.02em; line-height: 1.15; text-wrap: balance; }
+.pok-volba { display: grid; grid-template-columns: 1fr 2fr; gap: var(--s-3); margin-top: var(--s-2); }
+.pok-volba .btn { height: 48px; justify-content: center; font-size: var(--fs-15); font-weight: 700; }
+.pok-ukaz { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; color: var(--ink-2); font-size: var(--fs-14); text-decoration: underline; text-underline-offset: 3px; }
+.pok-misto { display: grid; gap: var(--s-4); }
+.pok-verze { list-style: none; margin: 0; padding: 0; display: grid; }
+.pok-verze li, .pok-klid li { display: flex; justify-content: space-between; align-items: center; gap: var(--s-4); padding: var(--s-3) 0; border-top: 1px solid var(--line); }
+.pok-text { display: grid; gap: 2px; min-width: 0; }
+.pok-text b { font-weight: 600; }
+.pok-text small { color: var(--ink-3); font-size: var(--fs-13); }
+.pok-cislo { font-family: var(--font-display); font-size: var(--fs-30); font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pok-stav { color: var(--ink-2); max-width: 62ch; }
+.pok-pod { color: var(--ink-2); font-size: var(--fs-14); }
+.pok-klid li { flex-wrap: wrap; }
+.pok-vrat { white-space: normal; height: auto; text-align: left; }
+.pok-klid ul { list-style: none; margin: var(--s-3) 0 0; padding: 0; }
+.pok-vic summary { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; list-style: none; font-weight: 600; color: var(--ink-2); }
+.pok-vic summary::-webkit-details-marker { display: none; }
+.pok-vic summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+.pok-vic[open] summary::after { transform: translateY(1px) rotate(-135deg); }
+.pok-vic ul { list-style: none; margin: var(--s-2) 0 var(--s-3); padding: 0; display: grid; gap: var(--s-3); }
+.pok-vic p { margin: var(--s-2) 0; max-width: 62ch; }
+.pok-vic { color: var(--ink-2); }
+.pok-vic b { color: var(--ink); font-weight: 600; }
+.pok-vic small { color: var(--ink-3); font-size: var(--fs-13); }
+.pok-vic .vyhra { color: var(--ok); font-weight: 600; }
+.pok-vrat { min-height: 44px; flex: none; }
+.pok-stoji { display: flex; gap: var(--s-3); margin-bottom: var(--gap); }
+.pok-stoji svg { flex: none; color: var(--bad); }
+.pok-ovl { display: grid; gap: var(--s-5); }
+.pok-prep { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); min-height: 48px; cursor: pointer; position: relative; }
+.pok-prep span { display: grid; gap: 2px; }
+.pok-prep small { color: var(--ink-3); font-size: var(--fs-13); }
+.pok-prep input { position: absolute; right: 0; top: 50%; width: 52px; height: 32px; margin: -16px 0 0; opacity: 0; cursor: pointer; }
+.pok-prep i { flex: none; width: 52px; height: 32px; border-radius: 16px; background: var(--line-2); position: relative; transition: background var(--t) var(--ease); }
+.pok-prep i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .25); transition: transform var(--t) var(--ease); }
+.pok-prep input:checked + i { background: var(--ok-dot); }
+.pok-prep input:checked + i::after { transform: translateX(20px); }
+.pok-prep input:focus-visible + i { box-shadow: var(--ring); }
+@media (max-width: 900px) { .pok-sloupce { grid-template-columns: minmax(0, 1fr); } }
