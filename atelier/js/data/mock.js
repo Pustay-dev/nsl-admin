@@ -226,3 +226,21 @@ export const provozRemove = async id => { kalRows = kalRows.filter(r => r.id !==
 const GLS_TODO = [{ kde: 'GLS', stav: 'dopravce', tiskarna: 'MGE', mge_id: 'MGE0000001', cislo_baliku: '90000000001', lze_zrusit_u_mge: false }];
 export const shipState = async n => wait({ zasilky: [], ceka_na_tisk: [], zmena_adresy_zbyva: n === '1151' ? GLS_TODO : [] });
 export const addressTodos = async () => wait([{ id: 'adr-1', cislo: '#1151', shopify: 'done', zbyva: GLS_TODO, adresa: { name: 'Jana Ukázková', address1: 'Vzorová 31', city: 'Brno', zip: '602 00', country_code: 'CZ', phone: '777 000 000' } }]);
+
+// Pokusy: ukázka s vymyšlenými čísly.
+const pdni = n => new Date(Date.now() - n * 864e5).toISOString();
+const POK = { zapnuto: true, schvaluju: true, stoji: false,
+  navrhy: [{ id: 'p1', misto: 'Nadpis nad výběrem velikosti', misto_id: 'velikost-nadpis', text: 'Kam ho *pověsíte?*', dnes: 'Jak velké *plátno chcete?*', proc: 'Člověk si představí místo doma, ne centimetry.' },
+    { id: 'p2', misto: 'Nadpis nad výběrem velikosti', misto_id: 'velikost-nadpis', text: 'Takhle bude *viset u vás*', dnes: 'Jak velké *plátno chcete?*', proc: 'Zve podívat se na obraz nad pohovkou.' }],
+  mista: [
+    { id: 'uvod-nadpis', nazev: 'Nadpis na úvodní stránce', dnes: 'Z vaší fotky *obraz na zeď*', fronta: 1, kolo: { zacatek: pdni(9), kontrol: 1, verze: [
+      { k: 'A', text: 'Z vaší fotky *obraz na zeď*', lidi: 2610, kosik: 183, nakup: 18 }, { k: 'B', text: 'Pověste si *na zeď sebe*', lidi: 2584, kosik: 222, nakup: 21 }, { k: 'C', text: 'Koho máte rádi, *toho na zeď*', lidi: 1911, kosik: 109, nakup: 11, vypadla: true }] } },
+    { id: 'vysledek-tlacitko', nazev: 'Tlačítko pod hotovým portrétem', dnes: 'Ukázat nad pohovkou', vitez: true, fronta: 0, kolo: { zacatek: pdni(3), kontrol: 0, verze: [
+      { k: 'A', text: 'Ukázat nad pohovkou', lidi: 331, kosik: 92, nakup: 9 }, { k: 'B', text: 'Pověsit na zeď', lidi: 342, kosik: 90, nakup: 8 }] } },
+    { id: 'velikost-nadpis', nazev: 'Nadpis nad výběrem velikosti', dnes: 'Jak velké *plátno chcete?*', fronta: 0, kolo: null }],
+  historie: [{ id: 2, misto: 'Tlačítko pod hotovým portrétem', konec: pdni(3), vyhra: true, veta: 'Vyhrála verze „Ukázat nad pohovkou“. Ve stejné době si portrét dalo do košíku 31,2 ze 100 lidí, u dosavadního textu 25,8. Skutečný rozdíl bývá menší.' },
+    { id: 1, misto: 'Nadpis na úvodní stránce', konec: pdni(9), vyhra: false, veta: 'Nic nového nebylo jasně lepší. Zůstává, co tam bylo.' }] };
+export const pokusy = () => wait(structuredClone(POK));
+export const pokusRozhodni = async (id, ano) => { const v = POK.navrhy.find(x => x.id === id); POK.navrhy = POK.navrhy.filter(x => x.id !== id); if (ano && v) POK.mista.find(m => m.id === v.misto_id).fronta++; return { ok: true }; };
+export const pokusVrat = async id => { const m = POK.mista.find(x => x.id === id); m.kolo = null; m.vitez = false; if (id === 'vysledek-tlacitko') m.dnes = 'Chci ho na plátno'; return { ok: true }; };
+export const pokusyNastav = async (z, s) => { if (z != null) POK.zapnuto = z; if (s != null) POK.schvaluju = s; return { ok: true }; };
